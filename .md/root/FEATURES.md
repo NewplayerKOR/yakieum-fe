@@ -21,6 +21,7 @@
 | **프로필 (Profile)** | 다중 프로필 관리 및 상단 스위처 | 본인·부모·자녀 프로필 CRUD, 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 방지 및 상단 스위처 전환 시 쿼리 캐시 동기화 | `POST/GET/PATCH/DELETE /api/v1/profiles`, `ProfileSwitcher` | `src/services/profile.service.ts`, `src/lib/profile.ts`, `src/components/layout/ProfileSwitcher.tsx`, `src/pages/ProfilesPage.tsx` | 개발 자체 검증 완료 |
 | **의약품/약물 (Drug/Medication)** | e약은요 검색·수기 약물 관리·맞춤 경고 배지 | 식약처 의약품 검색·상세(낱알 이미지/주의사항), 수기·검색 약물 등록·수정·비활성화, 소아/고령/알레르기 `warnings` 및 `lowStockWarning` 경고 표시 | `GET /api/v1/drugs/search`, `drugs/{itemSeq}`, `profiles/{profileId}/medications` | `src/services/drug.service.ts`, `src/services/medication.service.ts`, `src/components/medications/*`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
 | **복약 스케줄 (Schedule)** | 하이브리드 복약 스케줄 관리 | 생활 슬롯(아침/점심/저녁/취침 전 + 식전/식후), 절대 시각, 시간 간격(1~24시간) 조건부 등록·수정·비활성화 및 변경 시 당일 체크리스트 캐시 무효화 | `POST/GET/PATCH/DELETE /api/v1/profiles/{profileId}/schedules` | `src/services/schedule.service.ts`, `src/components/schedules/*`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
+| **오늘의 복약 (IntakeLog)** | 오늘의 복약 대시보드·원터치 체크·다시 알림 | 시간순 복약 체크리스트, 원터치 `[먹었어요]`/`[건너뛰기]`/`[복용 취소]` 롤백(잔여 수량 차감·복원 반영), 10/30분 다시 알림(최대 3회) 및 `checkedByUserName` 공동 간병 표시 | `GET /api/v1/profiles/{profileId}/intake-logs`, `PATCH .../status`, `POST .../snooze` | `src/services/intake.service.ts`, `src/components/intake/TodayIntakeSection.tsx`, `src/App.tsx` | 개발 자체 검증 완료 |
 
 ---
 
@@ -31,6 +32,7 @@
 - 다중 프로필 CRUD, 생활 시간대 슬롯·미복용 기준 설정 및 상단 프로필 스위처 구현 (`TASK-P02-DEV-01`)
 - 식약처 e약은요 검색·상세, 수기 약물 등록/수정/비활성화 및 맞춤형 주의 배지(`warnings`)·잔여 수량 부족 경고(`lowStockWarning`) 구현 (`TASK-P02-DEV-02`)
 - 하이브리드 복약 스케줄(TIME_SLOT/EXACT_TIME/INTERVAL_HOURS) 등록·수정·비활성화 및 변경 시 `intake-logs` 캐시 무효화 구현 (`TASK-P02-DEV-03`)
+- 홈 화면 오늘의 복약 대시보드, 원터치 복약 체크·롤백, 다시 알림(Snooze 3회 제한) 및 공동 간병 체크자 표시 구현 (`TASK-P02-DEV-04`)
 
 ### 2026-11-13 (Phase 01)
 

@@ -69,3 +69,26 @@
   - `npm run build` (`tsc --noEmit && vite build`): 2398 modules, 타입 검사 및 번들 생성 성공 (234ms)
 - **미실행 사항 및 제한**:
   - 실제 백엔드 스케줄 기반 당일 `intake-logs` 생성 및 알림 푸시 연동 E2E 검증은 `TASK-P02-DEV-04` 및 `TASK-P04-QA-01`에서 수행 예정
+
+
+---
+
+## [x] `TASK-P02-DEV-04` [P1] 오늘의 복약 대시보드·원터치 체크·다시 알림(Snooze) 구현
+- **Phase**: 02
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P02-DEV-03`
+- **목표**: 홈 화면에서 오늘의 복약 카드를 시간순으로 확인하고 원터치 복약 체크(`TAKEN`/`SKIPPED`/`PENDING` 롤백) 및 다시 알림(`SNOOZED`)을 처리한다.
+- **완료 기준 (DoD)**:
+  - `GET /api/v1/profiles/{profileId}/intake-logs`, `PATCH .../status`, `POST .../snooze` 연동.
+  - '한 카드 한 행동' 원칙에 따라 `[먹었어요]` 주 버튼(48px+)과 `[나중에(10분/30분)]`, `[건너뛰기]` 보조 액션을 명확히 구분하고, `snoozeCount >= 3` 제한 및 `PENDING` 롤백(잔여 수량 복원 반영) 지원.
+  - `checkedByUserName` 표시로 공동 간병 시 누가 복약 체크했는지 확인 가능.
+- **진행 결과 및 주요 구현**:
+  - `src/services/intake.service.ts`: 일자별 복약 체크리스트 조회, 복약 상태 변경(`TAKEN`/`SKIPPED`/`PENDING`), 다시 알림(`10분`/`30분`) API 클라이언트 및 날짜·시각 포맷 유틸 구현
+  - `src/components/intake/TodayIntakeSection.tsx`, `src/App.tsx`: 홈 화면 오늘의 복약 요약/체크리스트 통합, 시간순 정렬 카드, 48px+ `[먹었어요]` 주 버튼 및 `[10분 후]`/`[30분 후]`/`[건너뛰기]`/`[복용 취소]` 보조 액션, `snoozeCount >= 3` 한도 제어, `checkedByUserName` 공동 간병 체크 표시 및 상태 변경 시 `intake-logs`·`medications`·`statistics` 캐시 무효화 구현
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 56 files, 0 warnings, 0 errors 통과
+  - `npm test` (`vitest run --run`): 14 test files, 31 tests passed (0 failed, 0 skipped; `TodayIntakeSection.test.tsx` 3건 및 `App.test.tsx` 2건 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2400 modules, 타입 검사 및 번들 생성 성공 (224ms)
+- **미실행 사항 및 제한**:
+  - 실제 백엔드 On-Demand `IntakeLog` 보정 및 다중 기기 공동 간병 E2E 검증은 `TASK-P04-QA-01`에서 수행 예정
