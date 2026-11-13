@@ -1,8 +1,10 @@
+import { QueryClientContext } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -68,9 +70,11 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useContext(QueryClientContext);
   const [user, setUser] = useState<UserMe | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [activeProfileId, setActiveProfileIdState] = useState<number | null>(readStoredProfileId);
+  const prevUserIdRef = useRef<number | null>(null);
 
   const setActiveProfileId = useCallback((profileId: number | null) => {
     setActiveProfileIdState(profileId);
@@ -82,6 +86,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setActiveProfileId(null);
   }, [setActiveProfileId]);
+
+  const userId = user?.userId ?? null;
+  useEffect(() => {
+    const prevUserId = prevUserIdRef.current;
+    prevUserIdRef.current = userId;
+    if (prevUserId === null || prevUserId === userId) {
+      return;
+    }
+    if (userId === null) {
+      // 인증 상태가 false로 커밋된 뒤 캐시를 비워 비인증 중 불필요한 재요청을 방지
+      queryClient?.clear();
+      return;
+    }
+    // 로그아웃을 거치지 않은 직접 계정 전환 시에도 이전 사용자 캐시만 제거
+    queryClient?.removeQueries({
+      predicate: (query) => {
+        const key = query.queryKey;
+        const isCurrentUserProfile =
+          (key[0] === 'profiles' || key[0] === 'profile') && key[1] === userId;
+        return !isCurrentUserProfile;
+      },
+    });
+  }, [queryClient, userId]);
 
   const refreshUser = useCallback(async (): Promise<UserMe | null> => {
     if (!getAccessToken()) {
@@ -134,8 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         if (!cancelled) {
-          clearAccessToken();
-          setUser(null);
+          clearSession();
         }
       } finally {
         if (!cancelled) {
@@ -149,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [clearSession]);
 
   const login = useCallback(
     async (payload: LoginRequest) => {

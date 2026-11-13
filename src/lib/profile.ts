@@ -17,13 +17,14 @@ export const PROFILE_DEPENDENT_QUERY_KEYS = [
  * 프로필 전환 시 하위 프로필 의존 쿼리 캐시를 일관되게 무효화한다.
  */
 export function useProfileContext() {
-  const { isAuthenticated, activeProfileId, setActiveProfileId } = useAuth();
+  const { user, isAuthenticated, activeProfileId, setActiveProfileId } = useAuth();
   const queryClient = useQueryClient();
+  const userId = user?.userId ?? null;
 
   const profilesQuery = useQuery({
-    queryKey: ['profiles'],
+    queryKey: ['profiles', userId],
     queryFn: profileService.getProfiles,
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && userId !== null,
   });
 
   const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
@@ -67,9 +68,9 @@ export function useProfileContext() {
   const selectedProfileId = resolvedProfile?.profileId ?? activeProfileId;
 
   const profileDetailQuery = useQuery({
-    queryKey: ['profile', selectedProfileId],
+    queryKey: ['profile', userId, selectedProfileId],
     queryFn: () => profileService.getProfile(selectedProfileId!),
-    enabled: isAuthenticated && selectedProfileId !== null,
+    enabled: isAuthenticated && userId !== null && selectedProfileId !== null,
   });
 
   return {
