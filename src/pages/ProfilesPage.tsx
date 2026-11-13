@@ -119,12 +119,14 @@ function ProfileFormModal({
       return;
     }
     setServerError(null);
+    const trimmedAllergyMemo = values.allergyMemo?.trim() ?? '';
     const payload = {
       name: values.name,
       relationship: values.relationship,
+      // 백엔드 PATCH는 gender="" 입력을 400으로 거부하므로 미선택 시 필드를 생략하고, allergyMemo만 "" 전송으로 초기화한다
       birthDate: values.birthDate ? values.birthDate : undefined,
       gender: values.gender ? values.gender : undefined,
-      allergyMemo: values.allergyMemo?.trim() ? values.allergyMemo.trim() : undefined,
+      allergyMemo: editingDetail ? trimmedAllergyMemo : trimmedAllergyMemo || undefined,
       morningSlotTime: values.morningSlotTime,
       lunchSlotTime: values.lunchSlotTime,
       dinnerSlotTime: values.dinnerSlotTime,
