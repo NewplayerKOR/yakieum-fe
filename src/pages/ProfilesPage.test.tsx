@@ -251,4 +251,54 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     expect(screen.getAllByRole('button', { name: '상세' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
   });
+
+  it('프로필 수정 시 allergyMemo를 비워 저장하면 빈 문자열("")을 전송해 기존 메모를 초기화한다', async () => {
+    const updateSpy = vi.spyOn(profileService, 'updateProfile').mockResolvedValueOnce({
+      profileId: 12,
+      ownerUserId: 1,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      allergyMemo: '',
+      morningSlotTime: '07:30:00',
+      lunchSlotTime: '12:00:00',
+      dinnerSlotTime: '18:00:00',
+      bedtimeSlotTime: '21:30:00',
+      missedThresholdMinutes: 90,
+      myRole: 'OWNER',
+    });
+
+    renderProfilesPage();
+    await screen.findByText('어머니');
+
+    const editButtons = screen.getAllByRole('button', { name: '수정' });
+    fireEvent.click(editButtons[1]);
+
+    const allergyInput = await screen.findByLabelText('알레르기 · 기저질환 메모');
+    await waitFor(() => {
+      expect(allergyInput).toHaveValue('페니실린 주의');
+    });
+
+    fireEvent.change(allergyInput, { target: { value: '   ' } });
+    fireEvent.change(screen.getByLabelText('생년월일'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('성별'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({
+          allergyMemo: '',
+          birthDate: undefined,
+          gender: undefined,
+        }),
+      );
+    });
+    expect(
+      await screen.findByText("'어머니' 프로필 정보를 저장했습니다."),
+    ).toBeInTheDocument();
+  });
 });
