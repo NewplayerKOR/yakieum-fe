@@ -1,6 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
+import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
+import { useState } from 'react';
 import { Route, Routes } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { AppShell } from '@/components/layout/AppShell';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 interface HealthResponse {
   success: boolean;
@@ -20,42 +36,149 @@ async function fetchHealth(): Promise<HealthResponse> {
 }
 
 function HomePage() {
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['health'],
     queryFn: fetchHealth,
   });
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] px-4 text-[#0F172A]">
-      <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-[#0F766E]">필로그 (phill-log)</h1>
-        <p className="mt-2 text-base text-slate-600">
-          복약 알림 및 다중 프로필 관리 서비스 초기 환경
+    <div className="space-y-6">
+      <section className="space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          필로그 (phill-log)
+        </h1>
+        <p className="text-base text-muted-foreground">
+          복약 알림, 원터치 복약 체크 및 다중 프로필 관리 서비스
         </p>
+      </section>
 
-        <div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm">
-          <div className="font-medium text-slate-700">백엔드 연결 상태 (/api/health)</div>
-          {isLoading && <p className="mt-1 text-slate-500">확인 중...</p>}
+      <Card>
+        <CardHeader>
+          <CardTitle>백엔드 연결 상태 (/api/health)</CardTitle>
+          <CardDescription>로컬 개발 Proxy 연동 상태 확인</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading && <p className="text-sm text-muted-foreground">확인 중...</p>}
           {isError && (
-            <p className="mt-1 font-medium text-red-600">
+            <p className="text-sm font-medium text-missed-fg">
               연결 실패 (로컬 백엔드 실행 여부를 확인하세요)
             </p>
           )}
           {data && (
-            <p className="mt-1 font-medium text-[#0F766E]">
+            <p className="text-sm font-semibold text-taken-fg">
               {data.data.status} ({data.data.service})
             </p>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>디자인 시스템 프리뷰</CardTitle>
+          <CardDescription>
+            복약 상태 배지와 48px+ 터치 타겟 기본 컴포넌트 구성
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="taken">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              복용 완료 (TAKEN)
+            </Badge>
+            <Badge variant="pending">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              복용 대기 (PENDING)
+            </Badge>
+            <Badge variant="snoozed">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              다시 알림 (SNOOZED)
+            </Badge>
+            <Badge variant="missed">
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              미복용 (MISSED)
+            </Badge>
+            <Badge variant="skipped">
+              <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+              건너뜀 (SKIPPED)
+            </Badge>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={() => setDialogOpen(true)}>먹었어요 (확인 모달)</Button>
+            <Button variant="secondary">나중에 알림</Button>
+            <Button variant="outline">건너뛰기</Button>
+          </div>
+
+          <div className="max-w-sm space-y-2">
+            <Label htmlFor="sample-med-input">약물 검색 예시</Label>
+            <Input id="sample-med-input" placeholder="예: 타이레놀정 500mg" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        title="복약 완료 확인"
+        description="선택한 약물의 복용을 기록합니다."
+      >
+        <div className="flex justify-end gap-3">
+          <Button variant="outline" onClick={() => setDialogOpen(false)}>
+            취소
+          </Button>
+          <Button onClick={() => setDialogOpen(false)}>확인</Button>
         </div>
-      </section>
-    </main>
+      </Dialog>
+    </div>
+  );
+}
+
+function PlaceholderPage({ title, description }: { title: string; description: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-sm text-muted-foreground">후속 Phase 작업에서 상세 기능이 구현됩니다.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SettingsPage() {
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>화면 테마 설정</CardTitle>
+          <CardDescription>라이트, 다크 또는 기기 시스템 설정을 선택합니다.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ThemeToggle />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-    </Routes>
+    <AppShell>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/medications"
+          element={<PlaceholderPage title="복용 약물" description="등록된 약물 및 의약품 검색" />}
+        />
+        <Route
+          path="/calendar"
+          element={<PlaceholderPage title="월간 캘린더" description="일자별 복약 달성 현황" />}
+        />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Routes>
+    </AppShell>
   );
 }
