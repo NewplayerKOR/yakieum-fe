@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as apiClient from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
@@ -33,13 +32,13 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('App 라우팅 및 헬스체크', () => {
+describe('App 라우팅 및 홈 대시보드', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
   });
 
-  it('인증된 사용자가 홈 접근 시 내비게이션과 백엔드 헬스체크 상태를 표시한다', async () => {
+  it('인증된 사용자가 홈 접근 시 오늘의 복약 대시보드와 생활 시간대 슬롯 요약을 표시하고 개발용 스캐폴딩 카드는 노출하지 않는다', async () => {
     vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
       accessToken: 'valid-token',
       accessTokenExpiresIn: 3600,
@@ -82,10 +81,6 @@ describe('App 라우팅 및 헬스체크', () => {
       missedThresholdMinutes: 120,
       myRole: 'OWNER',
     });
-    const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
-      status: 'UP',
-      service: 'phill-log-back',
-    });
     vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValueOnce({
       profileId: 10,
       profileName: '홍길동',
@@ -109,11 +104,12 @@ describe('App 라우팅 및 헬스체크', () => {
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
     expect(await screen.findByLabelText('복약 대상 프로필 선택')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '오늘의 복약 체크리스트' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '생활 시간대 슬롯 요약' })).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText('UP (phill-log-back)')).toBeInTheDocument();
-    });
-    expect(getSpy).toHaveBeenCalledWith('/health');
+    expect(screen.queryByText('백엔드 연결 상태 (/api/health)')).not.toBeInTheDocument();
+    expect(screen.queryByText('디자인 시스템 프리뷰')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '먹었어요 (확인 모달)' })).not.toBeInTheDocument();
   });
 
   it('비인증 사용자가 홈 접근 시 로그인 화면으로 리다이렉트된다', async () => {
@@ -179,10 +175,6 @@ describe('App 라우팅 및 헬스체크', () => {
       bedtimeSlotTime: '22:30:00',
       missedThresholdMinutes: 120,
       myRole: 'CAREGIVER_EDITOR',
-    });
-    vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
-      status: 'UP',
-      service: 'phill-log-back',
     });
     const intakeSpy = vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
       profileId: 12,
