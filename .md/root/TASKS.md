@@ -15,22 +15,7 @@
 
 ## 1. Active Tasks (진행 중인 작업)
 
-#### [!] `TASK-P01-DEV-01` [P1] 프로젝트 초기화 및 로컬 Proxy·테스트 환경 구축
-- **Phase**: 01
-- **담당**: DEV
-- **선행 조건**: 없음
-- **목표**: 확정된 버전(`React ^19.3.1`, `Vite ^8.3.8`, `TypeScript ^7.0.2`, `Tailwind CSS ^4.3.5`, `oxlint ^1.93.0`, `Vitest ^5.1.0`)으로 프론트엔드 프로젝트 골격을 생성하고 백엔드(`/api` → `http://localhost:8080`) 연동 기반을 마련한다.
-- **완료 기준 (DoD)**:
-  - `package.json`에 핵심·보조 스택(`React Router ^8.5.1`, `TanStack Query ^5.107.1`, `Axios`, `React Hook Form`, `Zod`) 및 `oxlint`, `Vitest` 설정 완료.
-  - `vite.config.ts`에 `/api` → `http://localhost:8080` Proxy 설정 및 `.env.example`(OAuth2 Client ID, VAPID Public Key 등 플레이스홀더, 실제 비밀값 제외) 작성.
-  - `npm run dev`, `npm run lint`, `npm test`, `npm run build` 정상 동작 확인 및 헬스체크(`GET /api/health`) 연결 확인.
-- **진행 및 검증 기록 (2026-11-13)**:
-  - 구현 완료: [package.json](file:///C:/dev/work/phil-log/front/package.json), [vite.config.ts](file:///C:/dev/work/phil-log/front/vite.config.ts), [tsconfig.json](file:///C:/dev/work/phil-log/front/tsconfig.json), [.oxlintrc.json](file:///C:/dev/work/phil-log/front/.oxlintrc.json), [.env.example](file:///C:/dev/work/phil-log/front/.env.example), [.gitignore](file:///C:/dev/work/phil-log/front/.gitignore), [index.html](file:///C:/dev/work/phil-log/front/index.html), [src/App.tsx](file:///C:/dev/work/phil-log/front/src/App.tsx), [src/App.test.tsx](file:///C:/dev/work/phil-log/front/src/App.test.tsx)
-  - 검증 통과: `npm run lint` (0 errors, 0 warnings), `npm test` (1 file, 2 tests passed), `npm run build` (`tsc --noEmit && vite build` 성공), `npm run dev` (`http://localhost:5173/` HTTP 200 및 `/api/health` 프록시 전달 확인)
-- **블로커 사유**:
-  - 원인: `http://localhost:8080` 포트가 현재 환경에서 리스닝 중이지 않아(`netstat -ano | findstr :8080` 결과 없음, Vite 프록시 `ECONNREFUSED` → 502) 라이브 헬스체크(`GET /api/health`) 연결 확인 불가
-  - 다음 담당: 사용자 / 백엔드 실행 환경 확인
-  - 블로커 해제 조건: `http://localhost:8080/api/health` 정상 응답(`200 OK`) 확인 후 재검증 및 `[x]` 완료 처리
+(현재 진행 중인 작업 없음)
 
 ---
 
@@ -143,6 +128,7 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P01-DEV-01`** | 프로젝트 초기화 및 로컬 Proxy·테스트 환경 구축 | 완료일: 2026-11-13 | Vite 8 + React 19 + TypeScript 7 + Tailwind 4 프로젝트 골격, `/api` → `http://localhost:8080` Proxy, `.env.example` 및 `oxlint`/`Vitest` 환경 구축 완료 | 검증: `lint`, `test`, `build` 및 라이브 `GET /api/health`(200 OK, `UP`) 프록시 연동 확인 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-01-p1-프로젝트-초기화-및-로컬-proxy테스트-환경-구축)
 - **`TASK-P01-DEV-03`** | 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의 | 완료일: 2026-11-13 | `ApiResponse<T>`/`PageResponse<T>` 언래핑, `withCredentials: true`, 메모리 `accessToken` 및 401 단일 큐잉 `/v1/auth/refresh` 재발급, 11개 Enum·23개 `ErrorCode` 매핑 구현 | 검증: `lint`, `test`(5 files, 10 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-03-p1-공통-api-클라이언트인증-토큰-관리도메인-타입-정의)
 - **`TASK-P01-DEV-02`** | 탈(脫) AI 디자인 시스템·라이트/다크 테마·공통 레이아웃 구축 | 완료일: 2026-11-13 | 딥 틸/세이지 그린 라이트·다크 토큰(`light-dark()` + `meta[name="color-scheme"]`), 3상태 테마 토글, 48px+ 터치 타겟 UI 컴포넌트(`Button`, `Card`, `Badge`, `Input`, `Label`, `Dialog`), `AppShell` 반응형 레이아웃 구축 | 검증: `lint`, `test`(3 files, 4 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-02-p1-탈-ai-디자인-시스템라이트다크-테마공통-레이아웃-구축)
 
