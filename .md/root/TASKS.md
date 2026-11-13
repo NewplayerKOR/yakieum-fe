@@ -42,17 +42,6 @@
 
 ### [DEV]
 
-#### [ ] `TASK-P01-DEV-03` [P1] 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의
-- **Phase**: 01
-- **담당**: DEV
-- **선행 조건**: `TASK-P01-DEV-01`
-- **목표**: [API_SPEC.md](file:///C:/dev/work/phil-log/front/.md/docs/API_SPEC.md)와 [FRONTEND_HANDOFF.md](file:///C:/dev/work/phil-log/front/.md/docs/FRONTEND_HANDOFF.md) 규격에 맞춘 공통 API 클라이언트, 토큰 자동 재발급, Enum/에러 코드 타입을 구현한다.
-- **완료 기준 (DoD)**:
-  - `ApiResponse<T>` / `PageResponse<T>` 언래핑 및 `withCredentials: true` 기본 적용.
-  - `accessToken` 메모리 보관 + `401 AUTH_UNAUTHORIZED` 발생 시 `POST /api/v1/auth/refresh` 단일 큐잉 재발급 및 원래 요청 재시도(`AUTH_REFRESH_TOKEN_EXPIRED` 시 로그인 화면 이동) 구현.
-  - 11개 필수 Enum(`AuthProvider`, `RelationshipType`, `ShareRole`, `IntakeStatus` 등) 및 23개 표준 `ErrorCode` 사용자 친화 메시지 매핑 완료.
-  - 토큰 재발급 큐잉·에러 매핑에 대한 `Vitest` 단위 테스트 작성 및 통과.
-
 #### [ ] `TASK-P01-DEV-04` [P1] 인증(이메일·OAuth2) 및 내 정보·전체 알림 설정 화면 구현
 - **Phase**: 01
 - **담당**: DEV
@@ -154,6 +143,7 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P01-DEV-03`** | 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의 | 완료일: 2026-11-13 | `ApiResponse<T>`/`PageResponse<T>` 언래핑, `withCredentials: true`, 메모리 `accessToken` 및 401 단일 큐잉 `/v1/auth/refresh` 재발급, 11개 Enum·23개 `ErrorCode` 매핑 구현 | 검증: `lint`, `test`(5 files, 10 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-03-p1-공통-api-클라이언트인증-토큰-관리도메인-타입-정의)
 - **`TASK-P01-DEV-02`** | 탈(脫) AI 디자인 시스템·라이트/다크 테마·공통 레이아웃 구축 | 완료일: 2026-11-13 | 딥 틸/세이지 그린 라이트·다크 토큰(`light-dark()` + `meta[name="color-scheme"]`), 3상태 테마 토글, 48px+ 터치 타겟 UI 컴포넌트(`Button`, `Card`, `Badge`, `Input`, `Label`, `Dialog`), `AppShell` 반응형 레이아웃 구축 | 검증: `lint`, `test`(3 files, 4 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-02-p1-탈-ai-디자인-시스템라이트다크-테마공통-레이아웃-구축)
 
 ---
