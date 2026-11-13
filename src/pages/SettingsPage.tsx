@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, LogOut } from 'lucide-react';
+import { AlertCircle, CheckCircle2, LogOut, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Badge } from '@/components/ui/badge';
@@ -219,6 +219,21 @@ export function SettingsPage() {
               </Button>
             </form>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>복용 대상 프로필</CardTitle>
+          <CardDescription>가족·어르신 프로필 추가 및 생활 시간대 슬롯을 관리합니다.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link to="/profiles">
+            <Button variant="outline">
+              <Users className="h-4 w-4" aria-hidden="true" />
+              프로필 관리 화면 열기
+            </Button>
+          </Link>
         </CardContent>
       </Card>
 
