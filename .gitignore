@@ -1,0 +1,19 @@
+# 의존성 및 빌드 산출물
+node_modules
+dist
+dist-ssr
+coverage
+*.local
+
+# 환경 변수 (실제 비밀값 포함 파일 제외)
+.env
+.env.local
+.env.*.local
+
+# 에디터 및 OS 임시 파일
+.idea/
+.vscode/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.log
