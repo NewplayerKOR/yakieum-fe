@@ -30,7 +30,7 @@
 - **블로커 사유**:
   - 원인: `http://localhost:8080` 포트가 현재 환경에서 리스닝 중이지 않아(`netstat -ano | findstr :8080` 결과 없음, Vite 프록시 `ECONNREFUSED` → 502) 라이브 헬스체크(`GET /api/health`) 연결 확인 불가
   - 다음 담당: 사용자 / 백엔드 실행 환경 확인
-  - 해제 조건: `http://localhost:8080/api/health` 정상 응답(`200 OK`) 확인 후 재검증 및 `[x]` 완료 처리
+  - 블로커 해제 조건: `http://localhost:8080/api/health` 정상 응답(`200 OK`) 확인 후 재검증 및 `[x]` 완료 처리
 
 ---
 
@@ -41,16 +41,6 @@
 (대기 중인 작업 없음)
 
 ### [DEV]
-
-#### [ ] `TASK-P01-DEV-02` [P1] 탈(脫) AI 디자인 시스템·라이트/다크 테마·공통 레이아웃 구축
-- **Phase**: 01
-- **담당**: DEV
-- **선행 조건**: `TASK-P01-DEV-01`
-- **목표**: 보라색 계열·촘촘한 UI를 배제한 딥 틸/세이지 그린 기반 라이트·다크 테마 토큰과 `shadcn/ui`(`shadcn ^4.23.0`) 공통 컴포넌트 및 반응형 앱 셸을 구축한다.
-- **완료 기준 (DoD)**:
-  - 라이트(웜 오프화이트 `#FAF9F6`/`#F8FAFC` + 딥 틸 `#0F766E`) 및 다크(딥 슬레이트 `#0F172A` + 소프트 틸 `#2DD4BF`) CSS 변수 토큰과 테마 전환 토글(시스템/라이트/다크, `localStorage` 영속화) 구현.
-  - 상태 색상(`TAKEN`, `PENDING`/`SNOOZED`, `MISSED`/경고, `SKIPPED`) 및 넉넉한 터치 타겟(주요 버튼 48px+, 본문 15~16px) 공통 스타일 정의.
-  - 모바일 하단 내비게이션 / 데스크톱 집중형 레이아웃(`max-w-4xl` 내외) 공통 셸 및 `shadcn/ui` 기본 컴포넌트(Button, Card, Dialog, Input, Badge 등) 세팅 완료.
 
 #### [ ] `TASK-P01-DEV-03` [P1] 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의
 - **Phase**: 01
@@ -164,10 +154,10 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
-(완료된 작업 없음)
+- **`TASK-P01-DEV-02`** | 탈(脫) AI 디자인 시스템·라이트/다크 테마·공통 레이아웃 구축 | 완료일: 2026-11-13 | 딥 틸/세이지 그린 라이트·다크 토큰(`light-dark()` + `meta[name="color-scheme"]`), 3상태 테마 토글, 48px+ 터치 타겟 UI 컴포넌트(`Button`, `Card`, `Badge`, `Input`, `Label`, `Dialog`), `AppShell` 반응형 레이아웃 구축 | 검증: `lint`, `test`(3 files, 4 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-02-p1-탈-ai-디자인-시스템라이트다크-테마공통-레이아웃-구축)
 
 ---
 
 ## 4. Phase Archives (Phase별 보관 목록)
 
-(보관된 Phase 기록 없음. 완료 원문을 보관한 뒤 해당 파일의 링크를 추가한다.)
+- [Phase 01 완료 보관 기록](archive/TASKS_PHASE_01.md)

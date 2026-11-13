@@ -1,1 +1,136 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* 기본 배경 및 표면 (Warm Off-White / Deep Slate) */
+  --bg-canvas: light-dark(#faf9f6, #0f172a);
+  --bg-surface: light-dark(#ffffff, #1e293b);
+  --bg-subtle: light-dark(#f8fafc, #273549);
+
+  /* 텍스트 및 경계선 */
+  --text-primary: light-dark(#0f172a, #f8fafc);
+  --text-secondary: light-dark(#475569, #cbd5e1);
+  --text-muted: light-dark(#64748b, #94a3b8);
+  --border-default: light-dark(#cbd5e1, #334155);
+  --border-subtle: light-dark(#e2e8f0, #1e293b);
+
+  /* 브랜드 색상 (Deep Teal / Soft Teal + Sage Green) */
+  --brand-primary: light-dark(#0f766e, #2dd4bf);
+  --brand-primary-hover: light-dark(#0d5c56, #5eead4);
+  --brand-primary-fg: light-dark(#ffffff, #042f2e);
+  --brand-sage-bg: light-dark(#ecfdf5, #064e3b);
+  --brand-sage-fg: light-dark(#065f46, #6ee7b7);
+  --brand-sage-border: light-dark(#a7f3d0, #047857);
+
+  /* 복약 상태 색상 (텍스트 대비 4.5:1 이상 확보) */
+  --status-taken-bg: light-dark(#ecfdf5, #064e3b);
+  --status-taken-fg: light-dark(#065f46, #6ee7b7);
+  --status-taken-border: light-dark(#6ee7b7, #059669);
+
+  --status-pending-bg: light-dark(#fffbeb, #451a03);
+  --status-pending-fg: light-dark(#92400e, #fcd34d);
+  --status-pending-border: light-dark(#fcd34d, #b45309);
+
+  --status-snoozed-bg: light-dark(#f0fdfa, #134e4a);
+  --status-snoozed-fg: light-dark(#115e59, #5eead4);
+  --status-snoozed-border: light-dark(#5eead4, #0f766e);
+
+  --status-missed-bg: light-dark(#fef2f2, #450a0a);
+  --status-missed-fg: light-dark(#991b1b, #fca5a5);
+  --status-missed-border: light-dark(#fca5a5, #b91c1c);
+
+  --status-skipped-bg: light-dark(#f1f5f9, #1e293b);
+  --status-skipped-fg: light-dark(#334155, #cbd5e1);
+  --status-skipped-border: light-dark(#cbd5e1, #475569);
+
+  /* 네이티브 폼 컨트롤 강조 색상 */
+  accent-color: var(--brand-primary);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+
+  --color-foreground: var(--text-primary);
+  --color-muted-foreground: var(--text-secondary);
+  --color-caption: var(--text-muted);
+  --color-border: var(--border-default);
+  --color-border-subtle: var(--border-subtle);
+
+  --color-primary: var(--brand-primary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-primary-foreground: var(--brand-primary-fg);
+  --color-sage: var(--brand-sage-bg);
+  --color-sage-foreground: var(--brand-sage-fg);
+  --color-sage-border: var(--brand-sage-border);
+
+  --color-taken-bg: var(--status-taken-bg);
+  --color-taken-fg: var(--status-taken-fg);
+  --color-taken-border: var(--status-taken-border);
+
+  --color-pending-bg: var(--status-pending-bg);
+  --color-pending-fg: var(--status-pending-fg);
+  --color-pending-border: var(--status-pending-border);
+
+  --color-snoozed-bg: var(--status-snoozed-bg);
+  --color-snoozed-fg: var(--status-snoozed-fg);
+  --color-snoozed-border: var(--status-snoozed-border);
+
+  --color-missed-bg: var(--status-missed-bg);
+  --color-missed-fg: var(--status-missed-fg);
+  --color-missed-border: var(--status-missed-border);
+
+  --color-skipped-bg: var(--status-skipped-bg);
+  --color-skipped-fg: var(--status-skipped-fg);
+  --color-skipped-border: var(--status-skipped-border);
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  img,
+  video {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+}
+
+/* 모달 <dialog> 배경 스크롤 체이닝 방지 */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(2px);
+}

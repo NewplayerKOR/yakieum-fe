@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '@/lib/theme';
 import App from './App';
 
 vi.mock('axios');
@@ -17,11 +18,13 @@ function renderApp() {
   });
 
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 
@@ -30,7 +33,7 @@ describe('App 초기 렌더링 및 헬스체크', () => {
     vi.clearAllMocks();
   });
 
-  it('백엔드 헬스체크 응답 성공 시 서비스 상태를 표시한다', async () => {
+  it('백엔드 헬스체크 응답 성공 시 서비스 상태와 내비게이션을 표시한다', async () => {
     vi.mocked(axios.get).mockResolvedValueOnce({
       data: {
         success: true,
@@ -46,6 +49,8 @@ describe('App 초기 렌더링 및 헬스체크', () => {
     renderApp();
 
     expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('UP (phill-log-back)')).toBeInTheDocument();
