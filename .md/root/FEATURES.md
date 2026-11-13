@@ -15,11 +15,11 @@
 
 | 도메인 / 분류 | 기능명 | 설명 | 엔드포인트 / 컴포넌트 | 주요 파일 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| **디자인/테마** | 라이트·다크 테마 및 반응형 앱 셸 | 시스템/라이트/다크 3상태 테마 전환(`localStorage` 영속화, FOUC 방지), 다크 모드 경계선 토큰(`--border-subtle`, `--border-default`) 및 데스크톱 `max-w-4xl` / 모바일 하단 내비게이션 셸 | `ThemeProvider`, `ThemeToggle`, `AppShell`, `ui/*` | `src/lib/theme.tsx`, `src/components/layout/AppShell.tsx`, `src/index.css` | 개발 자체 검증 완료 |
+| **디자인/테마** | 라이트·다크 테마 및 반응형 앱 셸 | 시스템/라이트/다크 3상태 테마 전환(`localStorage` 영속화, FOUC 방지), 다크 모드 경계선 토큰(`--border-subtle`, `--border-default`), 3단계 심각도 시맨틱 토큰(`--severity-danger/warning/info-*`), 데스크톱 `max-w-4xl` / 모바일 하단 내비게이션 셸 | `ThemeProvider`, `ThemeToggle`, `AppShell`, `ui/*` | `src/lib/theme.tsx`, `src/components/layout/AppShell.tsx`, `src/components/ui/badge.tsx`, `src/index.css` | 개발 자체 검증 완료 |
 | **인증 (Auth)** | 이메일 회원가입·로그인·OAuth2·로그아웃 | 이메일 가입/로그인, 카카오·구글 OAuth2 인가 코드 콜백, `defaultProfileId` 자동 활성화, 비인증 보호 라우트 리다이렉트, `401` 단일 큐잉 토큰 재발급 및 세션 만료·계정 전환 시 React Query 캐시 초기화 | `POST /api/v1/auth/signup`, `login`, `oauth2/{provider}`, `refresh`, `logout` | `src/lib/auth.tsx`, `src/services/auth.service.ts`, `src/pages/auth/*`, `src/components/auth/ProtectedRoute.tsx` | 개발 자체 검증 완료 |
 | **계정/설정 (User)** | 내 정보 및 전체 알림 설정 | 내 계정 정보 조회 및 이름·`pushEnabled`·`timezone` 수정, 로그아웃 | `GET / PATCH /api/v1/users/me` | `src/services/user.service.ts`, `src/pages/SettingsPage.tsx` | 개발 자체 검증 완료 |
-| **프로필 (Profile)** | 다중 프로필 관리 및 상단 스위처 | 본인·부모·자녀 프로필 CRUD(수정 시 `allergyMemo` 빈 값 초기화 포함), 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 방지 및 사용자 ID별 프로필 쿼리 분리·스위처 전환 시 캐시 동기화 | `POST/GET/PATCH/DELETE /api/v1/profiles`, `ProfileSwitcher` | `src/services/profile.service.ts`, `src/lib/profile.ts`, `src/components/layout/ProfileSwitcher.tsx`, `src/pages/ProfilesPage.tsx` | 개발 자체 검증 완료 |
-| **의약품/약물 (Drug/Medication)** | e약은요 검색·수기 약물 관리·맞춤 경고 배지 | 식약처 의약품 검색·상세(낱알 이미지/주의사항), 수기·검색 약물 등록·수정·비활성화, 소아/고령/알레르기 `warnings` 및 `lowStockWarning` 경고 표시 | `GET /api/v1/drugs/search`, `drugs/{itemSeq}`, `profiles/{profileId}/medications` | `src/services/drug.service.ts`, `src/services/medication.service.ts`, `src/components/medications/*`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
+| **프로필 (Profile)** | 다중 프로필 관리 및 상단 스위처 | 본인·부모·자녀 프로필 CRUD(수정 시 `allergyMemo` 빈 값 초기화·`pregnantOrNursing` 임신·수유 토글/배지 포함), 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 방지 및 사용자 ID별 프로필 쿼리 분리·스위처 전환 시 캐시 동기화(`medications`·`drugs` 포함) | `POST/GET/PATCH/DELETE /api/v1/profiles`, `ProfileSwitcher` | `src/services/profile.service.ts`, `src/lib/profile.ts`, `src/components/layout/ProfileSwitcher.tsx`, `src/pages/ProfilesPage.tsx` | 개발 자체 검증 완료 |
+| **의약품/약물 (Drug/Medication)** | 식약처 통합 검색·DUR 사전 체크·맞춤 3단계 경고 배지 | 허가정보+e약은요 통합 검색(`etcOtc` 구분·`includeCanceled`·페이지네이션), 의약품 상세(`durSummary`·`pnDocText`·`consultationNotice`), 수기·검색 약물 관리, DUR 8종·3단계(`DANGER`/`WARNING`/`INFO`) 경고·교차 충돌 시각화, 최대 20건 처방전 DUR 일괄 사전 체크 모달(`VIEWER` 조회 / `EDITOR` 단건·일괄 등록) | `GET /api/v1/drugs/search`, `drugs/{itemSeq}`, `profiles/{profileId}/medications`, `POST .../medications/dur-check` | `src/services/drug.service.ts`, `src/services/medication.service.ts`, `src/components/medications/*`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
 | **복약 스케줄 (Schedule)** | 하이브리드 복약 스케줄 관리 | 생활 슬롯(아침/점심/저녁/취침 전 + 식전/식후), 절대 시각, 시간 간격(1~24시간, `mealTiming: ANYTIME` 정규화) 조건부 등록·수정(로컬 시작일 기본값)·비활성화 및 변경 시 당일 체크리스트 캐시 무효화 | `POST/GET/PATCH/DELETE /api/v1/profiles/{profileId}/schedules` | `src/services/schedule.service.ts`, `src/components/schedules/*`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
 | **오늘의 복약 (IntakeLog)** | 오늘의 복약 대시보드·원터치 체크·다시 알림 | 프로덕션 홈(`/`) 시간순 복약 체크리스트·생활 슬롯 요약, 원터치 `[먹었어요]`/`[건너뛰기]`/`[복용 취소]` 롤백(잔여 수량 차감·복원 반영), 10/30분 다시 알림(최대 3회) 및 `checkedByUserName` 공동 간병 표시 | `GET /api/v1/profiles/{profileId}/intake-logs`, `PATCH .../status`, `POST .../snooze` | `src/services/intake.service.ts`, `src/components/intake/TodayIntakeSection.tsx`, `src/App.tsx` | 개발 자체 검증 완료 |
 | **보호자 공유 (ProfileShare)** | 초대 코드 발급·수락 및 역할 기반 UI 제어 | `PL-XXXX-XXXX` 초대 코드 발급·복사·수락, 공유 보호자 목록·권한(`CAREGIVER_EDITOR`/`VIEWER`)·미복용 알림 수신 수정, 권한 회수/공유 나가기 및 `myRole` 읽기 전용 제어 | `POST .../shares/invite`, `POST .../shares/accept`, `GET/PATCH/DELETE .../shares` | `src/services/share.service.ts`, `src/components/shares/*`, `src/pages/ProfilesPage.tsx`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
@@ -29,6 +29,9 @@
 ---
 
 ## 2. Changelog (변경 이력)
+
+### 2026-11-14 (Phase 05)
+- `TASK-P05-DEV-01`~`04`: `DrugDataSource`·`DrugClassificationFilter`·`WarningSeverity`·`WarningSource`·`DrugWarningType` 확장 및 `Profile.pregnantOrNursing` 임신·수유 토글/배지 추가, 의약품 통합 검색 `etcOtc`·`includeCanceled` 필터·페이지네이션 및 `durSummary`·`consultationNotice`·`pnDocText` 상세 UI 구현, 3단계 경고 배지(`DANGER`/`WARNING`/`INFO`)·출처·교차 충돌 시각화·WCAG 시맨틱 컬러 토큰 정의, 최대 20건 처방전 DUR 일괄 사전 점검 모달(`PrescriptionDurCheckModal`) 및 단건·일괄 등록 연동 완료
 
 ### 2026-11-13 (Phase 04)
 

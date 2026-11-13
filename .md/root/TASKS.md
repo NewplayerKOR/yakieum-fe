@@ -31,17 +31,25 @@
 
 ### [QA / DevOps]
 
-(대기 중인 작업 없음)
+#### [ ] `TASK-P05-QA-01` [P1] Phase 05 다중 식약처 API·DUR 안전 경보·사전 체크 실연동 E2E 및 UI QA
+- **Phase**: 05
+- **담당**: QA / DevOps
+- **선행 조건**: `TASK-P05-DEV-01`, `TASK-P05-DEV-02`, `TASK-P05-DEV-03`, `TASK-P05-DEV-04`
+- **목표**: 로컬 백엔드(`http://localhost:8080`) 연동 상태에서 Phase 05 신규 기능과 기존 핵심 플로우 회귀, 라이트/다크 테마·반응형 UI를 종합 검증한다.
+- **완료 기준 (DoD)**:
+  - `scripts/qa-live-e2e.mjs` 확장 또는 브라우저/실연동 시나리오로 `pregnantOrNursing` 토글 및 임부금기 경보, `etcOtc`(`ALL`/`ETC`/`OTC`)·`includeCanceled` 검색, `durSummary`/`warnings` 3단계 배지, `POST .../medications/dur-check`(교차 충돌·`VIEWER` 허용·유효성 에러) 검증 완료.
+  - 라이트·다크 모드에서 `DANGER`/`WARNING`/`INFO` 배지 가독성 및 모바일(375px)·데스크톱(1280px+) 레이아웃 깨짐 없음 확인.
+  - `npm run lint`, `npm test`, `npm run build` 및 실연동 QA 결과 기록 완료.
 
 ---
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P05-DEV-04`** | 다건 처방전 DUR 일괄 사전 체크(`dur-check`) 모달 및 등록 연동 구현 | 완료일: 2026-11-14 | 최대 20건 후보 탐색·기존 약물 대조 옵션·교차 충돌 카드·상담 배너·`VIEWER` 읽기전용 및 `EDITOR` 단건/일괄 등록(`hasDangerWarning` 재확인) 구현 | 검증: `lint`(0w/0e), `test`(23 files, 63 passed), `build`, `qa:live`(14/14), Chromium 데스크톱·모바일 검증 | [원문](archive/TASKS_PHASE_05.md#x-task-p05-dev-04-p1-다건-처방전-dur-일괄-사전-체크dur-check-모달-및-등록-연동-플로우-구현)
+- **`TASK-P05-DEV-03`** | DUR·맞춤형 3단계 경고 배지(`DANGER`/`WARNING`/`INFO`) 및 교차 충돌 UI 구현 | 완료일: 2026-11-14 | WCAG 시맨틱 토큰(`--severity-danger/warning/info-*`), `Badge` 3종, 8종 DUR 경고/출처/`conflictingItemName` 상세 카드 및 `ConsultationNoticeBanner` 구현 | 검증: `lint`, `test`(20 files, 55 passed), `build`, 라이트/다크 라이브 UI 확인 | [원문](archive/TASKS_PHASE_05.md#x-task-p05-dev-03-p1-dur맞춤형-3단계-경고-배지dangerwarninginfo-및-교차-충돌상담-안내-ui-구현)
+- **`TASK-P05-DEV-02`** | 전문·일반의약품 통합 검색 필터(`etcOtc`/`includeCanceled`) 및 DUR 요약 상세 고도화 | 완료일: 2026-11-14 | `DrugSearchPanel`·`DrugDetailContent` 공용화, `ALL`/`ETC`/`OTC`·취소품목·페이지네이션, `PERMIT_INFO` nullable 처리 및 `durSummary`·`pnDocText`·`consultationNotice` 렌더링 | 검증: `lint`, `test`(21 files, 58 passed), `build`, 실백엔드·Chromium 확인 | [원문](archive/TASKS_PHASE_05.md#x-task-p05-dev-02-p1-전문일반의약품-통합-검색-필터etcotcincludecanceled페이지네이션-및-dur-요약-상세-고도화)
+- **`TASK-P05-DEV-01`** | Phase 05 도메인 Enum·타입 확장 및 `Profile.pregnantOrNursing` 토글 연동 | 완료일: 2026-11-14 | `DrugDataSource`·`DrugClassificationFilter`·`WarningSeverity`·`WarningSource`·`DrugWarningType` 추가 및 `ProfileFormModal`/`ProfilesPage` 임신·수유 토글·배지·캐시 무효화 연동 | 검증: `lint`, `test`(19 files, 53 passed), `build`, 실백엔드·Chromium 확인 | [원문](archive/TASKS_PHASE_05.md#x-task-p05-dev-01-p1-phase-05-도메인-enum타입-확장-및-프로필-임신수유-토글pregnantornursing-연동)
 - **`TASK-P04-DEV-05`** | 프로덕션 홈(`/`) Phase 01 개발용 스캐폴딩 카드 제거 | 완료일: 2026-11-13 | `HomePage`의 `/api/health` 카드·디자인 시스템 프리뷰·더미 모달 제거(`375px` 모바일 `/` 높이 `2831px -> 1223px`) | 검증: `lint`, `test`(19 files, 52 tests), `build`, `qa:live`(14/14), 실브라우저 UI 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-05-p2-프로덕션-홈-phase-01-개발용-스캐폴딩-카드-제거)
-- **`TASK-P04-DEV-04`** | 다크 모드 `--border-subtle` 경계선 색상 충돌 수정 | 완료일: 2026-11-13 | 다크 `--border-subtle`을 `#334155`, `--border-default`를 `#475569`로 보강해 표면(`#1e293b`) 대비 캘린더 `NONE` 셀·모바일 순응도 행·헤더/네비 경계선 가시성 확보 | 검증: `lint`, `test`(19 files, 52 tests), `build`, 다크 모드 데스크톱·모바일 브라우저 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-04-p2-다크-모드---border-subtle-경계선-색상-충돌-수정)
-- **`TASK-P04-DEV-03`** | 프로필 수정 모달 `allergyMemo` 빈 값 초기화 불가 결함 수정 | 완료일: 2026-11-13 | 수정 모드에서 `allergyMemo` 빈 값 시 `""` 전송으로 기존 메모 초기화(실백엔드 `PATCH` 허용 범위 따라 `birthDate`·`gender`는 빈 값 생략) | 검증: `lint`, `test`(19 files, 52 tests), `build`, 실백엔드·브라우저 수정/재조회 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-03-p2-프로필-수정-모달profileformmodal-선택-필드allergymemo-등-빈-값-초기화-불가-결함-수정)
-- **`TASK-P04-DEV-02`** | 스케줄 폼 UTC 날짜 기본값 및 `INTERVAL_HOURS` `mealTiming` 결함 수정 | 완료일: 2026-11-13 | 시작일 기본값을 `getLocalDateString()`으로 통일하고 `INTERVAL_HOURS` 저장 시 `mealTiming: 'ANYTIME'` 정규화 및 카드 내 식사 타이밍 라벨 미노출 | 검증: `lint`, `test`(19 files, 52 tests), `build`, 실백엔드·브라우저 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-02-p2-스케줄-폼scheduleformmodal-utc-날짜-기본값-및-interval_hours-숨김-mealtiming-전송-결함-수정)
-- **`TASK-P04-DEV-01`** | 인증 만료(`notifyAuthExpired`) 시 React Query 캐시 미초기화 결함 수정 | 완료일: 2026-11-13 | `userId` 전환 기반 캐시 초기화(`userId === null` 시 `queryClient.clear()`)와 사용자 ID별 `['profiles', userId]`·`['profile', userId, selectedProfileId]` 키 분리 | 검증: `lint`, `test`(19 files, 52 tests), `build`, `qa:live`(14/14) | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-01-p1-인증-만료notifyauthexpired-시-react-query-캐시-미초기화로-인한-타-계정-프로필-참조-결함-수정)
 
 ---
 
@@ -51,3 +59,4 @@
 - [Phase 02 완료 보관 기록](archive/TASKS_PHASE_02.md)
 - [Phase 03 완료 보관 기록](archive/TASKS_PHASE_03.md)
 - [Phase 04 완료 보관 기록](archive/TASKS_PHASE_04.md)
+- [Phase 05 완료 보관 기록](archive/TASKS_PHASE_05.md)
