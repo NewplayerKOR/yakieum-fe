@@ -31,34 +31,17 @@
 
 ### [QA / DevOps]
 
-#### [ ] `TASK-P04-QA-01` [P1] 백엔드 실연동 E2E 시나리오 및 권한·토큰·에러 엣지케이스 검증
-- **Phase**: 04
-- **담당**: QA / DevOps
-- **선행 조건**: `TASK-P03-DEV-01`, `TASK-P03-DEV-02`, `TASK-P03-DEV-03`
-- **목표**: 로컬 백엔드(`http://localhost:8080`) 연동 상태에서 인증·프로필·약물·스케줄·복약체크·공유·통계 전체 시나리오와 예외 처리를 검증한다.
-- **완료 기준 (DoD)**:
-  - `AccessToken` 만료 후 자동 재발급, `VIEWER` 권한 접근 제한, `Snooze` 3회 초과, 초대 코드 만료(`SHARE_INVITE_INVALID`) 등 주요 에러 시나리오 검증 결과 기록.
-  - 발견 결함은 우선순위 분류 후 후속 작업으로 등록 또는 수정 재검증 완료.
-
-#### [ ] `TASK-P04-QA-02` [P2] 반응형·테마(라이트/다크)·접근성 및 프로덕션 빌드 최종 점검
-- **Phase**: 04
-- **담당**: QA / DevOps
-- **선행 조건**: `TASK-P04-QA-01`
-- **목표**: 모바일/데스크톱 뷰포트, 라이트/다크 테마 전환 시 명도 대비·가독성, 프로덕션 빌드(`npm run build`) 및 PWA 동작을 최종 점검한다.
-- **완료 기준 (DoD)**:
-  - 모바일(375px) 및 데스크톱(1280px+) 레이아웃 깨짐 없음, 라이트/다크 모드 전환 시 텍스트·상태 배지 가독성 확인.
-  - `npm run lint`, `npm test`, `npm run build` 전체 통과 및 검증 리포트 보관 완료.
+(대기 중인 작업 없음)
 
 ---
 
 ## 3. Recent Completions (최근 완료 요약)
 
-- **`TASK-P03-DEV-03`** | PWA Manifest·Service Worker(`sw.js`) Web Push 구독 구현 | 완료일: 2026-11-13 | `manifest.webmanifest`·아이콘·`sw.js` Web Push 수신/클릭 라우팅(`/profiles/:profileId/intake-logs`), 기기 구독 등록/해제(권한/미지원/VAPID 안내·로그아웃/OFF 동기화) 및 조건부 PWA 설치 UI 구현 | 검증: `lint`, `test`(18 files, 47 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-03-p1-pwa-manifestservice-workerswjs-web-push-구독-구현)
-- **`TASK-P03-DEV-02`** | 월간 복약 캘린더 및 순응도 통계 리포트 구현 | 완료일: 2026-11-13 | 월간 `dailyBadge` 4종 캘린더, 날짜별 복약 내역 조회·체크, 기간 프리셋/커스텀 필터 및 `@container` 반응형 약물별 순응도 리포트 구현 | 검증: `lint`, `test`(16 files, 38 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-02-p1-월간-복약-캘린더-및-순응도-통계-리포트-구현)
-
-- **`TASK-P03-DEV-01`** | 보호자 공유(초대 코드) 및 역할 기반(`myRole`) UI 제어 구현 | 완료일: 2026-11-13 | `PL-XXXX-XXXX` 초대 발급·수락·복사, 공유 보호자 권한/미복용 알림 수정·회수·나가기 및 `VIEWER` 쓰기 UI 제어 강화 | 검증: `lint`, `test`(15 files, 36 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-01-p1-보호자-공유초대-코드-및-역할-기반myrole-ui-제어-구현)
-- **`TASK-P02-DEV-04`** | 오늘의 복약 대시보드·원터치 체크·다시 알림(Snooze) 구현 | 완료일: 2026-11-13 | 홈 시간순 복약 체크리스트, 원터치 `[먹었어요]`·`[건너뛰기]`·`PENDING` 롤백(잔여 수량 차감·복원), 다시 알림(10/30분, 3회 제한) 및 `checkedByUserName` 표시 구현 | 검증: `lint`, `test`(14 files, 31 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-04-p1-오늘의-복약-대시보드원터치-체크다시-알림snooze-구현)
-- **`TASK-P02-DEV-03`** | 하이브리드 복약 스케줄 관리 구현 | 완료일: 2026-11-13 | `TIME_SLOT`·`EXACT_TIME`·`INTERVAL_HOURS` 조건부 스케줄 폼 및 `SCHEDULE_INVALID_CONFIG` 검증 방어, `schedules`·`intake-logs` 캐시 동시 무효화 구현 | 검증: `lint`, `test`(13 files, 28 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-03-p1-하이브리드-복약-스케줄-관리-구현)
+- **`TASK-P04-DEV-05`** | 프로덕션 홈(`/`) Phase 01 개발용 스캐폴딩 카드 제거 | 완료일: 2026-11-13 | `HomePage`의 `/api/health` 카드·디자인 시스템 프리뷰·더미 모달 제거(`375px` 모바일 `/` 높이 `2831px -> 1223px`) | 검증: `lint`, `test`(19 files, 52 tests), `build`, `qa:live`(14/14), 실브라우저 UI 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-05-p2-프로덕션-홈-phase-01-개발용-스캐폴딩-카드-제거)
+- **`TASK-P04-DEV-04`** | 다크 모드 `--border-subtle` 경계선 색상 충돌 수정 | 완료일: 2026-11-13 | 다크 `--border-subtle`을 `#334155`, `--border-default`를 `#475569`로 보강해 표면(`#1e293b`) 대비 캘린더 `NONE` 셀·모바일 순응도 행·헤더/네비 경계선 가시성 확보 | 검증: `lint`, `test`(19 files, 52 tests), `build`, 다크 모드 데스크톱·모바일 브라우저 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-04-p2-다크-모드---border-subtle-경계선-색상-충돌-수정)
+- **`TASK-P04-DEV-03`** | 프로필 수정 모달 `allergyMemo` 빈 값 초기화 불가 결함 수정 | 완료일: 2026-11-13 | 수정 모드에서 `allergyMemo` 빈 값 시 `""` 전송으로 기존 메모 초기화(실백엔드 `PATCH` 허용 범위 따라 `birthDate`·`gender`는 빈 값 생략) | 검증: `lint`, `test`(19 files, 52 tests), `build`, 실백엔드·브라우저 수정/재조회 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-03-p2-프로필-수정-모달profileformmodal-선택-필드allergymemo-등-빈-값-초기화-불가-결함-수정)
+- **`TASK-P04-DEV-02`** | 스케줄 폼 UTC 날짜 기본값 및 `INTERVAL_HOURS` `mealTiming` 결함 수정 | 완료일: 2026-11-13 | 시작일 기본값을 `getLocalDateString()`으로 통일하고 `INTERVAL_HOURS` 저장 시 `mealTiming: 'ANYTIME'` 정규화 및 카드 내 식사 타이밍 라벨 미노출 | 검증: `lint`, `test`(19 files, 52 tests), `build`, 실백엔드·브라우저 확인 | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-02-p2-스케줄-폼scheduleformmodal-utc-날짜-기본값-및-interval_hours-숨김-mealtiming-전송-결함-수정)
+- **`TASK-P04-DEV-01`** | 인증 만료(`notifyAuthExpired`) 시 React Query 캐시 미초기화 결함 수정 | 완료일: 2026-11-13 | `userId` 전환 기반 캐시 초기화(`userId === null` 시 `queryClient.clear()`)와 사용자 ID별 `['profiles', userId]`·`['profile', userId, selectedProfileId]` 키 분리 | 검증: `lint`, `test`(19 files, 52 tests), `build`, `qa:live`(14/14) | [원문](archive/TASKS_PHASE_04.md#x-task-p04-dev-01-p1-인증-만료notifyauthexpired-시-react-query-캐시-미초기화로-인한-타-계정-프로필-참조-결함-수정)
 
 ---
 
@@ -67,3 +50,4 @@
 - [Phase 01 완료 보관 기록](archive/TASKS_PHASE_01.md)
 - [Phase 02 완료 보관 기록](archive/TASKS_PHASE_02.md)
 - [Phase 03 완료 보관 기록](archive/TASKS_PHASE_03.md)
+- [Phase 04 완료 보관 기록](archive/TASKS_PHASE_04.md)
