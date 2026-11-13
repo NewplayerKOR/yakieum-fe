@@ -9,6 +9,7 @@ export interface ProfileSummary {
   relationship: RelationshipType;
   birthDate: string | null;
   ageGroupWarningTarget: AgeGroupWarningTarget;
+  pregnantOrNursing: boolean;
   myRole: ProfileRole;
   isShared: boolean;
   ownerName?: string | null;
@@ -24,6 +25,7 @@ export interface ProfileDetail {
   age: number | null;
   ageGroupWarningTarget: AgeGroupWarningTarget;
   gender: Gender | null;
+  pregnantOrNursing: boolean;
   allergyMemo: string | null;
   morningSlotTime: string;
   lunchSlotTime: string;
@@ -38,6 +40,7 @@ export interface CreateProfileRequest {
   relationship: RelationshipType;
   birthDate?: string;
   gender?: Gender;
+  pregnantOrNursing?: boolean;
   allergyMemo?: string;
   morningSlotTime?: string;
   lunchSlotTime?: string;

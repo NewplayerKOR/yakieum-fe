@@ -102,3 +102,49 @@ export const DailyCalendarBadge = {
 } as const;
 export type DailyCalendarBadge =
   (typeof DailyCalendarBadge)[keyof typeof DailyCalendarBadge];
+
+/** 의약품 데이터 출처 (식약처 e약은요 · 허가정보 · 통합) */
+export const DrugDataSource = {
+  EASY_DRUG: 'EASY_DRUG',
+  PERMIT_INFO: 'PERMIT_INFO',
+  HYBRID: 'HYBRID',
+} as const;
+export type DrugDataSource = (typeof DrugDataSource)[keyof typeof DrugDataSource];
+
+/** 의약품 분류 검색 필터 */
+export const DrugClassificationFilter = {
+  ALL: 'ALL',
+  ETC: 'ETC',
+  OTC: 'OTC',
+} as const;
+export type DrugClassificationFilter =
+  (typeof DrugClassificationFilter)[keyof typeof DrugClassificationFilter];
+
+/** DUR 및 맞춤형 경고 심각도 */
+export const WarningSeverity = {
+  DANGER: 'DANGER',
+  WARNING: 'WARNING',
+  INFO: 'INFO',
+} as const;
+export type WarningSeverity = (typeof WarningSeverity)[keyof typeof WarningSeverity];
+
+/** DUR 및 맞춤형 경고 출처 */
+export const WarningSource = {
+  DUR: 'DUR',
+  LABEL_TEXT: 'LABEL_TEXT',
+  PROFILE_MEMO: 'PROFILE_MEMO',
+} as const;
+export type WarningSource = (typeof WarningSource)[keyof typeof WarningSource];
+
+/** DUR 및 프로필 맞춤형 경고 유형 */
+export const DrugWarningType = {
+  AGE_CAUTION: 'AGE_CAUTION',
+  ALLERGY_CONTRAINDICATION: 'ALLERGY_CONTRAINDICATION',
+  PREGNANCY_CONTRAINDICATION: 'PREGNANCY_CONTRAINDICATION',
+  CONCOMITANT_CONTRAINDICATION: 'CONCOMITANT_CONTRAINDICATION',
+  EFFICACY_DUPLICATION: 'EFFICACY_DUPLICATION',
+  SPLIT_CAUTION: 'SPLIT_CAUTION',
+  DOSAGE_LIMIT: 'DOSAGE_LIMIT',
+  DURATION_LIMIT: 'DURATION_LIMIT',
+} as const;
+export type DrugWarningType = (typeof DrugWarningType)[keyof typeof DrugWarningType];

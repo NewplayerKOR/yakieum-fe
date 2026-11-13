@@ -10,10 +10,12 @@ import * as userService from '@/services/user.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
 import { ProfilesPage } from './ProfilesPage';
 
-function renderProfilesPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+function renderProfilesPage(customQueryClient?: QueryClient) {
+  const queryClient =
+    customQueryClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -62,6 +64,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         relationship: 'SELF',
         birthDate: '1990-05-15',
         ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
         myRole: 'OWNER',
         isShared: false,
         activeMedicationCount: 1,
@@ -72,6 +75,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         relationship: 'PARENT',
         birthDate: '1952-03-10',
         ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
         myRole: 'OWNER',
         isShared: false,
         activeMedicationCount: 2,
@@ -86,6 +90,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       age: 74,
       ageGroupWarningTarget: 'SENIOR',
       gender: 'FEMALE',
+      pregnantOrNursing: false,
       allergyMemo: '페니실린 주의',
       morningSlotTime: '07:30:00',
       lunchSlotTime: '12:00:00',
@@ -129,6 +134,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       age: 6,
       ageGroupWarningTarget: 'CHILD',
       gender: null,
+      pregnantOrNursing: false,
       allergyMemo: null,
       morningSlotTime: '08:30:00',
       lunchSlotTime: '12:30:00',
@@ -214,6 +220,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         relationship: 'SELF',
         birthDate: '1990-05-15',
         ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
         myRole: 'OWNER',
         isShared: false,
         activeMedicationCount: 1,
@@ -224,6 +231,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         relationship: 'PARENT',
         birthDate: '1952-03-10',
         ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
         myRole: 'CAREGIVER_EDITOR',
         isShared: true,
         ownerName: '이보호',
@@ -235,6 +243,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         relationship: 'PARENT',
         birthDate: '1950-01-10',
         ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
         myRole: 'VIEWER',
         isShared: true,
         ownerName: '이보호',
@@ -262,6 +271,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       age: 74,
       ageGroupWarningTarget: 'SENIOR',
       gender: 'FEMALE',
+      pregnantOrNursing: false,
       allergyMemo: '',
       morningSlotTime: '07:30:00',
       lunchSlotTime: '12:00:00',
@@ -300,5 +310,161 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     expect(
       await screen.findByText("'어머니' 프로필 정보를 저장했습니다."),
     ).toBeInTheDocument();
+  });
+
+  it('임신·수유 중(pregnantOrNursing) 배지 표시, 생성/수정 저장 시 medications·drugs 캐시 무효화 및 VIEWER 읽기 전용을 처리한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+      {
+        profileId: 14,
+        name: '배우자',
+        relationship: 'SPOUSE',
+        birthDate: '1992-07-01',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: true,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 2,
+      },
+      {
+        profileId: 15,
+        name: '동생',
+        relationship: 'OTHER',
+        birthDate: '1995-03-03',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: true,
+        myRole: 'VIEWER',
+        isShared: true,
+        ownerName: '박보호',
+        activeMedicationCount: 0,
+      },
+    ]);
+
+    vi.spyOn(profileService, 'getProfile').mockImplementation(async (id) => ({
+      profileId: id,
+      ownerUserId: 1,
+      name: id === 15 ? '동생' : '배우자',
+      relationship: id === 15 ? 'OTHER' : 'SPOUSE',
+      birthDate: '1992-07-01',
+      age: 34,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'FEMALE',
+      pregnantOrNursing: true,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: id === 15 ? 'VIEWER' : 'OWNER',
+    }));
+
+    const createSpy = vi.spyOn(profileService, 'createProfile').mockResolvedValueOnce({
+      profileId: 16,
+      ownerUserId: 1,
+      name: '예비맘',
+      relationship: 'OTHER',
+      birthDate: '1994-01-01',
+      age: 32,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'FEMALE',
+      pregnantOrNursing: true,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+
+    const updateSpy = vi.spyOn(profileService, 'updateProfile').mockResolvedValueOnce({
+      profileId: 14,
+      ownerUserId: 1,
+      name: '배우자',
+      relationship: 'SPOUSE',
+      birthDate: '1992-07-01',
+      age: 34,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+
+    renderProfilesPage(queryClient);
+
+    expect(await screen.findAllByText('임신·수유 중')).toHaveLength(2);
+
+    // VIEWER 상세 모달에서는 체크박스 비활성화
+    fireEvent.click(screen.getByRole('button', { name: '상세' }));
+    const viewerToggle = await screen.findByLabelText('임신 또는 수유 중');
+    await waitFor(() => {
+      expect(viewerToggle).toBeChecked();
+      expect(viewerToggle).toBeDisabled();
+    });
+    const closeButtons = screen.getAllByRole('button', { name: '닫기' });
+    fireEvent.click(closeButtons[closeButtons.length - 1]);
+
+    // 신규 생성 시 pregnantOrNursing: true 전송
+    fireEvent.click(screen.getByRole('button', { name: '프로필 추가' }));
+    fireEvent.change(screen.getByLabelText('이름 (별칭)'), { target: { value: '예비맘' } });
+    const createToggle = screen.getByLabelText('임신 또는 수유 중');
+    expect(createToggle).not.toBeDisabled();
+    fireEvent.click(createToggle);
+    fireEvent.click(screen.getByRole('button', { name: '프로필 생성' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '예비맘',
+          pregnantOrNursing: true,
+        }),
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['drugs'] });
+    });
+
+    // 수정 시 pregnantOrNursing 해제 후 저장 + 캐시 무효화
+    invalidateSpy.mockClear();
+    const editButtons = screen.getAllByRole('button', { name: '수정' });
+    fireEvent.click(editButtons[1]);
+    const editToggle = await screen.findByLabelText('임신 또는 수유 중');
+    await waitFor(() => {
+      expect(editToggle).toBeChecked();
+    });
+    fireEvent.click(editToggle);
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        14,
+        expect.objectContaining({
+          pregnantOrNursing: false,
+        }),
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['drugs'] });
+    });
   });
 });

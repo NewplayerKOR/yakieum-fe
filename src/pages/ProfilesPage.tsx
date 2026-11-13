@@ -41,6 +41,7 @@ const profileSchema = z.object({
   ]),
   birthDate: z.string().optional(),
   gender: z.union([z.enum([Gender.MALE, Gender.FEMALE, Gender.OTHER]), z.literal('')]).optional(),
+  pregnantOrNursing: z.boolean(),
   allergyMemo: z.string().max(500, '메모는 500자 이하로 입력해 주세요.').optional(),
   morningSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
   lunchSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
@@ -61,6 +62,7 @@ const DEFAULT_FORM_VALUES: ProfileFormInput = {
   relationship: RelationshipType.PARENT,
   birthDate: '',
   gender: '',
+  pregnantOrNursing: false,
   allergyMemo: '',
   morningSlotTime: '08:00',
   lunchSlotTime: '12:30',
@@ -102,6 +104,7 @@ function ProfileFormModal({
         relationship: editingDetail.relationship,
         birthDate: editingDetail.birthDate ?? '',
         gender: editingDetail.gender ?? '',
+        pregnantOrNursing: Boolean(editingDetail.pregnantOrNursing),
         allergyMemo: editingDetail.allergyMemo ?? '',
         morningSlotTime: formatTimeForInput(editingDetail.morningSlotTime, '08:00'),
         lunchSlotTime: formatTimeForInput(editingDetail.lunchSlotTime, '12:30'),
@@ -126,6 +129,7 @@ function ProfileFormModal({
       // 백엔드 PATCH는 gender="" 입력을 400으로 거부하므로 미선택 시 필드를 생략하고, allergyMemo만 "" 전송으로 초기화한다
       birthDate: values.birthDate ? values.birthDate : undefined,
       gender: values.gender ? values.gender : undefined,
+      pregnantOrNursing: values.pregnantOrNursing,
       allergyMemo: editingDetail ? trimmedAllergyMemo : trimmedAllergyMemo || undefined,
       morningSlotTime: values.morningSlotTime,
       lunchSlotTime: values.lunchSlotTime,
@@ -245,6 +249,28 @@ function ProfileFormModal({
             placeholder="예: 페니실린 계열 항생제 알레르기, 고혈압"
             disabled={readOnly}
             {...register('allergyMemo')}
+          />
+        </div>
+
+        <div className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle px-4 py-3">
+          <div className="space-y-0.5">
+            <Label
+              htmlFor="profile-pregnant-or-nursing"
+              className={readOnly ? 'block text-sm font-semibold' : 'block cursor-pointer text-sm font-semibold'}
+            >
+              임신 또는 수유 중
+            </Label>
+            <p id="profile-pregnant-desc" className="text-xs text-muted-foreground">
+              활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
+            </p>
+          </div>
+          <input
+            id="profile-pregnant-or-nursing"
+            type="checkbox"
+            disabled={readOnly}
+            aria-describedby="profile-pregnant-desc"
+            className="h-5 w-5 shrink-0 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+            {...register('pregnantOrNursing')}
           />
         </div>
 
@@ -374,6 +400,8 @@ export function ProfilesPage() {
 
   const handleSaved = async (saved: ProfileDetail, isNew: boolean) => {
     await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    await queryClient.invalidateQueries({ queryKey: ['medications'] });
+    await queryClient.invalidateQueries({ queryKey: ['drugs'] });
     await invalidateProfileDependents();
     if (isNew) {
       await selectProfile(saved.profileId);
@@ -479,6 +507,9 @@ export function ProfilesPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle>{profile.name}</CardTitle>
                         <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
+                        {profile.pregnantOrNursing && (
+                          <Badge variant="pending">임신·수유 중</Badge>
+                        )}
                         {profile.isShared && (
                           <Badge variant="outline">
                             {profile.ownerName ? `${profile.ownerName}님 공유` : '공유됨'}

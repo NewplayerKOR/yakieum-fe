@@ -6,6 +6,7 @@ import * as profileService from '@/services/profile.service';
 export const PROFILE_DEPENDENT_QUERY_KEYS = [
   'profile',
   'medications',
+  'drugs',
   'schedules',
   'intake-logs',
   'statistics',
