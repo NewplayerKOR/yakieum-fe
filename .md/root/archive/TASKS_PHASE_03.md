@@ -20,3 +20,28 @@
   - `npm run build` (`tsc --noEmit && vite build`): 2404 modules, 타입 검사 및 번들 생성 성공 (242ms)
 - **미실행 사항 및 제한**:
   - 실제 백엔드 연동(`GET .../shares` 실제 DTO 및 `SHARE_INVITE_INVALID`/`SHARE_ALREADY_MEMBER`) E2E 검증은 `TASK-P04-QA-01`에서 수행 예정
+
+---
+
+## [x] `TASK-P03-DEV-02` [P1] 월간 복약 캘린더 및 순응도 통계 리포트 구현
+- **Phase**: 03
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P02-DEV-04`
+- **목표**: 월간 복약 캘린더 일자별 달성 배지와 기간별·약물별 복약 순응도(%) 통계 화면을 구현한다.
+- **완료 기준 (DoD)**:
+  - `GET .../intake-logs/calendar`의 `ALL_TAKEN`, `PARTIAL`, `HAS_MISSED`, `NONE` 배지 렌더링 및 날짜 선택 시 해당 일자 복약 내역 조회 연동.
+  - `GET .../statistics/adherence` 기반 전체 및 약물별 순응도(`adherenceRate`) 시각화 구현.
+- **진행 결과 및 주요 구현**:
+  - `src/services/statistics.service.ts`: 월간 달력 달성 배지(`GET .../intake-logs/calendar`), 기간별 순응도 리포트(`GET .../statistics/adherence`) API 및 타임존 시프트 방지용 `YYYY-MM-DD` 순수 날짜 유틸리티 구현
+  - `src/components/calendar/MonthlyCalendarCard.tsx`: 7열 월간 캘린더 그리드, 4종 `dailyBadge` 색상+기호 이중 인디케이터, 이전/다음 달·오늘 이동 및 날짜 선택 구현
+  - `src/components/calendar/SelectedDateLogsCard.tsx`: 선택한 날짜의 `intake-logs` 조회 및 편집 권한자(`OWNER`/`CAREGIVER_EDITOR`) 상태 변경 연동(`statistics`·`intake-logs` 캐시 동기화)
+  - `src/components/calendar/AdherenceStatsSection.tsx`, `src/index.css`: 선택 월/최근 7일/30일/커스텀 기간 필터, 전체 순응도 `progressbar` 요약 및 `@container` 반응형 약물별 순응도 테이블 구현
+  - `src/pages/CalendarPage.tsx`, `src/App.tsx`: `/calendar` 플레이스홀더를 실제 캘린더·통계 화면으로 교체
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 67 files, 0 warnings, 0 errors 통과
+  - `npm test -- --run` (`vitest run`): 16 test files, 38 tests passed (0 failed, 0 skipped; `CalendarPage.test.tsx` 2건 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2409 modules, 타입 검사 및 번들 생성 성공 (238ms)
+- **미실행 사항 및 제한**:
+  - 실제 백엔드 월간 캘린더·순응도 통계 집계 E2E 확인은 `TASK-P04-QA-01`에서 수행 예정
+
