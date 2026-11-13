@@ -1,6 +1,8 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
 import type { DrugWarning } from '@/services/drug.service';
-import type { DosageUnit } from '@/types/enums';
+import type { DosageUnit, DrugWarningType, WarningSeverity } from '@/types/enums';
+
+export const MAX_DUR_CHECK_ITEMS = 20;
 
 export interface MedicationDrugSummary {
   drugCacheId: number;
@@ -45,6 +47,41 @@ export interface UpdateMedicationRequest {
   active?: boolean;
 }
 
+export interface DurCheckRequest {
+  itemSeqs: string[];
+  includeActiveMedications?: boolean;
+}
+
+export interface DurConflictItem {
+  type: DrugWarningType | string;
+  severity: WarningSeverity;
+  sourceItemSeq: string;
+  sourceItemName: string;
+  targetMedicationId: number | null;
+  targetItemSeq: string;
+  targetItemName: string;
+  existingMedication: boolean;
+  message: string;
+}
+
+export interface DurCheckDrugItem {
+  itemSeq: string;
+  itemName: string;
+  etcOtcName: string | null;
+  warnings: DrugWarning[];
+}
+
+export interface DurCheckResponse {
+  profileId: number;
+  checkedCount: number;
+  activeMedicationCount: number;
+  hasDangerWarning: boolean;
+  hasWarning: boolean;
+  consultationNotice: string;
+  conflicts: DurConflictItem[];
+  items: DurCheckDrugItem[];
+}
+
 export const DOSAGE_UNIT_LABELS: Record<DosageUnit, string> = {
   TABLET: '정',
   CAPSULE: '캡슐',
@@ -55,6 +92,20 @@ export const DOSAGE_UNIT_LABELS: Record<DosageUnit, string> = {
   PATCH: '매(패치)',
   OTHER: '기타',
 };
+
+/** 공백·중복 품목코드를 제거하고 최대 20건 제한을 검증한다 */
+export function normalizeDurCheckItemSeqs(itemSeqs: string[]): string[] {
+  const unique = Array.from(
+    new Set(itemSeqs.map((seq) => seq.trim()).filter((seq) => seq.length > 0)),
+  );
+  if (unique.length === 0) {
+    throw new Error('DUR 사전 점검을 실행할 의약품을 1개 이상 선택해 주세요.');
+  }
+  if (unique.length > MAX_DUR_CHECK_ITEMS) {
+    throw new Error(`DUR 사전 점검은 한 번에 최대 ${MAX_DUR_CHECK_ITEMS}개 품목까지만 요청할 수 있습니다.`);
+  }
+  return unique;
+}
 
 export function getMedications(profileId: number, activeOnly = true): Promise<Medication[]> {
   return apiGet<Medication[]>(`/v1/profiles/${profileId}/medications`, {
@@ -89,4 +140,18 @@ export function updateMedication(
 
 export function deleteMedication(profileId: number, medicationId: number): Promise<null> {
   return apiDelete<null>(`/v1/profiles/${profileId}/medications/${medicationId}`);
+}
+
+export function checkMedicationsDur(
+  profileId: number,
+  payload: DurCheckRequest,
+): Promise<DurCheckResponse> {
+  const itemSeqs = normalizeDurCheckItemSeqs(payload.itemSeqs);
+  return apiPost<DurCheckResponse, DurCheckRequest>(
+    `/v1/profiles/${profileId}/medications/dur-check`,
+    {
+      itemSeqs,
+      includeActiveMedications: payload.includeActiveMedications ?? true,
+    },
+  );
 }

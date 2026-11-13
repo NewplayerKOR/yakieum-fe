@@ -403,6 +403,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
     expect(
       await screen.findByText(/현재 프로필은 열람 전용\(VIEWER\) 권한입니다\./),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '처방전 DUR 사전 점검' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '의약품 검색 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '직접(수기) 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
