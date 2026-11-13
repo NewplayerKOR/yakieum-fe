@@ -1,0 +1,50 @@
+import { apiGet } from '@/lib/api-client';
+import type { PageResponse } from '@/types/api';
+
+export interface DrugWarning {
+  type: string;
+  target: string;
+  message: string;
+}
+
+export interface DrugSearchItem {
+  drugCacheId: number;
+  itemSeq: string;
+  itemName: string;
+  entpName: string | null;
+  efcyQesitm: string | null;
+  itemImageUrl: string | null;
+}
+
+export interface DrugDetail {
+  drugCacheId: number;
+  itemSeq: string;
+  itemName: string;
+  entpName: string | null;
+  efcyQesitm: string | null;
+  useMethodQesitm: string | null;
+  atpnWarnQesitm: string | null;
+  atpnQesitm: string | null;
+  intrcQesitm: string | null;
+  seQesitm: string | null;
+  depositMethodQesitm: string | null;
+  itemImageUrl: string | null;
+  warnings: DrugWarning[];
+  lastSyncedAt: string | null;
+}
+
+export function searchDrugs(
+  keyword: string,
+  page = 0,
+  size = 10,
+): Promise<PageResponse<DrugSearchItem>> {
+  return apiGet<PageResponse<DrugSearchItem>>('/v1/drugs/search', {
+    params: { keyword, page, size },
+  });
+}
+
+export function getDrugDetail(itemSeq: string, profileId?: number | null): Promise<DrugDetail> {
+  return apiGet<DrugDetail>(`/v1/drugs/${itemSeq}`, {
+    params: profileId ? { profileId } : undefined,
+  });
+}
