@@ -3,7 +3,13 @@ import { AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { WarningBadges } from '@/components/medications/WarningBadges';
+import {
+  ConsultationNoticeBanner,
+  DEFAULT_CONSULTATION_NOTICE,
+  WARNING_CONSULTATION_NOTICE,
+} from '@/components/medications/ConsultationNoticeBanner';
+import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -11,7 +17,7 @@ import { Label } from '@/components/ui/label';
 import type { DrugDetail } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
-import { DosageUnit } from '@/types/enums';
+import { DosageUnit, WarningSeverity } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
 const optionalNonNegativeNumber = z.preprocess((value) => {
@@ -161,6 +167,14 @@ export function MedicationFormModal({
   };
 
   const activeWarnings = editingMedication?.warnings ?? selectedDrug?.warnings;
+  const etcOtcName = editingMedication?.drugInfo?.etcOtcName ?? selectedDrug?.etcOtcName ?? null;
+  const hasDanger = Boolean(
+    activeWarnings?.some((warning) => resolveWarningSeverity(warning) === WarningSeverity.DANGER),
+  );
+  const hasAnyWarning = Boolean(activeWarnings && activeWarnings.length > 0);
+  const consultationNotice =
+    selectedDrug?.consultationNotice ??
+    (hasAnyWarning ? WARNING_CONSULTATION_NOTICE : selectedDrug ? DEFAULT_CONSULTATION_NOTICE : null);
 
   return (
     <Dialog
@@ -176,9 +190,24 @@ export function MedicationFormModal({
       description="1회 복용량, 단위 및 잔여 수량을 입력합니다."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {etcOtcName && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline">{etcOtcName}</Badge>
+            {selectedDrug?.itemSeq && (
+              <span className="text-xs text-muted-foreground">품목코드 {selectedDrug.itemSeq}</span>
+            )}
+          </div>
+        )}
+
         {activeWarnings && activeWarnings.length > 0 && (
           <WarningBadges warnings={activeWarnings} showDetails />
         )}
+
+        <ConsultationNoticeBanner
+          notice={consultationNotice}
+          hasDangerWarning={hasDanger}
+          hasWarning={hasAnyWarning}
+        />
 
         {serverError && (
           <div

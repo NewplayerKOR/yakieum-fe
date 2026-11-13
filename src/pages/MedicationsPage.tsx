@@ -2,8 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Edit3, Pill, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
+import {
+  ConsultationNoticeBanner,
+  WARNING_CONSULTATION_NOTICE,
+} from '@/components/medications/ConsultationNoticeBanner';
 import { MedicationFormModal } from '@/components/medications/MedicationFormModal';
-import { WarningBadges } from '@/components/medications/WarningBadges';
+import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
 import { ScheduleSection } from '@/components/schedules/ScheduleSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +19,7 @@ import type { DrugDetail } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
+import { WarningSeverity } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
 export function MedicationsPage() {
@@ -38,6 +43,12 @@ export function MedicationsPage() {
     queryFn: () => medicationService.getMedications(selectedProfileId!, true),
     enabled: selectedProfileId !== null,
   });
+
+  const allMedicationWarnings = medicationsQuery.data?.flatMap((m) => m.warnings) ?? [];
+  const hasMedicationDanger = allMedicationWarnings.some(
+    (w) => resolveWarningSeverity(w) === WarningSeverity.DANGER,
+  );
+  const hasMedicationWarning = allMedicationWarnings.length > 0;
 
   const deleteMutation = useMutation({
     mutationFn: (medicationId: number) =>
@@ -171,38 +182,49 @@ export function MedicationsPage() {
           </CardHeader>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {medicationsQuery.data?.map((med) => (
-            <Card key={med.medicationId}>
-              <CardHeader className="space-y-3">
-                <WarningBadges
-                  warnings={med.warnings}
-                  lowStockWarning={med.lowStockWarning}
-                  showDetails
-                />
+        <div className="space-y-4">
+          {hasMedicationWarning && (
+            <ConsultationNoticeBanner
+              notice={WARNING_CONSULTATION_NOTICE}
+              hasDangerWarning={hasMedicationDanger}
+              hasWarning
+            />
+          )}
+          <div className="grid grid-cols-1 gap-4">
+            {medicationsQuery.data?.map((med) => (
+              <Card key={med.medicationId}>
+                <CardHeader className="space-y-3">
+                  <WarningBadges
+                    warnings={med.warnings}
+                    lowStockWarning={med.lowStockWarning}
+                    showDetails
+                  />
 
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    {med.drugInfo?.itemImageUrl ? (
-                      <img
-                        src={med.drugInfo.itemImageUrl}
-                        alt={med.drugInfo.itemName}
-                        className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
-                        <Pill className="h-6 w-6" aria-hidden="true" />
-                      </div>
-                    )}
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      {med.drugInfo?.itemImageUrl ? (
+                        <img
+                          src={med.drugInfo.itemImageUrl}
+                          alt={med.drugInfo.itemName}
+                          className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
+                          <Pill className="h-6 w-6" aria-hidden="true" />
+                        </div>
+                      )}
 
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle>{med.displayName}</CardTitle>
-                        <Badge variant="outline">
-                          1회 {med.dosageAmount}
-                          {DOSAGE_UNIT_LABELS[med.dosageUnit]}
-                        </Badge>
-                      </div>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle>{med.displayName}</CardTitle>
+                          {med.drugInfo?.etcOtcName && (
+                            <Badge variant="outline">{med.drugInfo.etcOtcName}</Badge>
+                          )}
+                          <Badge variant="outline">
+                            1회 {med.dosageAmount}
+                            {DOSAGE_UNIT_LABELS[med.dosageUnit]}
+                          </Badge>
+                        </div>
                       <CardDescription>
                         {med.drugInfo ? med.drugInfo.itemName : '수기 등록 약물/영양제'}
                         {med.remainingQuantity !== null &&
@@ -245,6 +267,7 @@ export function MedicationsPage() {
               </CardHeader>
             </Card>
           ))}
+          </div>
         </div>
       )}
 

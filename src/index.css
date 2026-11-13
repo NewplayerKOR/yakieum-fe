@@ -52,6 +52,19 @@
   --status-skipped-fg: light-dark(#334155, #cbd5e1);
   --status-skipped-border: light-dark(#cbd5e1, #475569);
 
+  /* DUR · 맞춤형 경고 심각도 색상 (라이트/다크 텍스트 대비 4.5:1+, 경계선 대비 3:1+) */
+  --severity-danger-bg: light-dark(#fef2f2, #450a0a);
+  --severity-danger-fg: light-dark(#991b1b, #fecaca);
+  --severity-danger-border: light-dark(#ef4444, #f87171);
+
+  --severity-warning-bg: light-dark(#fff7ed, #431407);
+  --severity-warning-fg: light-dark(#9a3412, #fed7aa);
+  --severity-warning-border: light-dark(#ea580c, #fb923c);
+
+  --severity-info-bg: light-dark(#eff6ff, #172554);
+  --severity-info-fg: light-dark(#1e40af, #bfdbfe);
+  --severity-info-border: light-dark(#2563eb, #60a5fa);
+
   /* 네이티브 폼 컨트롤 강조 색상 */
   accent-color: var(--brand-primary);
 }
@@ -93,6 +106,18 @@
   --color-skipped-bg: var(--status-skipped-bg);
   --color-skipped-fg: var(--status-skipped-fg);
   --color-skipped-border: var(--status-skipped-border);
+
+  --color-danger-bg: var(--severity-danger-bg);
+  --color-danger-fg: var(--severity-danger-fg);
+  --color-danger-border: var(--severity-danger-border);
+
+  --color-warning-bg: var(--severity-warning-bg);
+  --color-warning-fg: var(--severity-warning-fg);
+  --color-warning-border: var(--severity-warning-border);
+
+  --color-info-bg: var(--severity-info-bg);
+  --color-info-fg: var(--severity-info-fg);
+  --color-info-border: var(--severity-info-border);
 }
 
 @layer base {

@@ -6,6 +6,7 @@ export interface MedicationDrugSummary {
   drugCacheId: number;
   itemSeq: string;
   itemName: string;
+  etcOtcName: string | null;
   itemImageUrl: string | null;
 }
 
