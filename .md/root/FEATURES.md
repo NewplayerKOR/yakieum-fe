@@ -24,6 +24,7 @@
 | **오늘의 복약 (IntakeLog)** | 오늘의 복약 대시보드·원터치 체크·다시 알림 | 시간순 복약 체크리스트, 원터치 `[먹었어요]`/`[건너뛰기]`/`[복용 취소]` 롤백(잔여 수량 차감·복원 반영), 10/30분 다시 알림(최대 3회) 및 `checkedByUserName` 공동 간병 표시 | `GET /api/v1/profiles/{profileId}/intake-logs`, `PATCH .../status`, `POST .../snooze` | `src/services/intake.service.ts`, `src/components/intake/TodayIntakeSection.tsx`, `src/App.tsx` | 개발 자체 검증 완료 |
 | **보호자 공유 (ProfileShare)** | 초대 코드 발급·수락 및 역할 기반 UI 제어 | `PL-XXXX-XXXX` 초대 코드 발급·복사·수락, 공유 보호자 목록·권한(`CAREGIVER_EDITOR`/`VIEWER`)·미복용 알림 수신 수정, 권한 회수/공유 나가기 및 `myRole` 읽기 전용 제어 | `POST .../shares/invite`, `POST .../shares/accept`, `GET/PATCH/DELETE .../shares` | `src/services/share.service.ts`, `src/components/shares/*`, `src/pages/ProfilesPage.tsx`, `src/pages/MedicationsPage.tsx` | 개발 자체 검증 완료 |
 | **캘린더·통계 (Calendar/Statistics)** | 월간 복약 캘린더 및 순응도 통계 리포트 | 일자별 `ALL_TAKEN`·`PARTIAL`·`HAS_MISSED`·`NONE` 배지 달력, 날짜 선택 일일 복약 내역 조회·체크 및 기간별·약물별 순응도(%) 리포트 시각화 | `GET .../intake-logs/calendar`, `GET .../statistics/adherence` | `src/services/statistics.service.ts`, `src/components/calendar/*`, `src/pages/CalendarPage.tsx`, `src/App.tsx` | 개발 자체 검증 완료 |
+| **PWA · Web Push (Notifications)** | PWA 설치·오프라인 셸 및 Web Push 알림 구독/라우팅 | `manifest.webmanifest`·`sw.js` 기반 `WebPushPayload` 수신 및 `INTAKE_REMINDER`·`INTAKE_SNOOZE_REMINDER`·`CAREGIVER_MISSED_ALERT` 클릭 라우팅(`/profiles/:profileId/intake-logs`), 기기 Push 구독 등록/해제(권한 거부·미지원 안내, 로그아웃/OFF 자동 해제), `beforeinstallprompt` 기반 조건부 설치 UI | `POST /api/v1/notifications/subscriptions`, `DELETE /api/v1/notifications/subscriptions` | `public/manifest.webmanifest`, `public/sw.js`, `public/icons/*`, `index.html`, `src/services/notification.service.ts`, `src/lib/push-notifications.ts`, `src/lib/pwa.ts`, `src/lib/auth.tsx`, `src/pages/SettingsPage.tsx`, `src/App.tsx` | 개발 자체 검증 완료 |
 
 ---
 
@@ -31,6 +32,7 @@
 
 ### 2026-11-13 (Phase 03)
 
+- PWA Manifest·Service Worker(`sw.js`) Web Push 수신/클릭 라우팅 및 기기 구독 등록·해제·조건부 설치 UI 구현 (`TASK-P03-DEV-03`)
 - 월간 복약 캘린더(`ALL_TAKEN`/`PARTIAL`/`HAS_MISSED`/`NONE`), 날짜별 복약 내역 및 기간별·약물별 순응도 통계 리포트 구현 (`TASK-P03-DEV-02`)
 - 보호자 초대 코드(`PL-XXXX-XXXX`) 발급·수락·복사, 공유 목록 권한/알림 수정·회수·나가기 및 `myRole` UI 제어 강화 (`TASK-P03-DEV-01`)
 

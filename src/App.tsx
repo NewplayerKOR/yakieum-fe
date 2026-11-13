@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
-import { useState } from 'react';
-import { Link, Outlet, Route, Routes } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
@@ -39,9 +39,10 @@ function fetchHealth(): Promise<HealthData> {
   return apiGet<HealthData>('/health');
 }
 
-function HomePage() {
+function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } = {}) {
   const { user } = useAuth();
   const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
+  const [searchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['health'],
@@ -49,6 +50,9 @@ function HomePage() {
   });
 
   const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
+  const queryLogId = Number(searchParams.get('intakeLogId'));
+  const resolvedHighlightLogId =
+    highlightLogId ?? (Number.isInteger(queryLogId) && queryLogId > 0 ? queryLogId : null);
 
   return (
     <div className="space-y-6">
@@ -73,7 +77,11 @@ function HomePage() {
       </section>
 
       {selectedProfileId !== null && (
-        <TodayIntakeSection profileId={selectedProfileId} canEdit={canEdit} />
+        <TodayIntakeSection
+          profileId={selectedProfileId}
+          canEdit={canEdit}
+          highlightLogId={resolvedHighlightLogId}
+        />
       )}
 
       {profileDetail && (
@@ -194,6 +202,26 @@ function HomePage() {
   );
 }
 
+function ProfileIntakeRoutePage() {
+  const { profileId } = useParams();
+  const [searchParams] = useSearchParams();
+  const { selectedProfileId, selectProfile } = useProfileContext();
+
+  const parsedProfileId = Number(profileId);
+  const validProfileId =
+    Number.isInteger(parsedProfileId) && parsedProfileId > 0 ? parsedProfileId : null;
+  const rawLogId = Number(searchParams.get('intakeLogId'));
+  const highlightLogId = Number.isInteger(rawLogId) && rawLogId > 0 ? rawLogId : null;
+
+  useEffect(() => {
+    if (validProfileId !== null && validProfileId !== selectedProfileId) {
+      void selectProfile(validProfileId);
+    }
+  }, [selectProfile, selectedProfileId, validProfileId]);
+
+  return <HomePage highlightLogId={highlightLogId} />;
+}
+
 function ProtectedShellLayout() {
   return (
     <AppShell>
@@ -215,6 +243,7 @@ export default function App() {
         <Route element={<ProtectedShellLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
+          <Route path="/profiles/:profileId/intake-logs" element={<ProfileIntakeRoutePage />} />
           <Route path="/medications" element={<MedicationsPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/settings" element={<SettingsPage />} />

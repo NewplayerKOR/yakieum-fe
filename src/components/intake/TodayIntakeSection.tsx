@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import * as intakeService from '@/services/intake.service';
 import {
   INTAKE_STATUS_META,
@@ -31,6 +32,7 @@ import { getErrorMessage } from '@/types/error-codes';
 interface TodayIntakeSectionProps {
   profileId: number;
   canEdit: boolean;
+  highlightLogId?: number | null;
 }
 
 const MAX_SNOOZE_COUNT = 3;
@@ -50,7 +52,11 @@ function renderStatusIcon(status: IntakeStatus) {
   }
 }
 
-export function TodayIntakeSection({ profileId, canEdit }: TodayIntakeSectionProps) {
+export function TodayIntakeSection({
+  profileId,
+  canEdit,
+  highlightLogId = null,
+}: TodayIntakeSectionProps) {
   const queryClient = useQueryClient();
   const todayDate = getLocalDateString();
   const [selectedDate, setSelectedDate] = useState(todayDate);
@@ -280,9 +286,14 @@ export function TodayIntakeSection({ profileId, canEdit }: TodayIntakeSectionPro
             const isCompletedOrSkipped =
               log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
             const snoozeLimitReached = log.snoozeCount >= MAX_SNOOZE_COUNT;
+            const isHighlighted = highlightLogId !== null && log.logId === highlightLogId;
 
             return (
-              <Card key={log.logId}>
+              <Card
+                key={log.logId}
+                data-highlighted={isHighlighted ? 'true' : undefined}
+                className={cn(isHighlighted && 'border-primary ring-2 ring-primary')}
+              >
                 <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">

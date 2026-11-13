@@ -45,3 +45,26 @@
 - **미실행 사항 및 제한**:
   - 실제 백엔드 월간 캘린더·순응도 통계 집계 E2E 확인은 `TASK-P04-QA-01`에서 수행 예정
 
+---
+
+## [x] `TASK-P03-DEV-03` [P1] PWA Manifest·Service Worker(`sw.js`) Web Push 구독 구현
+- **Phase**: 03
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P01-DEV-04`, `TASK-P02-DEV-04`
+- **목표**: PWA 설치 가능 구성과 `sw.js` 기반 `WebPushPayload` 수신·알림 클릭 라우팅 및 구독 등록/해제를 구현한다.
+- **완료 기준 (DoD)**:
+  - PWA `manifest.webmanifest` 및 아이콘 구성, `sw.js` 내 `push`·`notificationclick` 핸들러 구현(`INTAKE_REMINDER`, `INTAKE_SNOOZE_REMINDER`, `CAREGIVER_MISSED_ALERT` 별 `url` 이동).
+  - `POST /api/v1/notifications/subscriptions`, `DELETE /api/v1/notifications/subscriptions` 연동 및 브라우저 권한 거부/미지원 환경 안내 UI 처리.
+- **진행 결과 및 주요 구현**:
+  - `public/manifest.webmanifest`, `public/icons/*`, `index.html`: 한국어 앱 메타데이터, `display: "standalone"`, `start_url: "/"`, `192x192`·`512x512`·`maskable`·`svg` 아이콘 및 HTML `manifest`/`theme-color`/`apple-touch-icon` 연동
+  - `public/sw.js`: `install`(`skipWaiting`), `activate`(`clients.claim`), `push`(`WebPushPayload` JSON/텍스트 파싱 및 `showNotification`), `notificationclick`(`payload.url` 동일 출처 정규화 후 열린 창 `focus`+`navigate` 또는 `clients.openWindow` 이동) 구현
+  - `src/services/notification.service.ts`, `src/lib/push-notifications.ts`, `src/lib/pwa.ts`: `POST`/`DELETE /api/v1/notifications/subscriptions`(`DELETE` body 전송) 연동, VAPID Base64URL 디코딩, `PushManager` 구독·해제·권한/미지원/VAPID 상태 진단 및 `beforeinstallprompt`/`navigator.install()` 기반 조건부 PWA 설치 훅 구현
+  - `src/main.tsx`, `src/lib/auth.tsx`, `src/App.tsx`, `src/components/intake/TodayIntakeSection.tsx`, `src/pages/SettingsPage.tsx`: SW 자동 등록, 로그아웃/알림 비활성화(`pushEnabled: false`) 시 기기 구독 자동 해제 동기화, `/profiles/:profileId/intake-logs` 딥링크·`?intakeLogId=` 홈 복약 카드 포커스/하이라이트 및 설정 화면 기기 Push/PWA 설치 UI 구현
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 73 files, 0 warnings, 0 errors 통과
+  - `npm test -- --run` (`vitest run`): 18 test files, 47 tests passed (0 failed, 0 skipped; `sw.test.ts`, `push-notifications.test.ts`, `SettingsPage.test.tsx`, `App.test.tsx` 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2412 modules, 타입 검사 및 번들 생성 성공 (249ms)
+- **미실행 사항 및 제한**:
+  - 실제 브라우저 Push 서비스 및 백엔드 VAPID 키 기반 종단간 푸시 수신 E2E 검증은 `TASK-P04-QA-01`에서 수행 예정
+

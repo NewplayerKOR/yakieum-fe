@@ -11,6 +11,7 @@ import {
   getAccessToken,
   setOnAuthExpired,
 } from '@/lib/auth-token';
+import * as pushNotifications from '@/lib/push-notifications';
 import * as authService from '@/services/auth.service';
 import type {
   AuthTokenResponse,
@@ -176,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
+      await pushNotifications.unsubscribeWebPush().catch(() => false);
       await authService.logout();
     } finally {
       clearSession();

@@ -27,14 +27,7 @@
 
 ### [DEV]
 
-#### [ ] `TASK-P03-DEV-03` [P1] PWA Manifest·Service Worker(`sw.js`) Web Push 구독 구현
-- **Phase**: 03
-- **담당**: DEV
-- **선행 조건**: `TASK-P01-DEV-04`, `TASK-P02-DEV-04`
-- **목표**: PWA 설치 가능 구성과 `sw.js` 기반 `WebPushPayload` 수신·알림 클릭 라우팅 및 구독 등록/해제를 구현한다.
-- **완료 기준 (DoD)**:
-  - PWA `manifest.webmanifest` 및 아이콘 구성, `sw.js` 내 `push`·`notificationclick` 핸들러 구현(`INTAKE_REMINDER`, `INTAKE_SNOOZE_REMINDER`, `CAREGIVER_MISSED_ALERT` 별 `url` 이동).
-  - `POST /api/v1/notifications/subscriptions`, `DELETE /api/v1/notifications/subscriptions` 연동 및 브라우저 권한 거부/미지원 환경 안내 UI 처리.
+(대기 중인 작업 없음)
 
 ### [QA / DevOps]
 
@@ -60,12 +53,12 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P03-DEV-03`** | PWA Manifest·Service Worker(`sw.js`) Web Push 구독 구현 | 완료일: 2026-11-13 | `manifest.webmanifest`·아이콘·`sw.js` Web Push 수신/클릭 라우팅(`/profiles/:profileId/intake-logs`), 기기 구독 등록/해제(권한/미지원/VAPID 안내·로그아웃/OFF 동기화) 및 조건부 PWA 설치 UI 구현 | 검증: `lint`, `test`(18 files, 47 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-03-p1-pwa-manifestservice-workerswjs-web-push-구독-구현)
 - **`TASK-P03-DEV-02`** | 월간 복약 캘린더 및 순응도 통계 리포트 구현 | 완료일: 2026-11-13 | 월간 `dailyBadge` 4종 캘린더, 날짜별 복약 내역 조회·체크, 기간 프리셋/커스텀 필터 및 `@container` 반응형 약물별 순응도 리포트 구현 | 검증: `lint`, `test`(16 files, 38 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-02-p1-월간-복약-캘린더-및-순응도-통계-리포트-구현)
 
 - **`TASK-P03-DEV-01`** | 보호자 공유(초대 코드) 및 역할 기반(`myRole`) UI 제어 구현 | 완료일: 2026-11-13 | `PL-XXXX-XXXX` 초대 발급·수락·복사, 공유 보호자 권한/미복용 알림 수정·회수·나가기 및 `VIEWER` 쓰기 UI 제어 강화 | 검증: `lint`, `test`(15 files, 36 tests), `build` 통과 | [원문](archive/TASKS_PHASE_03.md#x-task-p03-dev-01-p1-보호자-공유초대-코드-및-역할-기반myrole-ui-제어-구현)
 - **`TASK-P02-DEV-04`** | 오늘의 복약 대시보드·원터치 체크·다시 알림(Snooze) 구현 | 완료일: 2026-11-13 | 홈 시간순 복약 체크리스트, 원터치 `[먹었어요]`·`[건너뛰기]`·`PENDING` 롤백(잔여 수량 차감·복원), 다시 알림(10/30분, 3회 제한) 및 `checkedByUserName` 표시 구현 | 검증: `lint`, `test`(14 files, 31 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-04-p1-오늘의-복약-대시보드원터치-체크다시-알림snooze-구현)
 - **`TASK-P02-DEV-03`** | 하이브리드 복약 스케줄 관리 구현 | 완료일: 2026-11-13 | `TIME_SLOT`·`EXACT_TIME`·`INTERVAL_HOURS` 조건부 스케줄 폼 및 `SCHEDULE_INVALID_CONFIG` 검증 방어, `schedules`·`intake-logs` 캐시 동시 무효화 구현 | 검증: `lint`, `test`(13 files, 28 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-03-p1-하이브리드-복약-스케줄-관리-구현)
-- **`TASK-P02-DEV-02`** | 의약품 검색(e약은요)·수기 등록·맞춤형 주의 배지 UI 구현 | 완료일: 2026-11-13 | e약은요 의약품 검색·상세(낱알 이미지/주의사항), 수기/검색 약물 CRUD, 맞춤형 `warnings`·`lowStockWarning` 경고 배지 구현 | 검증: `lint`, `test`(12 files, 25 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-02-p1-의약품-검색e약은요수기-등록맞춤형-주의-배지-ui-구현)
 
 ---
 
