@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
 import { useState } from 'react';
-import { Route, Routes } from 'react-router';
-import { apiGet } from '@/lib/api-client';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import { Outlet, Route, Routes } from 'react-router';
+import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +16,12 @@ import {
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { apiGet } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { LoginPage } from '@/pages/auth/LoginPage';
+import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
+import { SignupPage } from '@/pages/auth/SignupPage';
 
 interface HealthData {
   status: string;
@@ -29,6 +34,7 @@ function fetchHealth(): Promise<HealthData> {
 }
 
 function HomePage() {
+  const { user, activeProfileId } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['health'],
@@ -42,7 +48,8 @@ function HomePage() {
           필로그 (phill-log)
         </h1>
         <p className="text-base text-muted-foreground">
-          복약 알림, 원터치 복약 체크 및 다중 프로필 관리 서비스
+          {user ? `${user.name}님, 오늘의 복약을 확인하세요.` : '복약 알림 및 다중 프로필 관리 서비스'}
+          {activeProfileId ? ` (활성 프로필 #${activeProfileId})` : ''}
         </p>
       </section>
 
@@ -141,37 +148,37 @@ function PlaceholderPage({ title, description }: { title: string; description: s
   );
 }
 
-function SettingsPage() {
+function ProtectedShellLayout() {
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>화면 테마 설정</CardTitle>
-          <CardDescription>라이트, 다크 또는 기기 시스템 설정을 선택합니다.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ThemeToggle />
-        </CardContent>
-      </Card>
-    </div>
+    <AppShell>
+      <Outlet />
+    </AppShell>
   );
 }
 
 export default function App() {
   return (
-    <AppShell>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route
-          path="/medications"
-          element={<PlaceholderPage title="복용 약물" description="등록된 약물 및 의약품 검색" />}
-        />
-        <Route
-          path="/calendar"
-          element={<PlaceholderPage title="월간 캘린더" description="일자별 복약 달성 현황" />}
-        />
-        <Route path="/settings" element={<SettingsPage />} />
-      </Routes>
-    </AppShell>
+    <Routes>
+      <Route element={<GuestRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+      </Route>
+      <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedShellLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/medications"
+            element={<PlaceholderPage title="복용 약물" description="등록된 약물 및 의약품 검색" />}
+          />
+          <Route
+            path="/calendar"
+            element={<PlaceholderPage title="월간 캘린더" description="일자별 복약 달성 현황" />}
+          />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Route>
+      </Route>
+    </Routes>
   );
 }
