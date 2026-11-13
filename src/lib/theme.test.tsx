@@ -51,5 +51,13 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     expect(borderSubtleDark).not.toBe(bgSubtleDark);
     expect(borderDefaultDark).not.toBe(bgSurfaceDark);
     expect(borderDefaultDark).not.toBe(borderSubtleDark);
+
+    for (const prefix of ['--severity-danger', '--severity-warning', '--severity-info']) {
+      expect(extractDarkColor(`${prefix}-bg`)).not.toBeNull();
+      expect(extractDarkColor(`${prefix}-fg`)).not.toBeNull();
+      expect(extractDarkColor(`${prefix}-border`)).not.toBeNull();
+      expect(extractDarkColor(`${prefix}-fg`)).not.toBe(extractDarkColor(`${prefix}-bg`));
+      expect(extractDarkColor(`${prefix}-border`)).not.toBe(bgSurfaceDark);
+    }
   });
 });

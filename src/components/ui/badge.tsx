@@ -14,6 +14,9 @@ const badgeVariants = cva(
         snoozed: 'border-snoozed-border bg-snoozed-bg text-snoozed-fg',
         missed: 'border-missed-border bg-missed-bg text-missed-fg',
         skipped: 'border-skipped-border bg-skipped-bg text-skipped-fg',
+        danger: 'border-danger-border bg-danger-bg text-danger-fg',
+        warning: 'border-warning-border bg-warning-bg text-warning-fg',
+        info: 'border-info-border bg-info-bg text-info-fg',
       },
     },
     defaultVariants: {

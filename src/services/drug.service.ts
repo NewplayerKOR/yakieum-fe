@@ -1,10 +1,16 @@
 import { apiGet } from '@/lib/api-client';
 import type { PageResponse } from '@/types/api';
+import type { DrugWarningType, WarningSeverity, WarningSource } from '@/types/enums';
 
 export interface DrugWarning {
-  type: string;
+  type: DrugWarningType | string;
+  severity: WarningSeverity;
+  source: WarningSource;
   target: string;
   message: string;
+  conflictingMedicationId?: number | null;
+  conflictingItemSeq?: string | null;
+  conflictingItemName?: string | null;
 }
 
 export interface DrugSearchItem {
@@ -17,10 +23,11 @@ export interface DrugSearchItem {
 }
 
 export interface DrugDetail {
-  drugCacheId: number;
+  drugCacheId: number | null;
   itemSeq: string;
   itemName: string;
   entpName: string | null;
+  etcOtcName?: string | null;
   efcyQesitm: string | null;
   useMethodQesitm: string | null;
   atpnWarnQesitm: string | null;
@@ -29,6 +36,7 @@ export interface DrugDetail {
   seQesitm: string | null;
   depositMethodQesitm: string | null;
   itemImageUrl: string | null;
+  consultationNotice?: string | null;
   warnings: DrugWarning[];
   lastSyncedAt: string | null;
 }

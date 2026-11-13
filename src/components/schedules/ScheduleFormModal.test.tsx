@@ -14,6 +14,7 @@ const sampleMedication: Medication = {
     drugCacheId: 101,
     itemSeq: '202106092',
     itemName: '타이레놀정500밀리그람',
+    etcOtcName: '일반의약품',
     itemImageUrl: null,
   },
   displayName: '해열진통제 (타이레놀 500mg)',

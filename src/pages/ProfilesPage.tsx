@@ -508,7 +508,7 @@ export function ProfilesPage() {
                         <CardTitle>{profile.name}</CardTitle>
                         <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
                         {profile.pregnantOrNursing && (
-                          <Badge variant="pending">임신·수유 중</Badge>
+                          <Badge variant="info">임신·수유 중</Badge>
                         )}
                         {profile.isShared && (
                           <Badge variant="outline">
