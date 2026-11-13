@@ -27,16 +27,6 @@
 
 ### [DEV]
 
-#### [ ] `TASK-P02-DEV-03` [P1] 하이브리드 복약 스케줄 관리 구현
-- **Phase**: 02
-- **담당**: DEV
-- **선행 조건**: `TASK-P02-DEV-02`
-- **목표**: `TIME_SLOT`(생활 슬롯 + 식전/식후 오프셋), `EXACT_TIME`(절대 시각), `INTERVAL_HOURS`(시간 간격) 3가지 복약 스케줄 등록·조회·수정·삭제를 구현한다.
-- **완료 기준 (DoD)**:
-  - `POST/GET/PATCH/DELETE /api/v1/profiles/{profileId}/schedules` 연동.
-  - 스케줄 유형별 조건부 입력 폼 및 `SCHEDULE_INVALID_CONFIG` 검증 방어 구현.
-  - 스케줄 변경 후 당일 복약 체크리스트(`intake-logs`) 캐시 무효화 및 즉시 갱신 확인.
-
 #### [ ] `TASK-P02-DEV-04` [P1] 오늘의 복약 대시보드·원터치 체크·다시 알림(Snooze) 구현
 - **Phase**: 02
 - **담당**: DEV
@@ -98,11 +88,11 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P02-DEV-03`** | 하이브리드 복약 스케줄 관리 구현 | 완료일: 2026-11-13 | `TIME_SLOT`·`EXACT_TIME`·`INTERVAL_HOURS` 조건부 스케줄 폼 및 `SCHEDULE_INVALID_CONFIG` 검증 방어, `schedules`·`intake-logs` 캐시 동시 무효화 구현 | 검증: `lint`, `test`(13 files, 28 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-03-p1-하이브리드-복약-스케줄-관리-구현)
 - **`TASK-P02-DEV-02`** | 의약품 검색(e약은요)·수기 등록·맞춤형 주의 배지 UI 구현 | 완료일: 2026-11-13 | e약은요 의약품 검색·상세(낱알 이미지/주의사항), 수기/검색 약물 CRUD, 맞춤형 `warnings`·`lowStockWarning` 경고 배지 구현 | 검증: `lint`, `test`(12 files, 25 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-02-p1-의약품-검색e약은요수기-등록맞춤형-주의-배지-ui-구현)
 - **`TASK-P02-DEV-01`** | 다중 프로필 관리 및 상단 프로필 스위처 구현 | 완료일: 2026-11-13 | `POST/GET/PATCH/DELETE /api/v1/profiles`, 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 불가 제어 및 상단 `ProfileSwitcher` 쿼리 캐시 동기화 구현 | 검증: `lint`, `test`(11 files, 22 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-01-p1-다중-프로필-관리-및-상단-프로필-스위처-구현)
 - **`TASK-P01-DEV-04`** | 인증(이메일·OAuth2) 및 내 정보·전체 알림 설정 화면 구현 | 완료일: 2026-11-13 | 이메일 가입/로그인, 카카오·구글 OAuth2 콜백, 로그아웃, 보호 라우트(`ProtectedRoute`), `defaultProfileId` 초기 활성화 및 `GET/PATCH /api/v1/users/me` 설정 화면 구현 | 검증: `lint`, `test`(9 files, 19 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-04-p1-인증이메일oauth2-및-내-정보전체-알림-설정-화면-구현)
 - **`TASK-P01-DEV-01`** | 프로젝트 초기화 및 로컬 Proxy·테스트 환경 구축 | 완료일: 2026-11-13 | Vite 8 + React 19 + TypeScript 7 + Tailwind 4 프로젝트 골격, `/api` → `http://localhost:8080` Proxy, `.env.example` 및 `oxlint`/`Vitest` 환경 구축 완료 | 검증: `lint`, `test`, `build` 및 라이브 `GET /api/health`(200 OK, `UP`) 프록시 연동 확인 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-01-p1-프로젝트-초기화-및-로컬-proxy테스트-환경-구축)
-- **`TASK-P01-DEV-03`** | 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의 | 완료일: 2026-11-13 | `ApiResponse<T>`/`PageResponse<T>` 언래핑, `withCredentials: true`, 메모리 `accessToken` 및 401 단일 큐잉 `/v1/auth/refresh` 재발급, 11개 Enum·23개 `ErrorCode` 매핑 구현 | 검증: `lint`, `test`(5 files, 10 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-03-p1-공통-api-클라이언트인증-토큰-관리도메인-타입-정의)
 
 ---
 

@@ -45,3 +45,27 @@
   - `npm run build` (`tsc --noEmit && vite build`): 2395 modules, 타입 검사 및 번들 생성 성공 (232ms)
 - **미실행 사항 및 제한**:
   - 실제 식약처 OpenAPI 연동 및 E2E 확인은 `TASK-P04-QA-01`에서 수행 예정
+
+
+---
+
+## [x] `TASK-P02-DEV-03` [P1] 하이브리드 복약 스케줄 관리 구현
+- **Phase**: 02
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P02-DEV-02`
+- **목표**: `TIME_SLOT`(생활 슬롯 + 식전/식후 오프셋), `EXACT_TIME`(절대 시각), `INTERVAL_HOURS`(시간 간격) 3가지 복약 스케줄 등록·조회·수정·삭제를 구현한다.
+- **완료 기준 (DoD)**:
+  - `POST/GET/PATCH/DELETE /api/v1/profiles/{profileId}/schedules` 연동.
+  - 스케줄 유형별 조건부 입력 폼 및 `SCHEDULE_INVALID_CONFIG` 검증 방어 구현.
+  - 스케줄 변경 후 당일 복약 체크리스트(`intake-logs`) 캐시 무효화 및 즉시 갱신 확인.
+- **진행 결과 및 주요 구현**:
+  - `src/services/schedule.service.ts`: 하이브리드 스케줄 목록/등록/수정/삭제(비활성화) API 클라이언트 및 요일/유형/슬롯/식전후 라벨 정의
+  - `src/components/schedules/ScheduleFormModal.tsx`: `React Hook Form` + `Zod(superRefine)` 기반 유형별 조건부 입력 폼 및 `SCHEDULE_INVALID_CONFIG` 사전 방어 검증, 저장 시 `['schedules', profileId]` 및 `['intake-logs', profileId]` 캐시 동시 무효화 구현
+  - `src/components/schedules/ScheduleSection.tsx`, `src/pages/MedicationsPage.tsx`: 복용 약물 화면 내 스케줄 목록/추가/수정/비활성화 섹션 통합, `VIEWER` 읽기 전용 제어 및 삭제 시 `intake-logs` 캐시 무효화 구현
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 53 files, 0 warnings, 0 errors 통과
+  - `npm test` (`vitest run`): 13 test files, 28 tests passed (0 failed, 0 skipped; `ScheduleFormModal.test.tsx` 3건 및 `MedicationsPage.test.tsx` 3건 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2398 modules, 타입 검사 및 번들 생성 성공 (234ms)
+- **미실행 사항 및 제한**:
+  - 실제 백엔드 스케줄 기반 당일 `intake-logs` 생성 및 알림 푸시 연동 E2E 검증은 `TASK-P02-DEV-04` 및 `TASK-P04-QA-01`에서 수행 예정
