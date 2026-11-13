@@ -6,6 +6,7 @@ import * as apiClient from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
+import * as profileService from '@/services/profile.service';
 import * as userService from '@/services/user.service';
 import App from './App';
 
@@ -51,6 +52,35 @@ describe('App 라우팅 및 헬스체크', () => {
       timezone: 'Asia/Seoul',
       createdAt: '2026-11-13T09:00:00+09:00',
     });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 0,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValueOnce({
+      profileId: 10,
+      ownerUserId: 1,
+      name: '홍길동',
+      relationship: 'SELF',
+      birthDate: '1990-05-15',
+      age: 36,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'MALE',
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
     const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
       status: 'UP',
       service: 'phill-log-back',
@@ -63,6 +93,7 @@ describe('App 라우팅 및 헬스체크', () => {
     });
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('복약 대상 프로필 선택')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('UP (phill-log-back)')).toBeInTheDocument();

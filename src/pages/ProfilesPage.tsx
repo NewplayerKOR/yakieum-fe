@@ -1,0 +1,550 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle2, Edit3, Plus, Trash2, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useProfileContext } from '@/lib/profile';
+import * as profileService from '@/services/profile.service';
+import {
+  AGE_GROUP_LABELS,
+  RELATIONSHIP_LABELS,
+  formatTimeForInput,
+  type ProfileDetail,
+  type ProfileSummary,
+} from '@/services/profile.service';
+import { Gender, RelationshipType } from '@/types/enums';
+import { getErrorMessage } from '@/types/error-codes';
+
+const profileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, '프로필 이름을 입력해 주세요.')
+    .max(50, '이름은 50자 이하로 입력해 주세요.'),
+  relationship: z.enum([
+    RelationshipType.SELF,
+    RelationshipType.PARENT,
+    RelationshipType.CHILD,
+    RelationshipType.SPOUSE,
+    RelationshipType.PATIENT,
+    RelationshipType.OTHER,
+  ]),
+  birthDate: z.string().optional(),
+  gender: z.union([z.enum([Gender.MALE, Gender.FEMALE, Gender.OTHER]), z.literal('')]).optional(),
+  allergyMemo: z.string().max(500, '메모는 500자 이하로 입력해 주세요.').optional(),
+  morningSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
+  lunchSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
+  dinnerSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
+  bedtimeSlotTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:mm 형식으로 입력해 주세요.'),
+  missedThresholdMinutes: z.coerce
+    .number()
+    .int('정수로 입력해 주세요.')
+    .min(10, '최소 10분 이상이어야 합니다.')
+    .max(720, '최대 720분(12시간) 이하로 입력해 주세요.'),
+});
+
+type ProfileFormInput = z.input<typeof profileSchema>;
+type ProfileFormValues = z.output<typeof profileSchema>;
+
+const DEFAULT_FORM_VALUES: ProfileFormInput = {
+  name: '',
+  relationship: RelationshipType.PARENT,
+  birthDate: '',
+  gender: '',
+  allergyMemo: '',
+  morningSlotTime: '08:00',
+  lunchSlotTime: '12:30',
+  dinnerSlotTime: '18:30',
+  bedtimeSlotTime: '22:30',
+  missedThresholdMinutes: 120,
+};
+
+function ProfileFormModal({
+  open,
+  onOpenChange,
+  editingDetail,
+  readOnly,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  editingDetail: ProfileDetail | null;
+  readOnly: boolean;
+  onSaved: (profile: ProfileDetail, isNew: boolean) => void;
+}) {
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<ProfileFormInput, unknown, ProfileFormValues>({
+    resolver: zodResolver(profileSchema),
+    mode: 'onTouched',
+    defaultValues: DEFAULT_FORM_VALUES,
+  });
+
+  useEffect(() => {
+    if (editingDetail) {
+      reset({
+        name: editingDetail.name,
+        relationship: editingDetail.relationship,
+        birthDate: editingDetail.birthDate ?? '',
+        gender: editingDetail.gender ?? '',
+        allergyMemo: editingDetail.allergyMemo ?? '',
+        morningSlotTime: formatTimeForInput(editingDetail.morningSlotTime, '08:00'),
+        lunchSlotTime: formatTimeForInput(editingDetail.lunchSlotTime, '12:30'),
+        dinnerSlotTime: formatTimeForInput(editingDetail.dinnerSlotTime, '18:30'),
+        bedtimeSlotTime: formatTimeForInput(editingDetail.bedtimeSlotTime, '22:30'),
+        missedThresholdMinutes: editingDetail.missedThresholdMinutes,
+      });
+    } else {
+      reset(DEFAULT_FORM_VALUES);
+    }
+  }, [editingDetail, open, reset]);
+
+  const onSubmit = async (values: ProfileFormValues) => {
+    if (readOnly) {
+      return;
+    }
+    setServerError(null);
+    const payload = {
+      name: values.name,
+      relationship: values.relationship,
+      birthDate: values.birthDate ? values.birthDate : undefined,
+      gender: values.gender ? values.gender : undefined,
+      allergyMemo: values.allergyMemo?.trim() ? values.allergyMemo.trim() : undefined,
+      morningSlotTime: values.morningSlotTime,
+      lunchSlotTime: values.lunchSlotTime,
+      dinnerSlotTime: values.dinnerSlotTime,
+      bedtimeSlotTime: values.bedtimeSlotTime,
+      missedThresholdMinutes: values.missedThresholdMinutes,
+    };
+
+    try {
+      if (editingDetail) {
+        const updated = await profileService.updateProfile(editingDetail.profileId, payload);
+        onSaved(updated, false);
+      } else {
+        const created = await profileService.createProfile(payload);
+        onSaved(created, true);
+      }
+      onOpenChange(false);
+    } catch (error) {
+      setServerError(getErrorMessage(error, '프로필 저장에 실패했습니다.'));
+    }
+  };
+
+  const title = editingDetail
+    ? readOnly
+      ? '프로필 상세 정보'
+      : '프로필 수정'
+    : '새 복용 대상 프로필 추가';
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setServerError(null);
+    }
+    onOpenChange(nextOpen);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={handleDialogOpenChange}
+      title={title}
+      description="기본 정보와 아침·점심·저녁·취침전 생활 시간대 슬롯을 설정합니다."
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {serverError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-name">이름 (별칭)</Label>
+            <Input
+              id="profile-name"
+              placeholder="예: 어머니"
+              disabled={readOnly}
+              aria-invalid={Boolean(errors.name)}
+              {...register('name')}
+            />
+            {errors.name && (
+              <p className="text-sm font-medium text-missed-fg">{errors.name.message}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-relationship">관계</Label>
+            <select
+              id="profile-relationship"
+              disabled={readOnly || editingDetail?.relationship === RelationshipType.SELF}
+              className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+              {...register('relationship')}
+            >
+              {Object.entries(RELATIONSHIP_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-birthdate">생년월일</Label>
+            <Input
+              id="profile-birthdate"
+              type="date"
+              disabled={readOnly}
+              {...register('birthDate')}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-gender">성별</Label>
+            <select
+              id="profile-gender"
+              disabled={readOnly}
+              className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+              {...register('gender')}
+            >
+              <option value="">선택 안 함</option>
+              <option value={Gender.MALE}>남성</option>
+              <option value={Gender.FEMALE}>여성</option>
+              <option value={Gender.OTHER}>기타</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="profile-allergy">알레르기 · 기저질환 메모</Label>
+          <Input
+            id="profile-allergy"
+            placeholder="예: 페니실린 계열 항생제 알레르기, 고혈압"
+            disabled={readOnly}
+            {...register('allergyMemo')}
+          />
+        </div>
+
+        <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle p-4">
+          <p className="text-sm font-semibold text-foreground">생활 시간대 슬롯</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="slot-morning">아침</Label>
+              <Input
+                id="slot-morning"
+                type="time"
+                disabled={readOnly}
+                {...register('morningSlotTime')}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="slot-lunch">점심</Label>
+              <Input
+                id="slot-lunch"
+                type="time"
+                disabled={readOnly}
+                {...register('lunchSlotTime')}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="slot-dinner">저녁</Label>
+              <Input
+                id="slot-dinner"
+                type="time"
+                disabled={readOnly}
+                {...register('dinnerSlotTime')}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="slot-bedtime">취침 전</Label>
+              <Input
+                id="slot-bedtime"
+                type="time"
+                disabled={readOnly}
+                {...register('bedtimeSlotTime')}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1 pt-2">
+            <Label htmlFor="profile-missed-threshold">미복용 판정 유예 시간 (분)</Label>
+            <Input
+              id="profile-missed-threshold"
+              type="number"
+              min={10}
+              max={720}
+              disabled={readOnly}
+              aria-invalid={Boolean(errors.missedThresholdMinutes)}
+              {...register('missedThresholdMinutes')}
+            />
+            {errors.missedThresholdMinutes && (
+              <p className="text-sm font-medium text-missed-fg">
+                {errors.missedThresholdMinutes.message}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 pt-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {readOnly ? '닫기' : '취소'}
+          </Button>
+          {!readOnly && (
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? '저장 중...' : editingDetail ? '수정 저장' : '프로필 생성'}
+            </Button>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export function ProfilesPage() {
+  const queryClient = useQueryClient();
+  const {
+    profiles,
+    profilesQuery,
+    selectedProfileId,
+    selectProfile,
+    invalidateProfileDependents,
+  } = useProfileContext();
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingDetail, setEditingDetail] = useState<ProfileDetail | null>(null);
+  const [isReadOnlyModal, setIsReadOnlyModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ProfileSummary | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
+  const handleOpenCreate = () => {
+    setFeedback(null);
+    setEditingDetail(null);
+    setIsReadOnlyModal(false);
+    setFormOpen(true);
+  };
+
+  const handleOpenEdit = async (summary: ProfileSummary) => {
+    setFeedback(null);
+    try {
+      const detail = await profileService.getProfile(summary.profileId);
+      setEditingDetail(detail);
+      setIsReadOnlyModal(summary.myRole === 'VIEWER');
+      setFormOpen(true);
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        text: getErrorMessage(error, '프로필 상세 정보를 불러오지 못했습니다.'),
+      });
+    }
+  };
+
+  const handleSaved = async (saved: ProfileDetail, isNew: boolean) => {
+    await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    await invalidateProfileDependents();
+    if (isNew) {
+      await selectProfile(saved.profileId);
+    }
+    setFeedback({
+      type: 'success',
+      text: isNew
+        ? `'${saved.name}' 프로필을 추가하고 선택했습니다.`
+        : `'${saved.name}' 프로필 정보를 저장했습니다.`,
+    });
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: (profileId: number) => profileService.deleteProfile(profileId),
+    onSuccess: async (_data, deletedId) => {
+      const remaining = profiles.filter((p) => p.profileId !== deletedId);
+      await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+      if (selectedProfileId === deletedId && remaining.length > 0) {
+        const fallback =
+          remaining.find((p) => p.relationship === RelationshipType.SELF) ?? remaining[0];
+        await selectProfile(fallback.profileId);
+      } else {
+        await invalidateProfileDependents();
+      }
+      setDeleteTarget(null);
+      setFeedback({ type: 'success', text: '프로필을 삭제했습니다.' });
+    },
+    onError: (error) => {
+      setDeleteTarget(null);
+      setFeedback({
+        type: 'error',
+        text: getErrorMessage(error, '프로필을 삭제하지 못했습니다.'),
+      });
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <section className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 대상 프로필</h1>
+          <p className="text-sm text-muted-foreground">
+            본인, 부모님, 자녀의 복약 슬롯과 주의사항을 프로필별로 관리합니다.
+          </p>
+        </div>
+        <Button onClick={handleOpenCreate}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          프로필 추가
+        </Button>
+      </section>
+
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={
+            feedback.type === 'success'
+              ? 'flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+              : 'flex items-center gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+          }
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      {profilesQuery.isLoading ? (
+        <Card>
+          <CardContent className="py-8">
+            <p className="text-sm text-muted-foreground">프로필 목록을 불러오는 중...</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {profiles.map((profile) => {
+            const isSelected = profile.profileId === selectedProfileId;
+            const canDelete =
+              profile.myRole === 'OWNER' && profile.relationship !== RelationshipType.SELF;
+
+            return (
+              <Card
+                key={profile.profileId}
+                className={isSelected ? 'border-primary ring-1 ring-primary' : undefined}
+              >
+                <CardHeader className="pb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle>{profile.name}</CardTitle>
+                        <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
+                        {isSelected && <Badge variant="taken">현재 선택</Badge>}
+                      </div>
+                      <CardDescription>
+                        {AGE_GROUP_LABELS[profile.ageGroupWarningTarget]} · 등록 약물{' '}
+                        {profile.activeMedicationCount}개 · 권한 {profile.myRole}
+                      </CardDescription>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isSelected && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void selectProfile(profile.profileId)}
+                        >
+                          <Users className="h-4 w-4" aria-hidden="true" />
+                          선택
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleOpenEdit(profile)}
+                      >
+                        <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        {profile.myRole === 'VIEWER' ? '상세' : '수정'}
+                      </Button>
+                      {canDelete && (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => setDeleteTarget(profile)}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          삭제
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </CardHeader>
+                {profile.relationship === RelationshipType.SELF && (
+                  <CardContent className="pt-0">
+                    <p className="text-xs text-caption">
+                      기본 본인(SELF) 프로필은 삭제할 수 없습니다.
+                    </p>
+                  </CardContent>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <ProfileFormModal
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        editingDetail={editingDetail}
+        readOnly={isReadOnlyModal}
+        onSaved={(saved, isNew) => void handleSaved(saved, isNew)}
+      />
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+          }
+        }}
+        title="프로필 삭제 확인"
+        description={
+          deleteTarget
+            ? `'${deleteTarget.name}' 프로필과 연결된 복약 기록이 삭제됩니다. 계속하시겠습니까?`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-3">
+          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+            취소
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={deleteMutation.isPending}
+            onClick={() => {
+              if (deleteTarget) {
+                deleteMutation.mutate(deleteTarget.profileId);
+              }
+            }}
+          >
+            {deleteMutation.isPending ? '삭제 중...' : '삭제'}
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}

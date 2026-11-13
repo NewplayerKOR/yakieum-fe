@@ -2,6 +2,7 @@ import { CalendarDays, CheckCircle2, Pill, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { ProfileSwitcher } from '@/components/layout/ProfileSwitcher';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -12,20 +13,20 @@ const NAV_ITEMS = [
 ];
 
 /**
- * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 모바일 하단 탭 바 공통 셸
+ * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 모바일 하단 탭 바 공통 셸
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-canvas text-foreground">
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-4">
             <NavLink
               to="/"
-              className="flex min-h-11 items-center gap-2 text-xl font-bold tracking-tight text-primary"
+              className="flex min-h-11 shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-primary"
             >
               <Pill className="h-6 w-6" aria-hidden="true" />
-              <span>필로그</span>
+              <span className="hidden sm:inline">필로그</span>
             </NavLink>
 
             <nav aria-label="주 메뉴" className="hidden items-center gap-1 md:flex">
@@ -36,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      'inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors',
+                      'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors',
                       isActive
                         ? 'bg-sage text-sage-foreground'
                         : 'text-muted-foreground hover:bg-subtle hover:text-foreground',
@@ -50,7 +51,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <ThemeToggle compact />
+          <div className="flex items-center gap-2">
+            <ProfileSwitcher />
+            <ThemeToggle compact />
+          </div>
         </div>
       </header>
 

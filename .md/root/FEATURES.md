@@ -18,10 +18,15 @@
 | **디자인/테마** | 라이트·다크 테마 및 반응형 앱 셸 | 시스템/라이트/다크 3상태 테마 전환(`localStorage` 영속화, FOUC 방지) 및 데스크톱 `max-w-4xl` / 모바일 하단 내비게이션 셸 | `ThemeProvider`, `ThemeToggle`, `AppShell`, `ui/*` | `src/lib/theme.tsx`, `src/components/layout/AppShell.tsx`, `src/index.css` | 개발 자체 검증 완료 |
 | **인증 (Auth)** | 이메일 회원가입·로그인·OAuth2·로그아웃 | 이메일 가입/로그인, 카카오·구글 OAuth2 인가 코드 콜백, `defaultProfileId` 자동 활성화, 비인증 보호 라우트 리다이렉트 및 `401` 단일 큐잉 토큰 재발급 | `POST /api/v1/auth/signup`, `login`, `oauth2/{provider}`, `refresh`, `logout` | `src/lib/auth.tsx`, `src/services/auth.service.ts`, `src/pages/auth/*`, `src/components/auth/ProtectedRoute.tsx` | 개발 자체 검증 완료 |
 | **계정/설정 (User)** | 내 정보 및 전체 알림 설정 | 내 계정 정보 조회 및 이름·`pushEnabled`·`timezone` 수정, 로그아웃 | `GET / PATCH /api/v1/users/me` | `src/services/user.service.ts`, `src/pages/SettingsPage.tsx` | 개발 자체 검증 완료 |
+| **프로필 (Profile)** | 다중 프로필 관리 및 상단 스위처 | 본인·부모·자녀 프로필 CRUD, 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 방지 및 상단 스위처 전환 시 쿼리 캐시 동기화 | `POST/GET/PATCH/DELETE /api/v1/profiles`, `ProfileSwitcher` | `src/services/profile.service.ts`, `src/lib/profile.ts`, `src/components/layout/ProfileSwitcher.tsx`, `src/pages/ProfilesPage.tsx` | 개발 자체 검증 완료 |
 
 ---
 
 ## 2. Changelog (변경 이력)
+
+### 2026-11-13 (Phase 02)
+
+- 다중 프로필 CRUD, 생활 시간대 슬롯·미복용 기준 설정 및 상단 프로필 스위처 구현 (`TASK-P02-DEV-01`)
 
 ### 2026-11-13 (Phase 01)
 

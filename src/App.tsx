@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
 import { useState } from 'react';
-import { Outlet, Route, Routes } from 'react-router';
+import { Link, Outlet, Route, Routes } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
@@ -18,10 +18,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiGet } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { useProfileContext } from '@/lib/profile';
+import { ProfilesPage } from '@/pages/ProfilesPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
+import { RELATIONSHIP_LABELS, formatTimeForInput } from '@/services/profile.service';
 
 interface HealthData {
   status: string;
@@ -34,7 +37,8 @@ function fetchHealth(): Promise<HealthData> {
 }
 
 function HomePage() {
-  const { user, activeProfileId } = useAuth();
+  const { user } = useAuth();
+  const { selectedProfile, profileDetail } = useProfileContext();
   const [dialogOpen, setDialogOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['health'],
@@ -43,15 +47,62 @@ function HomePage() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          필로그 (phill-log)
-        </h1>
-        <p className="text-base text-muted-foreground">
-          {user ? `${user.name}님, 오늘의 복약을 확인하세요.` : '복약 알림 및 다중 프로필 관리 서비스'}
-          {activeProfileId ? ` (활성 프로필 #${activeProfileId})` : ''}
-        </p>
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            필로그 (phill-log)
+          </h1>
+          <p className="text-base text-muted-foreground">
+            {selectedProfile
+              ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]}) 프로필의 복약 현황`
+              : user
+                ? `${user.name}님, 오늘의 복약을 확인하세요.`
+                : '복약 알림 및 다중 프로필 관리 서비스'}
+          </p>
+        </div>
+        <Link to="/profiles">
+          <Button variant="outline" size="sm">
+            프로필 관리
+          </Button>
+        </Link>
       </section>
+
+      {profileDetail && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle>생활 시간대 슬롯 요약</CardTitle>
+            <CardDescription>
+              미복용 유예 기준: {profileDetail.missedThresholdMinutes}분
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div className="rounded-xl bg-subtle p-3">
+              <span className="block text-xs text-caption">아침</span>
+              <span className="font-semibold">
+                {formatTimeForInput(profileDetail.morningSlotTime)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-subtle p-3">
+              <span className="block text-xs text-caption">점심</span>
+              <span className="font-semibold">
+                {formatTimeForInput(profileDetail.lunchSlotTime)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-subtle p-3">
+              <span className="block text-xs text-caption">저녁</span>
+              <span className="font-semibold">
+                {formatTimeForInput(profileDetail.dinnerSlotTime)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-subtle p-3">
+              <span className="block text-xs text-caption">취침 전</span>
+              <span className="font-semibold">
+                {formatTimeForInput(profileDetail.bedtimeSlotTime)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -168,6 +219,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<ProtectedShellLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/profiles" element={<ProfilesPage />} />
           <Route
             path="/medications"
             element={<PlaceholderPage title="복용 약물" description="등록된 약물 및 의약품 검색" />}

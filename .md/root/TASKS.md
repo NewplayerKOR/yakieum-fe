@@ -27,16 +27,6 @@
 
 ### [DEV]
 
-#### [ ] `TASK-P02-DEV-01` [P1] 다중 프로필 관리 및 상단 프로필 스위처 구현
-- **Phase**: 02
-- **담당**: DEV
-- **선행 조건**: `TASK-P01-DEV-04`
-- **목표**: 본인(`SELF`)·부모님·자녀 등 다중 프로필 생성/조회/수정/삭제와 앱 전반에서 복약 대상을 전환하는 프로필 스위처를 구현한다.
-- **완료 기준 (DoD)**:
-  - `POST/GET/PATCH/DELETE /api/v1/profiles` 및 상세 조회 연동(`SELF` 프로필 삭제 불가 처리 포함).
-  - 생활 시간대 슬롯(`morningSlotTime`, `lunchSlotTime`, `dinnerSlotTime`, `bedtimeSlotTime`) 및 `missedThresholdMinutes` 설정 UI 구현.
-  - 상단 프로필 스위처 전환 시 현재 선택 프로필 상태와 하위 쿼리 캐시(`TanStack Query`)가 일관되게 동기화됨.
-
 #### [ ] `TASK-P02-DEV-02` [P1] 의약품 검색(e약은요)·수기 등록·맞춤형 주의 배지 UI 구현
 - **Phase**: 02
 - **담당**: DEV
@@ -118,6 +108,7 @@
 
 ## 3. Recent Completions (최근 완료 요약)
 
+- **`TASK-P02-DEV-01`** | 다중 프로필 관리 및 상단 프로필 스위처 구현 | 완료일: 2026-11-13 | `POST/GET/PATCH/DELETE /api/v1/profiles`, 생활 시간대 슬롯·유예시간 설정, `SELF` 삭제 불가 제어 및 상단 `ProfileSwitcher` 쿼리 캐시 동기화 구현 | 검증: `lint`, `test`(11 files, 22 tests), `build` 통과 | [원문](archive/TASKS_PHASE_02.md#x-task-p02-dev-01-p1-다중-프로필-관리-및-상단-프로필-스위처-구현)
 - **`TASK-P01-DEV-04`** | 인증(이메일·OAuth2) 및 내 정보·전체 알림 설정 화면 구현 | 완료일: 2026-11-13 | 이메일 가입/로그인, 카카오·구글 OAuth2 콜백, 로그아웃, 보호 라우트(`ProtectedRoute`), `defaultProfileId` 초기 활성화 및 `GET/PATCH /api/v1/users/me` 설정 화면 구현 | 검증: `lint`, `test`(9 files, 19 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-04-p1-인증이메일oauth2-및-내-정보전체-알림-설정-화면-구현)
 - **`TASK-P01-DEV-01`** | 프로젝트 초기화 및 로컬 Proxy·테스트 환경 구축 | 완료일: 2026-11-13 | Vite 8 + React 19 + TypeScript 7 + Tailwind 4 프로젝트 골격, `/api` → `http://localhost:8080` Proxy, `.env.example` 및 `oxlint`/`Vitest` 환경 구축 완료 | 검증: `lint`, `test`, `build` 및 라이브 `GET /api/health`(200 OK, `UP`) 프록시 연동 확인 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-01-p1-프로젝트-초기화-및-로컬-proxy테스트-환경-구축)
 - **`TASK-P01-DEV-03`** | 공통 API 클라이언트·인증 토큰 관리·도메인 타입 정의 | 완료일: 2026-11-13 | `ApiResponse<T>`/`PageResponse<T>` 언래핑, `withCredentials: true`, 메모리 `accessToken` 및 401 단일 큐잉 `/v1/auth/refresh` 재발급, 11개 Enum·23개 `ErrorCode` 매핑 구현 | 검증: `lint`, `test`(5 files, 10 tests), `build` 통과 | [원문](archive/TASKS_PHASE_01.md#x-task-p01-dev-03-p1-공통-api-클라이언트인증-토큰-관리도메인-타입-정의)
@@ -128,3 +119,4 @@
 ## 4. Phase Archives (Phase별 보관 목록)
 
 - [Phase 01 완료 보관 기록](archive/TASKS_PHASE_01.md)
+- [Phase 02 완료 보관 기록](archive/TASKS_PHASE_02.md)
