@@ -1,0 +1,243 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '@/lib/auth';
+import * as authService from '@/services/auth.service';
+import * as profileService from '@/services/profile.service';
+import type { ProfileSummary } from '@/services/profile.service';
+import * as shareService from '@/services/share.service';
+import * as userService from '@/services/user.service';
+import { ProfileShareModal } from './ProfileShareModal';
+
+function renderModal(profile: ProfileSummary, onOpenChange = vi.fn(), onFeedback = vi.fn()) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <MemoryRouter>
+          <ProfileShareModal
+            open
+            onOpenChange={onOpenChange}
+            profile={profile}
+            onFeedback={onFeedback}
+          />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('ProfileShareModal 보호자 공유 관리', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      });
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
+      });
+    }
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValue({
+      accessToken: 'token-1',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 2,
+      email: 'caregiver@phillog.com',
+      name: '김보호',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        myRole: 'VIEWER',
+        isShared: true,
+        ownerName: '홍길동',
+        activeMedicationCount: 2,
+      },
+    ]);
+  });
+
+  it('OWNER가 초대 코드를 발급·복사하고 공유 보호자 권한 변경 및 회수를 수행한다', async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    vi.spyOn(shareService, 'getProfileShares').mockResolvedValue([
+      {
+        shareId: 50,
+        profileId: 12,
+        sharedUserId: 2,
+        sharedUserName: '김보호',
+        sharedUserEmail: 'caregiver@phillog.com',
+        inviteCode: null,
+        inviteExpiresAt: null,
+        shareRole: 'CAREGIVER_EDITOR',
+        receiveMissedAlert: true,
+        status: 'ACCEPTED',
+      },
+    ]);
+    const inviteSpy = vi.spyOn(shareService, 'createShareInvite').mockResolvedValueOnce({
+      shareId: 51,
+      profileId: 12,
+      inviteCode: 'PL-9F8A-2C4B',
+      shareRole: 'VIEWER',
+      receiveMissedAlert: false,
+      inviteExpiresAt: '2026-11-14T09:00:00+09:00',
+      status: 'PENDING',
+    });
+    const updateSpy = vi.spyOn(shareService, 'updateProfileShare').mockResolvedValueOnce({
+      shareId: 50,
+      profileId: 12,
+      sharedUserId: 2,
+      sharedUserName: '김보호',
+      sharedUserEmail: 'caregiver@phillog.com',
+      inviteCode: null,
+      inviteExpiresAt: null,
+      shareRole: 'VIEWER',
+      receiveMissedAlert: true,
+      status: 'ACCEPTED',
+    });
+    const deleteSpy = vi.spyOn(shareService, 'deleteProfileShare').mockResolvedValueOnce(null);
+
+    renderModal({
+      profileId: 12,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      ageGroupWarningTarget: 'SENIOR',
+      myRole: 'OWNER',
+      isShared: false,
+      activeMedicationCount: 2,
+    });
+
+    await screen.findByText('김보호');
+
+    fireEvent.change(screen.getByLabelText('부여할 권한'), { target: { value: 'VIEWER' } });
+    fireEvent.click(screen.getByLabelText('초대 대상자 미복용 케어 알림 기본 수신'));
+    fireEvent.click(screen.getByRole('button', { name: '초대 코드 발급' }));
+
+    await waitFor(() => {
+      expect(inviteSpy).toHaveBeenCalledWith(12, {
+        shareRole: 'VIEWER',
+        receiveMissedAlert: false,
+        validHours: 24,
+      });
+    });
+
+    expect(await screen.findByText('PL-9F8A-2C4B')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '코드 복사' }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith('PL-9F8A-2C4B');
+    });
+
+    fireEvent.change(screen.getByLabelText('김보호 권한 변경'), { target: { value: 'VIEWER' } });
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(12, 50, {
+        shareRole: 'VIEWER',
+        receiveMissedAlert: true,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '권한 회수' }));
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(12, 50);
+    });
+  });
+
+  it('VIEWER 공유 보호자는 초대 발급/타인 권한 변경이 숨겨지고 본인 알림 수신만 수정할 수 있다', async () => {
+    vi.spyOn(shareService, 'getProfileShares').mockResolvedValue([
+      {
+        shareId: 50,
+        profileId: 12,
+        sharedUserId: 2,
+        sharedUserName: '김보호',
+        sharedUserEmail: 'caregiver@phillog.com',
+        inviteCode: null,
+        inviteExpiresAt: null,
+        shareRole: 'VIEWER',
+        receiveMissedAlert: true,
+        status: 'ACCEPTED',
+      },
+      {
+        shareId: 52,
+        profileId: 12,
+        sharedUserId: 3,
+        sharedUserName: '이간병',
+        sharedUserEmail: 'other@phillog.com',
+        inviteCode: null,
+        inviteExpiresAt: null,
+        shareRole: 'CAREGIVER_EDITOR',
+        receiveMissedAlert: true,
+        status: 'ACCEPTED',
+      },
+    ]);
+    const updateSpy = vi.spyOn(shareService, 'updateProfileShare').mockResolvedValueOnce({
+      shareId: 50,
+      profileId: 12,
+      sharedUserId: 2,
+      sharedUserName: '김보호',
+      sharedUserEmail: 'caregiver@phillog.com',
+      inviteCode: null,
+      inviteExpiresAt: null,
+      shareRole: 'VIEWER',
+      receiveMissedAlert: false,
+      status: 'ACCEPTED',
+    });
+
+    renderModal({
+      profileId: 12,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      ageGroupWarningTarget: 'SENIOR',
+      myRole: 'VIEWER',
+      isShared: true,
+      ownerName: '홍길동',
+      activeMedicationCount: 2,
+    });
+
+    await screen.findByText('김보호');
+    expect(screen.queryByRole('button', { name: '초대 코드 발급' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('김보호 권한 변경')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '권한 회수' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '공유 나가기' })).toHaveLength(1);
+
+    fireEvent.click(screen.getByLabelText('미복용 케어 알림 수신'));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(12, 50, {
+        receiveMissedAlert: false,
+      });
+    });
+  });
+});

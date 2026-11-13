@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
+import * as shareService from '@/services/share.service';
 import * as userService from '@/services/user.service';
+import { ApiError, ErrorCode } from '@/types/error-codes';
 import { ProfilesPage } from './ProfilesPage';
 
 function renderProfilesPage() {
@@ -161,5 +163,92 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
         }),
       );
     });
+  });
+
+  it('초대 코드 수락 시 만료 오류(SHARE_INVITE_INVALID)를 표시하고 유효 코드 입력 시 공유 프로필을 추가한다', async () => {
+    const acceptSpy = vi
+      .spyOn(shareService, 'acceptShareInvite')
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 400,
+          code: ErrorCode.SHARE_INVITE_INVALID,
+          message: '만료됨',
+        }),
+      )
+      .mockResolvedValueOnce({
+        shareId: 55,
+        profileId: 20,
+        profileName: '외할머니',
+        ownerName: '김보호',
+        shareRole: 'CAREGIVER_EDITOR',
+        receiveMissedAlert: true,
+        status: 'ACCEPTED',
+      });
+
+    renderProfilesPage();
+    await screen.findByText('홍길동');
+
+    fireEvent.click(screen.getByRole('button', { name: '초대 코드 수락' }));
+    fireEvent.change(screen.getByLabelText('초대 코드'), { target: { value: 'pl-9f8a-2c4b' } });
+    fireEvent.click(screen.getByRole('button', { name: '공유 수락' }));
+
+    expect(
+      await screen.findByText('유효하지 않거나 만료된 초대 코드입니다.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '공유 수락' }));
+
+    await waitFor(() => {
+      expect(acceptSpy).toHaveBeenNthCalledWith(2, { inviteCode: 'PL-9F8A-2C4B' });
+    });
+    expect(
+      await screen.findByText("'외할머니' (김보호님 공유) 프로필을 추가하고 선택했습니다."),
+    ).toBeInTheDocument();
+  });
+
+  it('myRole에 따라 VIEWER는 상세·공유 현황만, CAREGIVER_EDITOR는 수정·공유 현황을, OWNER는 삭제·공유 관리를 표시한다', async () => {
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        myRole: 'CAREGIVER_EDITOR',
+        isShared: true,
+        ownerName: '이보호',
+        activeMedicationCount: 2,
+      },
+      {
+        profileId: 13,
+        name: '아버지',
+        relationship: 'PARENT',
+        birthDate: '1950-01-10',
+        ageGroupWarningTarget: 'SENIOR',
+        myRole: 'VIEWER',
+        isShared: true,
+        ownerName: '이보호',
+        activeMedicationCount: 1,
+      },
+    ]);
+
+    renderProfilesPage();
+
+    await screen.findByText('아버지');
+    expect(screen.getAllByRole('button', { name: '공유 관리' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '공유 현황' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '수정' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '상세' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
   });
 });

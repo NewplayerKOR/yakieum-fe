@@ -1,0 +1,133 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useProfileContext } from '@/lib/profile';
+import * as shareService from '@/services/share.service';
+import type { AcceptShareInviteResponse } from '@/services/share.service';
+import { getErrorMessage } from '@/types/error-codes';
+
+const acceptInviteSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .min(1, '초대 코드를 입력해 주세요.')
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => /^PL-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value),
+      'PL-XXXX-XXXX 형식의 초대 코드를 입력해 주세요.',
+    ),
+});
+
+type AcceptInviteFormValues = z.infer<typeof acceptInviteSchema>;
+
+interface ShareAcceptModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAccepted: (accepted: AcceptShareInviteResponse) => void;
+}
+
+export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAcceptModalProps) {
+  const queryClient = useQueryClient();
+  const { selectProfile, invalidateProfileDependents } = useProfileContext();
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<AcceptInviteFormValues>({
+    resolver: zodResolver(acceptInviteSchema),
+    mode: 'onTouched',
+    defaultValues: { inviteCode: '' },
+  });
+
+  useEffect(() => {
+    if (open) {
+      reset({ inviteCode: '' });
+    }
+  }, [open, reset]);
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setServerError(null);
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const onSubmit = async (values: AcceptInviteFormValues) => {
+    setServerError(null);
+    try {
+      const accepted = await shareService.acceptShareInvite({
+        inviteCode: values.inviteCode,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+      await invalidateProfileDependents();
+      await selectProfile(accepted.profileId);
+      onAccepted(accepted);
+      onOpenChange(false);
+    } catch (error) {
+      setServerError(getErrorMessage(error, '초대 코드 수락에 실패했습니다.'));
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={handleDialogOpenChange}
+      title="보호자 초대 코드 수락"
+      description="가족이나 간병인에게 전달받은 PL-XXXX-XXXX 형식의 초대 코드를 입력해 프로필을 공유받습니다."
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {serverError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="accept-invite-code">초대 코드</Label>
+          <Input
+            id="accept-invite-code"
+            placeholder="PL-9F8A-2C4B"
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono uppercase"
+            aria-invalid={Boolean(errors.inviteCode)}
+            aria-describedby={errors.inviteCode ? 'accept-invite-code-error' : undefined}
+            {...register('inviteCode')}
+          />
+          {errors.inviteCode && (
+            <p
+              id="accept-invite-code-error"
+              className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{errors.inviteCode.message}</span>
+            </p>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-3 pt-2">
+          <Button variant="outline" onClick={() => handleDialogOpenChange(false)}>
+            취소
+          </Button>
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? '확인 중...' : '공유 수락'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
