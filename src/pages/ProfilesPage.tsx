@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Edit3, Plus, Trash2, Users } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Edit3, KeyRound, Plus, Share2, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { ProfileShareModal } from '@/components/shares/ProfileShareModal';
+import { ShareAcceptModal } from '@/components/shares/ShareAcceptModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +21,7 @@ import {
   type ProfileDetail,
   type ProfileSummary,
 } from '@/services/profile.service';
+import { PROFILE_ROLE_LABELS, type AcceptShareInviteResponse } from '@/services/share.service';
 import { Gender, RelationshipType } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -332,6 +335,8 @@ export function ProfilesPage() {
   const [editingDetail, setEditingDetail] = useState<ProfileDetail | null>(null);
   const [isReadOnlyModal, setIsReadOnlyModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProfileSummary | null>(null);
+  const [acceptModalOpen, setAcceptModalOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<ProfileSummary | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -341,6 +346,13 @@ export function ProfilesPage() {
     setEditingDetail(null);
     setIsReadOnlyModal(false);
     setFormOpen(true);
+  };
+
+  const handleAcceptedShare = (accepted: AcceptShareInviteResponse) => {
+    setFeedback({
+      type: 'success',
+      text: `'${accepted.profileName}' (${accepted.ownerName}님 공유) 프로필을 추가하고 선택했습니다.`,
+    });
   };
 
   const handleOpenEdit = async (summary: ProfileSummary) => {
@@ -402,13 +414,25 @@ export function ProfilesPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 대상 프로필</h1>
           <p className="text-sm text-muted-foreground">
-            본인, 부모님, 자녀의 복약 슬롯과 주의사항을 프로필별로 관리합니다.
+            본인, 부모님, 자녀의 복약 슬롯과 주의사항, 보호자 공유 권한을 관리합니다.
           </p>
         </div>
-        <Button onClick={handleOpenCreate}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          프로필 추가
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setFeedback(null);
+              setAcceptModalOpen(true);
+            }}
+          >
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            초대 코드 수락
+          </Button>
+          <Button onClick={handleOpenCreate}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            프로필 추가
+          </Button>
+        </div>
       </section>
 
       {feedback && (
@@ -453,11 +477,17 @@ export function ProfilesPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle>{profile.name}</CardTitle>
                         <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
+                        {profile.isShared && (
+                          <Badge variant="outline">
+                            {profile.ownerName ? `${profile.ownerName}님 공유` : '공유됨'}
+                          </Badge>
+                        )}
                         {isSelected && <Badge variant="taken">현재 선택</Badge>}
                       </div>
                       <CardDescription>
                         {AGE_GROUP_LABELS[profile.ageGroupWarningTarget]} · 등록 약물{' '}
-                        {profile.activeMedicationCount}개 · 권한 {profile.myRole}
+                        {profile.activeMedicationCount}개 · 권한{' '}
+                        {PROFILE_ROLE_LABELS[profile.myRole]}
                       </CardDescription>
                     </div>
 
@@ -472,6 +502,17 @@ export function ProfilesPage() {
                           선택
                         </Button>
                       )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setFeedback(null);
+                          setShareTarget(profile);
+                        }}
+                      >
+                        <Share2 className="h-4 w-4" aria-hidden="true" />
+                        {profile.myRole === 'OWNER' ? '공유 관리' : '공유 현황'}
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -512,6 +553,23 @@ export function ProfilesPage() {
         editingDetail={editingDetail}
         readOnly={isReadOnlyModal}
         onSaved={(saved, isNew) => void handleSaved(saved, isNew)}
+      />
+
+      <ShareAcceptModal
+        open={acceptModalOpen}
+        onOpenChange={setAcceptModalOpen}
+        onAccepted={handleAcceptedShare}
+      />
+
+      <ProfileShareModal
+        open={shareTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShareTarget(null);
+          }
+        }}
+        profile={shareTarget}
+        onFeedback={setFeedback}
       />
 
       <Dialog

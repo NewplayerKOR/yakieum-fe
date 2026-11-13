@@ -263,4 +263,48 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       );
     });
   });
+
+  it('VIEWER 권한 프로필에서는 약물·스케줄 등록 및 수정/삭제 버튼이 숨겨지고 읽기 전용 안내가 표시된다', async () => {
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        myRole: 'VIEWER',
+        isShared: true,
+        ownerName: '홍길동',
+        activeMedicationCount: 1,
+      },
+    ]);
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([
+      {
+        medicationId: 201,
+        profileId: 12,
+        drugInfo: null,
+        displayName: '혈압약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 15,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+
+    renderMedicationsPage();
+
+    await screen.findByRole('heading', { name: '혈압약' });
+    expect(
+      await screen.findByText(/현재 프로필은 열람 전용\(VIEWER\) 권한입니다\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '의약품 검색 등록' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '직접(수기) 등록' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '비활성화' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '스케줄 추가' })).not.toBeInTheDocument();
+  });
 });

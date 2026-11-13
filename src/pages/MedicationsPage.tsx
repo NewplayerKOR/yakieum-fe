@@ -31,7 +31,7 @@ export function MedicationsPage() {
     null,
   );
 
-  const canEdit = selectedProfile?.myRole !== 'VIEWER';
+  const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
 
   const medicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId],
@@ -129,6 +129,13 @@ export function MedicationsPage() {
           </div>
         )}
       </section>
+
+      {selectedProfile?.myRole === 'VIEWER' && (
+        <div className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
+          현재 프로필은 열람 전용(VIEWER) 권한입니다. 약물·스케줄 등록 및 수정은 편집 권한이
+          있는 보호자만 가능합니다.
+        </div>
+      )}
 
       {feedback && (
         <div
