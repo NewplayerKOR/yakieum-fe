@@ -7,6 +7,7 @@ import * as authService from '@/services/auth.service';
 import * as drugService from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import * as profileService from '@/services/profile.service';
+import * as scheduleService from '@/services/schedule.service';
 import * as userService from '@/services/user.service';
 import { MedicationsPage } from './MedicationsPage';
 
@@ -86,6 +87,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       missedThresholdMinutes: 120,
       myRole: 'OWNER',
     });
+    vi.spyOn(scheduleService, 'getSchedules').mockResolvedValue([]);
   });
 
   it('맞춤형 warnings 배지와 lowStockWarning 경고를 렌더링한다', async () => {
@@ -119,7 +121,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
 
     renderMedicationsPage();
 
-    await screen.findByText('해열진통제 (타이레놀 500mg)');
+    await screen.findByRole('heading', { name: '해열진통제 (타이레놀 500mg)' });
     expect(screen.getByText('고령자 주의')).toBeInTheDocument();
     expect(
       screen.getByText('고령자(만 65세 이상) 복용 시 주의사항이 포함된 의약품입니다.'),

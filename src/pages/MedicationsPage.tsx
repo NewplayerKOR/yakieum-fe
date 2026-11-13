@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
 import { MedicationFormModal } from '@/components/medications/MedicationFormModal';
 import { WarningBadges } from '@/components/medications/WarningBadges';
+import { ScheduleSection } from '@/components/schedules/ScheduleSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -238,6 +239,15 @@ export function MedicationsPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {selectedProfileId !== null && (
+        <ScheduleSection
+          profileId={selectedProfileId}
+          medications={medicationsQuery.data ?? []}
+          canEdit={canEdit}
+          onFeedback={setFeedback}
+        />
       )}
 
       <DrugSearchModal
