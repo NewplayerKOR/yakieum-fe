@@ -20,8 +20,8 @@
   --text-primary: light-dark(#0f172a, #f8fafc);
   --text-secondary: light-dark(#475569, #cbd5e1);
   --text-muted: light-dark(#64748b, #94a3b8);
-  --border-default: light-dark(#cbd5e1, #334155);
-  --border-subtle: light-dark(#e2e8f0, #1e293b);
+  --border-default: light-dark(#cbd5e1, #475569);
+  --border-subtle: light-dark(#e2e8f0, #334155);
 
   /* 브랜드 색상 (Deep Teal / Soft Teal + Sage Green) */
   --brand-primary: light-dark(#0f766e, #2dd4bf);
