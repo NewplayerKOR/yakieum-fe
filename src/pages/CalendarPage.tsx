@@ -1,0 +1,112 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { AdherenceStatsSection } from '@/components/calendar/AdherenceStatsSection';
+import { MonthlyCalendarCard } from '@/components/calendar/MonthlyCalendarCard';
+import { SelectedDateLogsCard } from '@/components/calendar/SelectedDateLogsCard';
+import { Card, CardContent } from '@/components/ui/card';
+import { useProfileContext } from '@/lib/profile';
+import { RELATIONSHIP_LABELS } from '@/services/profile.service';
+import * as statisticsService from '@/services/statistics.service';
+import { formatDateKey, shiftYearMonth } from '@/services/statistics.service';
+import { getErrorMessage } from '@/types/error-codes';
+
+export function CalendarPage() {
+  const { selectedProfile, selectedProfileId } = useProfileContext();
+  const initialAnchor = statisticsService.getLocalCalendarAnchor();
+
+  const [viewPeriod, setViewPeriod] = useState({
+    year: initialAnchor.year,
+    month: initialAnchor.month,
+  });
+  const [selectedDate, setSelectedDate] = useState(initialAnchor.todayKey);
+
+  const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
+
+  const calendarQuery = useQuery({
+    queryKey: ['statistics', selectedProfileId, 'calendar', viewPeriod.year, viewPeriod.month],
+    queryFn: () =>
+      statisticsService.getMonthlyCalendar(
+        selectedProfileId!,
+        viewPeriod.year,
+        viewPeriod.month,
+      ),
+    enabled: selectedProfileId !== null,
+  });
+
+  const handleShiftMonth = (delta: number) => {
+    const next = shiftYearMonth(viewPeriod.year, viewPeriod.month, delta);
+    setViewPeriod(next);
+    if (next.year === initialAnchor.year && next.month === initialAnchor.month) {
+      setSelectedDate(initialAnchor.todayKey);
+    } else {
+      setSelectedDate(formatDateKey(next.year, next.month, 1));
+    }
+  };
+
+  const handleJumpToday = () => {
+    const latestAnchor = statisticsService.getLocalCalendarAnchor();
+    setViewPeriod({ year: latestAnchor.year, month: latestAnchor.month });
+    setSelectedDate(latestAnchor.todayKey);
+  };
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">월간 복약 캘린더 · 통계</h1>
+        <p className="text-sm text-muted-foreground">
+          {selectedProfile
+            ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 일별 복약 달성 현황과 기간별 순응도`
+            : '일자별 복약 달성 현황과 기간별·약물별 복약 순응도를 확인합니다.'}
+        </p>
+      </section>
+
+      {selectedProfile?.myRole === 'VIEWER' && (
+        <div className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
+          현재 프로필은 열람 전용(VIEWER) 권한입니다. 캘린더와 순응도 리포트 조회만 가능합니다.
+        </div>
+      )}
+
+      {selectedProfileId === null ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            프로필 정보를 불러오는 중입니다...
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <MonthlyCalendarCard
+            year={viewPeriod.year}
+            month={viewPeriod.month}
+            todayKey={initialAnchor.todayKey}
+            selectedDate={selectedDate}
+            days={calendarQuery.data?.days ?? []}
+            isLoading={calendarQuery.isLoading}
+            isError={calendarQuery.isError}
+            errorMessage={
+              calendarQuery.isError
+                ? getErrorMessage(calendarQuery.error, '월간 복약 캘린더를 불러오지 못했습니다.')
+                : undefined
+            }
+            onPrevMonth={() => handleShiftMonth(-1)}
+            onNextMonth={() => handleShiftMonth(1)}
+            onJumpToday={handleJumpToday}
+            onSelectDate={setSelectedDate}
+          />
+
+          <SelectedDateLogsCard
+            profileId={selectedProfileId}
+            selectedDate={selectedDate}
+            canEdit={canEdit}
+          />
+
+          <AdherenceStatsSection
+            profileId={selectedProfileId}
+            calendarYear={viewPeriod.year}
+            calendarMonth={viewPeriod.month}
+            todayKey={initialAnchor.todayKey}
+          />
+        </>
+      )}
+    </div>
+  );
+}

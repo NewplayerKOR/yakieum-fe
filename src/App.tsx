@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { apiGet } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
+import { CalendarPage } from '@/pages/CalendarPage';
 import { MedicationsPage } from '@/pages/MedicationsPage';
 import { ProfilesPage } from '@/pages/ProfilesPage';
 import { SettingsPage } from '@/pages/SettingsPage';
@@ -193,20 +194,6 @@ function HomePage() {
   );
 }
 
-function PlaceholderPage({ title, description }: { title: string; description: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">후속 Phase 작업에서 상세 기능이 구현됩니다.</p>
-      </CardContent>
-    </Card>
-  );
-}
-
 function ProtectedShellLayout() {
   return (
     <AppShell>
@@ -229,10 +216,7 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/medications" element={<MedicationsPage />} />
-          <Route
-            path="/calendar"
-            element={<PlaceholderPage title="월간 캘린더" description="일자별 복약 달성 현황" />}
-          />
+          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
