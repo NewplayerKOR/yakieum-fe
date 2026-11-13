@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Edit3, Pill, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
 import {
   ConsultationNoticeBanner,
@@ -311,34 +312,7 @@ export function MedicationsPage() {
       >
         {detailTarget && (
           <div className="space-y-4">
-            <WarningBadges warnings={detailTarget.warnings} showDetails />
-            {detailTarget.itemImageUrl && (
-              <img
-                src={detailTarget.itemImageUrl}
-                alt={detailTarget.itemName}
-                className="h-24 w-36 rounded-xl border border-border-subtle object-cover"
-              />
-            )}
-            <dl className="max-h-72 space-y-2.5 overflow-y-auto text-sm">
-              {[
-                { label: '효능·효과', value: detailTarget.efcyQesitm },
-                { label: '용법·용량', value: detailTarget.useMethodQesitm },
-                { label: '경고', value: detailTarget.atpnWarnQesitm },
-                { label: '주의사항', value: detailTarget.atpnQesitm },
-                { label: '상호작용', value: detailTarget.intrcQesitm },
-                { label: '부작용', value: detailTarget.seQesitm },
-                { label: '보관법', value: detailTarget.depositMethodQesitm },
-              ].map(({ label, value }) =>
-                value ? (
-                  <div key={label} className="rounded-xl bg-subtle p-3">
-                    <dt className="font-semibold text-foreground">{label}</dt>
-                    <dd className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
-                      {value}
-                    </dd>
-                  </div>
-                ) : null,
-              )}
-            </dl>
+            <DrugDetailContent detail={detailTarget} showHeader={false} sectionsMaxHeightClass="max-h-72" />
             <div className="flex justify-end">
               <Button variant="outline" onClick={() => setDetailTarget(null)}>
                 닫기

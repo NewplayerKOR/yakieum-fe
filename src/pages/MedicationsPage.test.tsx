@@ -130,13 +130,80 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
     renderMedicationsPage();
 
     await screen.findByRole('heading', { name: '해열진통제 (타이레놀 500mg)' });
-    expect(screen.getByText('일반의약품')).toBeInTheDocument();
+    expect(screen.getAllByText('일반의약품').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('고령자 주의')).toBeInTheDocument();
     expect(
       screen.getByText('고령자(만 65세 이상) 복용 시 주의사항이 포함된 의약품입니다.'),
     ).toBeInTheDocument();
     expect(screen.getByText('잔여 수량 부족 (3회분 이하)')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/담당 의사 또는 약사와 상담/);
+  });
+
+  it('약품 정보 버튼을 누르면 상세 모달에 durSummary·pnDocText·consultationNotice가 표시된다', async () => {
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValueOnce([
+      {
+        medicationId: 201,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          itemImageUrl: null,
+        },
+        displayName: '해열진통제 (타이레놀 500mg)',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 20,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+    vi.spyOn(drugService, 'getDrugDetail').mockResolvedValueOnce({
+      drugCacheId: 101,
+      itemSeq: '202106092',
+      itemName: '타이레놀정500밀리그람',
+      entpName: '(주)한국얀센',
+      etcOtcName: '일반의약품',
+      mainIngredient: '아세트아미노펜',
+      chart: '흰색의 장방형 정제',
+      cancelName: '정상',
+      dataSource: 'HYBRID',
+      efcyQesitm: '해열 및 진통',
+      useMethodQesitm: '1회 1정',
+      atpnWarnQesitm: null,
+      atpnQesitm: null,
+      intrcQesitm: null,
+      seQesitm: null,
+      depositMethodQesitm: '실온 보관',
+      pnDocText: '음주 후 복용을 피하세요.',
+      itemImageUrl: null,
+      durSummary: {
+        hasAgeTaboo: false,
+        hasElderlyCaution: false,
+        hasPregnancyTaboo: false,
+        hasDosageCaution: true,
+        hasDurationCaution: false,
+        hasSplitCaution: false,
+        efficacyGroupName: '해열진통소염제',
+      },
+      consultationNotice: '본 의약품 및 DUR 안전 정보는 참고용입니다.',
+      warnings: [],
+      lastSyncedAt: '2026-11-13T09:00:00+09:00',
+    });
+
+    renderMedicationsPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '약품 정보' }));
+
+    expect(await screen.findByText('식약처 DUR 안전 요약')).toBeInTheDocument();
+    expect(screen.getByText('효능군: 해열진통소염제')).toBeInTheDocument();
+    expect(screen.getByText('용량주의')).toBeInTheDocument();
+    expect(screen.getByText('음주 후 복용을 피하세요.')).toBeInTheDocument();
+    expect(screen.getByText('본 의약품 및 DUR 안전 정보는 참고용입니다.')).toBeInTheDocument();
   });
 
   it('e약은요 검색 및 상세 조회 후 복용 약물로 등록한다', async () => {
@@ -148,8 +215,12 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
           itemSeq: '202106092',
           itemName: '타이레놀정500밀리그람',
           entpName: '(주)한국얀센',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: '흰색 정제',
           efcyQesitm: '해열 및 진통',
           itemImageUrl: null,
+          dataSource: 'HYBRID',
         },
       ],
       page: 0,
@@ -164,6 +235,10 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       itemName: '타이레놀정500밀리그람',
       entpName: '(주)한국얀센',
       etcOtcName: '일반의약품',
+      mainIngredient: '아세트아미노펜',
+      chart: '흰색 정제',
+      cancelName: '정상',
+      dataSource: 'HYBRID',
       efcyQesitm: '해열 및 진통',
       useMethodQesitm: '1회 1~2정',
       atpnWarnQesitm: null,
@@ -171,7 +246,9 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       intrcQesitm: null,
       seQesitm: null,
       depositMethodQesitm: '실온 보관',
+      pnDocText: '복약 안내문 테스트 내용',
       itemImageUrl: null,
+      durSummary: null,
       consultationNotice: '본 의약품 및 DUR 안전 정보는 참고용입니다.',
       warnings: [
         {
@@ -217,7 +294,10 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
 
     await waitFor(() => {
-      expect(searchSpy).toHaveBeenCalledWith('타이레놀', 0, 10);
+      expect(searchSpy).toHaveBeenCalledWith('타이레놀', 0, 10, {
+        etcOtc: 'ALL',
+        includeCanceled: false,
+      });
     });
 
     fireEvent.click(await screen.findByText('타이레놀정500밀리그람'));
@@ -226,8 +306,9 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       expect(detailSpy).toHaveBeenCalledWith('202106092', 12);
     });
 
+    expect(await screen.findByText('복약 안내문 테스트 내용')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '이 약물로 등록하기' }));
-    expect(await screen.findByText('일반의약품')).toBeInTheDocument();
+    expect(await screen.findAllByText('일반의약품')).not.toHaveLength(0);
     expect(screen.getByText('본 의약품 및 DUR 안전 정보는 참고용입니다.')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '약물 등록' }));
 

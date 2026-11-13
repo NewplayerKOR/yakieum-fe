@@ -1,0 +1,263 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
+import * as drugService from '@/services/drug.service';
+
+function renderDrugSearchModal(profileId = 12) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const onOpenChange = vi.fn();
+  const onSelectDrug = vi.fn();
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <DrugSearchModal
+        open
+        onOpenChange={onOpenChange}
+        profileId={profileId}
+        onSelectDrug={onSelectDrug}
+      />
+    </QueryClientProvider>,
+  );
+
+  return { onOpenChange, onSelectDrug };
+}
+
+describe('DrugSearchModal 통합 검색 필터·페이지네이션·PERMIT_INFO/DUR 상세', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      });
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
+      });
+    }
+  });
+
+  it('etcOtc 필터(ETC/OTC)·includeCanceled 토글·페이지네이션 및 nullable PERMIT_INFO 항목을 안전하게 처리한다', async () => {
+    const searchSpy = vi
+      .spyOn(drugService, 'searchDrugs')
+      .mockResolvedValueOnce({
+        content: [
+          {
+            drugCacheId: null,
+            itemSeq: '200001234',
+            itemName: '리피토정10밀리그램',
+            entpName: '한국화이자제약(주)',
+            etcOtcName: '전문의약품',
+            mainIngredient: '아토르바스타틴칼슘삼수화물',
+            chart: null,
+            efcyQesitm: null,
+            itemImageUrl: null,
+            dataSource: 'PERMIT_INFO',
+          },
+        ],
+        page: 0,
+        size: 10,
+        totalElements: 15,
+        totalPages: 2,
+        hasNext: true,
+      })
+      .mockResolvedValueOnce({
+        content: [
+          {
+            drugCacheId: 102,
+            itemSeq: '200001235',
+            itemName: '리피토정20밀리그램',
+            entpName: '한국화이자제약(주)',
+            etcOtcName: '전문의약품',
+            mainIngredient: '아토르바스타틴칼슘삼수화물',
+            chart: '흰색 타원형 정제',
+            efcyQesitm: '고지혈증 치료',
+            itemImageUrl: null,
+            dataSource: 'HYBRID',
+          },
+        ],
+        page: 0,
+        size: 10,
+        totalElements: 12,
+        totalPages: 2,
+        hasNext: true,
+      })
+      .mockResolvedValueOnce({
+        content: [
+          {
+            drugCacheId: 103,
+            itemSeq: '200009999',
+            itemName: '리피토취하품목',
+            entpName: '한국화이자제약(주)',
+            etcOtcName: '전문의약품',
+            mainIngredient: '아토르바스타틴',
+            chart: null,
+            efcyQesitm: null,
+            itemImageUrl: null,
+            dataSource: 'PERMIT_INFO',
+          },
+        ],
+        page: 0,
+        size: 10,
+        totalElements: 13,
+        totalPages: 2,
+        hasNext: true,
+      })
+      .mockResolvedValueOnce({
+        content: [
+          {
+            drugCacheId: 104,
+            itemSeq: '200008888',
+            itemName: '리피토2페이지품목',
+            entpName: null,
+            etcOtcName: '전문의약품',
+            mainIngredient: null,
+            chart: null,
+            efcyQesitm: null,
+            itemImageUrl: null,
+            dataSource: 'PERMIT_INFO',
+          },
+        ],
+        page: 1,
+        size: 10,
+        totalElements: 13,
+        totalPages: 2,
+        hasNext: false,
+      });
+
+    renderDrugSearchModal();
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '리피토' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+
+    expect(await screen.findByText('리피토정10밀리그램')).toBeInTheDocument();
+    expect(screen.getByText('허가정보')).toBeInTheDocument();
+    expect(
+      screen.getByText('상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'),
+    ).toBeInTheDocument();
+    expect(searchSpy).toHaveBeenNthCalledWith(1, '리피토', 0, 10, {
+      etcOtc: 'ALL',
+      includeCanceled: false,
+    });
+
+    // 전문의약품 필터 전환
+    fireEvent.click(screen.getByLabelText('전문의약품'));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenNthCalledWith(2, '리피토', 0, 10, {
+        etcOtc: 'ETC',
+        includeCanceled: false,
+      });
+    });
+    expect(await screen.findByText('리피토정20밀리그램')).toBeInTheDocument();
+    expect(screen.getByText('성상: 흰색 타원형 정제')).toBeInTheDocument();
+
+    // 취소·취하 품목 포함 토글
+    fireEvent.click(screen.getByLabelText('취소·취하 품목 포함'));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenNthCalledWith(3, '리피토', 0, 10, {
+        etcOtc: 'ETC',
+        includeCanceled: true,
+      });
+    });
+
+    // 다음 페이지 이동
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenNthCalledWith(4, '리피토', 1, 10, {
+        etcOtc: 'ETC',
+        includeCanceled: true,
+      });
+    });
+    expect(await screen.findByText('리피토2페이지품목')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+  });
+
+  it('상세 조회 시 @JsonInclude(NON_NULL)로 일부 키가 생략된 durSummary·pnDocText·consultationNotice를 안전하게 렌더링한다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: null,
+          itemSeq: '200001234',
+          itemName: '리피토정10밀리그램',
+          entpName: '한국화이자제약(주)',
+          etcOtcName: '전문의약품',
+          mainIngredient: '아토르바스타틴칼슘삼수화물',
+          chart: null,
+          efcyQesitm: null,
+          itemImageUrl: null,
+          dataSource: 'PERMIT_INFO',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    // @JsonInclude(NON_NULL)에 의해 efficacyGroupName / elderlyCautionContent 키 자체가 생략된 형태 모킹
+    vi.spyOn(drugService, 'getDrugDetail').mockResolvedValueOnce({
+      drugCacheId: 102,
+      itemSeq: '200001234',
+      itemName: '리피토정10밀리그램',
+      entpName: '한국화이자제약(주)',
+      etcOtcName: '전문의약품',
+      mainIngredient: '아토르바스타틴칼슘삼수화물',
+      chart: '흰색의 타원형 필름코팅정제',
+      cancelName: '취하',
+      dataSource: 'PERMIT_INFO',
+      efcyQesitm: '심장혈관 질환 위험성 감소',
+      useMethodQesitm: '1일 1회 10mg',
+      atpnWarnQesitm: null,
+      atpnQesitm: null,
+      intrcQesitm: null,
+      seQesitm: null,
+      depositMethodQesitm: '실온 보관',
+      pnDocText: '임의 중단 없이 매일 같은 시간 복용',
+      itemImageUrl: null,
+      durSummary: {
+        hasAgeTaboo: false,
+        hasElderlyCaution: true,
+        hasPregnancyTaboo: true,
+        hasDosageCaution: false,
+        hasDurationCaution: false,
+        hasSplitCaution: false,
+        pregnancyTabooContent: '1등급: 태아 기형 유발 가능성으로 투여 금기',
+      },
+      consultationNotice: '금기·주의가 감지된 의약품은 반드시 담당 의사 또는 약사와 상담하세요.',
+      warnings: [
+        {
+          type: 'PREGNANCY_CONTRAINDICATION',
+          severity: 'DANGER',
+          source: 'DUR',
+          target: 'PREGNANCY',
+          message: '임부금기 의약품입니다. 복용 전 의사 또는 약사와 상담하세요.',
+          conflictingMedicationId: null,
+          conflictingItemSeq: null,
+          conflictingItemName: null,
+        },
+      ],
+      lastSyncedAt: '2026-11-13T21:30:00+09:00',
+    });
+
+    renderDrugSearchModal();
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '리피토' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByText('리피토정10밀리그램'));
+
+    expect(await screen.findByText('식약처 DUR 안전 요약')).toBeInTheDocument();
+    expect(screen.getByText('허가상태: 취하')).toBeInTheDocument();
+    expect(screen.getByText('노인주의')).toBeInTheDocument();
+    expect(screen.getAllByText('임부금기').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('1등급: 태아 기형 유발 가능성으로 투여 금기')).toBeInTheDocument();
+    expect(screen.getByText('임의 중단 없이 매일 같은 시간 복용')).toBeInTheDocument();
+    expect(
+      screen.getByText('금기·주의가 감지된 의약품은 반드시 담당 의사 또는 약사와 상담하세요.'),
+    ).toBeInTheDocument();
+  });
+});
