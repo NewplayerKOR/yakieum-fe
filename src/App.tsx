@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
 import { useState } from 'react';
 import { Route, Routes } from 'react-router';
+import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
@@ -18,21 +18,14 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-interface HealthResponse {
-  success: boolean;
-  code: string;
-  message: string;
-  data: {
-    status: string;
-    service: string;
-  };
+interface HealthData {
+  status: string;
+  service: string;
 }
 
 /** 백엔드 헬스체크 엔드포인트(/api/health) 호출 */
-async function fetchHealth(): Promise<HealthResponse> {
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-  const { data } = await axios.get<HealthResponse>(`${apiBaseUrl}/health`);
-  return data;
+function fetchHealth(): Promise<HealthData> {
+  return apiGet<HealthData>('/health');
 }
 
 function HomePage() {
@@ -67,7 +60,7 @@ function HomePage() {
           )}
           {data && (
             <p className="text-sm font-semibold text-taken-fg">
-              {data.data.status} ({data.data.service})
+              {data.status} ({data.service})
             </p>
           )}
         </CardContent>

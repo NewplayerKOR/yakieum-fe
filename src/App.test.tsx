@@ -1,12 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import axios from 'axios';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as apiClient from '@/lib/api-client';
 import { ThemeProvider } from '@/lib/theme';
 import App from './App';
-
-vi.mock('axios');
 
 function renderApp() {
   const queryClient = new QueryClient({
@@ -30,20 +28,13 @@ function renderApp() {
 
 describe('App 초기 렌더링 및 헬스체크', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('백엔드 헬스체크 응답 성공 시 서비스 상태와 내비게이션을 표시한다', async () => {
-    vi.mocked(axios.get).mockResolvedValueOnce({
-      data: {
-        success: true,
-        code: 'SUCCESS',
-        message: 'OK',
-        data: {
-          status: 'UP',
-          service: 'phill-log-back',
-        },
-      },
+    const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
+      status: 'UP',
+      service: 'phill-log-back',
     });
 
     renderApp();
@@ -55,11 +46,11 @@ describe('App 초기 렌더링 및 헬스체크', () => {
     await waitFor(() => {
       expect(screen.getByText('UP (phill-log-back)')).toBeInTheDocument();
     });
-    expect(axios.get).toHaveBeenCalledWith('/api/health');
+    expect(getSpy).toHaveBeenCalledWith('/health');
   });
 
   it('백엔드 헬스체크 실패 시 오류 안내를 표시한다', async () => {
-    vi.mocked(axios.get).mockRejectedValueOnce(new Error('Network Error'));
+    vi.spyOn(apiClient, 'apiGet').mockRejectedValueOnce(new Error('Network Error'));
 
     renderApp();
 
