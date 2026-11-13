@@ -6,6 +6,7 @@ import * as apiClient from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
+import * as intakeService from '@/services/intake.service';
 import * as profileService from '@/services/profile.service';
 import * as userService from '@/services/user.service';
 import App from './App';
@@ -84,6 +85,20 @@ describe('App 라우팅 및 헬스체크', () => {
     const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
       status: 'UP',
       service: 'phill-log-back',
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValueOnce({
+      profileId: 10,
+      profileName: '홍길동',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 0,
+        takenCount: 0,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [],
     });
 
     renderApp(['/']);

@@ -3,6 +3,7 @@ import { AlertCircle, Check, Clock, SkipForward } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, Route, Routes } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,12 +40,14 @@ function fetchHealth(): Promise<HealthData> {
 
 function HomePage() {
   const { user } = useAuth();
-  const { selectedProfile, profileDetail } = useProfileContext();
+  const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
   const [dialogOpen, setDialogOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['health'],
     queryFn: fetchHealth,
   });
+
+  const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
 
   return (
     <div className="space-y-6">
@@ -67,6 +70,10 @@ function HomePage() {
           </Button>
         </Link>
       </section>
+
+      {selectedProfileId !== null && (
+        <TodayIntakeSection profileId={selectedProfileId} canEdit={canEdit} />
+      )}
 
       {profileDetail && (
         <Card>
