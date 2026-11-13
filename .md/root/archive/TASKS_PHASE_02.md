@@ -21,3 +21,27 @@
   - `npm run build` (`tsc --noEmit && vite build`): 2389 modules, 타입 검사 및 번들 생성 성공 (228ms)
 - **미실행 사항 및 제한**:
   - 실제 백엔드 다중 프로필 생성/전환 E2E 검증은 `TASK-P04-QA-01`에서 수행 예정
+
+---
+
+## [x] `TASK-P02-DEV-02` [P1] 의약품 검색(e약은요)·수기 등록·맞춤형 주의 배지 UI 구현
+- **Phase**: 02
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P02-DEV-01`
+- **목표**: 식약처 e약은요 의약품 검색, 수기 약물/영양제 등록·수정·비활성화, 연령·알레르기 기반 주의 배지(`warnings`) 및 잔여 수량 부족 경고(`lowStockWarning`)를 구현한다.
+- **완료 기준 (DoD)**:
+  - `GET /api/v1/drugs/search`, `GET /api/v1/drugs/{itemSeq}?profileId=...` 연동 및 낱알 이미지·효능·용법·주의사항·상호작용 상세 뷰 구현.
+  - `POST/GET/PATCH/DELETE /api/v1/profiles/{profileId}/medications` 연동(`itemSeq` 없는 수기 등록 지원).
+  - 프로필 맞춤형 `warnings`(소아/고령/알레르기) 상단 강조 배지 및 `lowStockWarning` 경고 표시 구현.
+- **진행 결과 및 주요 구현**:
+  - `src/services/drug.service.ts`, `src/services/medication.service.ts`: e약은요 검색/상세(`profileId` 포함) 및 프로필별 복용 약물 CRUD(Soft Delete 포함) 서비스 구현
+  - `src/components/medications/WarningBadges.tsx`: 맞춤형 `warnings`(소아/고령/알레르기) 및 `lowStockWarning`(3회분 이하) 경고 배지 컴포넌트 구현
+  - `src/components/medications/DrugSearchModal.tsx`, `MedicationFormModal.tsx`: 의약품 검색·상세 확인(낱알 이미지, 효능/용법/경고/주의사항/상호작용/부작용/보관법) 및 검색 연동/수기 약물 등록·수정 모달 구현
+  - `src/pages/MedicationsPage.tsx`, `src/App.tsx`: 약물 목록, 검색/수기 등록, 수정, 비활성화 및 `VIEWER` 권한 버튼 제어 구현
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 49 files, 0 warnings, 0 errors 통과
+  - `npm test` (`vitest run`): 12 test files, 25 tests passed (0 failed, 0 skipped; `MedicationsPage.test.tsx` 3건 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2395 modules, 타입 검사 및 번들 생성 성공 (232ms)
+- **미실행 사항 및 제한**:
+  - 실제 식약처 OpenAPI 연동 및 E2E 확인은 `TASK-P04-QA-01`에서 수행 예정

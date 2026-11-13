@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { apiGet } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
+import { MedicationsPage } from '@/pages/MedicationsPage';
 import { ProfilesPage } from '@/pages/ProfilesPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
@@ -220,10 +221,7 @@ export default function App() {
         <Route element={<ProtectedShellLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
-          <Route
-            path="/medications"
-            element={<PlaceholderPage title="복용 약물" description="등록된 약물 및 의약품 검색" />}
-          />
+          <Route path="/medications" element={<MedicationsPage />} />
           <Route
             path="/calendar"
             element={<PlaceholderPage title="월간 캘린더" description="일자별 복약 달성 현황" />}
