@@ -125,4 +125,104 @@ describe('App 라우팅 및 헬스체크', () => {
       expect(screen.getByRole('heading', { name: '필로그 로그인' })).toBeInTheDocument();
     });
   });
+
+  it('푸시 알림 딥링크(/profiles/12/intake-logs?intakeLogId=1001) 접근 시 해당 프로필로 전환하고 복약 카드를 강조한다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'valid-token',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 0,
+      },
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        myRole: 'CAREGIVER_EDITOR',
+        isShared: true,
+        ownerName: '김보호',
+        activeMedicationCount: 1,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValue({
+      profileId: 12,
+      ownerUserId: 2,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'CAREGIVER_EDITOR',
+    });
+    vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
+      status: 'UP',
+      service: 'phill-log-back',
+    });
+    const intakeSpy = vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 1,
+        takenCount: 0,
+        pendingCount: 1,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 1001,
+          scheduleId: 301,
+          medicationId: 201,
+          medicationDisplayName: '타이레놀 500mg',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:30:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+
+    renderApp(['/profiles/12/intake-logs?intakeLogId=1001']);
+
+    await waitFor(() => {
+      expect(intakeSpy).toHaveBeenCalledWith(12, expect.any(String));
+    });
+    const cardTitle = await screen.findByRole('heading', { name: '타이레놀 500mg' });
+    expect(cardTitle.closest('[data-highlighted="true"]')).not.toBeNull();
+  });
 });

@@ -1,6 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, LogOut, Users } from 'lucide-react';
+import {
+  AlertCircle,
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Download,
+  LogOut,
+  Users,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -12,6 +20,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
+import * as pushNotifications from '@/lib/push-notifications';
+import { usePwaInstall } from '@/lib/pwa';
 import * as userService from '@/services/user.service';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -39,10 +49,34 @@ export function SettingsPage() {
   const { logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const pwaInstall = usePwaInstall();
+
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [pushEnv, setPushEnv] = useState(() => pushNotifications.getPushEnvironmentStatus());
+  const [hasDevicePush, setHasDevicePush] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function checkSubscription() {
+      const sub = await pushNotifications.getActivePushSubscription();
+      if (!cancelled) {
+        setHasDevicePush(Boolean(sub));
+        setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      }
+    }
+    void checkSubscription();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const { data: me, isLoading } = useQuery({
     queryKey: ['users', 'me'],
@@ -84,6 +118,16 @@ export function SettingsPage() {
         pushEnabled: updated.pushEnabled,
         timezone: updated.timezone,
       });
+      if (!updated.pushEnabled) {
+        const deactivated = await pushNotifications.unsubscribeWebPush().catch(() => false);
+        if (deactivated) {
+          setHasDevicePush(false);
+          setPushMessage({
+            type: 'success',
+            text: '전체 알림 비활성화에 따라 이 기기의 Web Push 구독도 해제했습니다.',
+          });
+        }
+      }
       setStatusMessage({ type: 'success', text: '내 정보 및 알림 설정이 저장되었습니다.' });
     },
     onError: (error) => {
@@ -97,6 +141,48 @@ export function SettingsPage() {
   const onSubmit = async (values: SettingsFormValues) => {
     setStatusMessage(null);
     await updateMutation.mutateAsync(values);
+  };
+
+  const handleSubscribePush = async () => {
+    setPushMessage(null);
+    setPushBusy(true);
+    try {
+      await pushNotifications.subscribeWebPush();
+      setHasDevicePush(true);
+      setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      setPushMessage({
+        type: 'success',
+        text: '이 기기에서 복약 알림 및 보호자 케어 푸시 구독을 활성화했습니다.',
+      });
+    } catch (error) {
+      setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      setPushMessage({
+        type: 'error',
+        text: getErrorMessage(error, '이 기기의 Web Push 알림 구독에 실패했습니다.'),
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleUnsubscribePush = async () => {
+    setPushMessage(null);
+    setPushBusy(true);
+    try {
+      await pushNotifications.unsubscribeWebPush();
+      setHasDevicePush(false);
+      setPushMessage({
+        type: 'success',
+        text: '이 기기의 Web Push 알림 구독을 해제했습니다.',
+      });
+    } catch (error) {
+      setPushMessage({
+        type: 'error',
+        text: getErrorMessage(error, 'Web Push 구독 해제에 실패했습니다.'),
+      });
+    } finally {
+      setPushBusy(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -221,6 +307,128 @@ export function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>이 기기 Web Push 알림 구독</CardTitle>
+              <CardDescription>
+                브라우저를 닫아도 정시 복약 알림, 다시 알림, 보호자 케어 알림을 받을 수 있습니다.
+              </CardDescription>
+            </div>
+            <Badge
+              variant={
+                !pushEnv.supported
+                  ? 'skipped'
+                  : pushEnv.permission === 'denied'
+                    ? 'missed'
+                    : hasDevicePush
+                      ? 'taken'
+                      : 'pending'
+              }
+            >
+              {!pushEnv.supported
+                ? '미지원 환경'
+                : pushEnv.permission === 'denied'
+                  ? '권한 차단됨'
+                  : hasDevicePush
+                    ? '구독 중'
+                    : '미구독'}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {pushMessage && (
+            <div
+              role={pushMessage.type === 'error' ? 'alert' : 'status'}
+              className={
+                pushMessage.type === 'error'
+                  ? 'flex items-center gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+                  : 'flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+              }
+            >
+              {pushMessage.type === 'error' ? (
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{pushMessage.text}</span>
+            </div>
+          )}
+
+          {!pushEnv.supported ? (
+            <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
+              {pushEnv.message}
+            </p>
+          ) : pushEnv.permission === 'denied' ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm text-missed-fg"
+            >
+              브라우저 알림 권한이 차단되어 있습니다. 주소창 왼쪽 사이트 설정에서 알림 권한을
+              &lsquo;허용&rsquo;으로 변경한 뒤 새로고침해 주세요.
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              {!hasDevicePush ? (
+                <Button
+                  type="button"
+                  disabled={pushBusy || me?.pushEnabled === false}
+                  onClick={() => void handleSubscribePush()}
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {pushBusy ? '등록 중...' : '이 기기 푸시 알림 켜기'}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pushBusy}
+                  onClick={() => void handleUnsubscribePush()}
+                >
+                  <BellOff className="h-4 w-4" aria-hidden="true" />
+                  {pushBusy ? '해제 중...' : '이 기기 푸시 알림 끄기'}
+                </Button>
+              )}
+              {me?.pushEnabled === false && !hasDevicePush && (
+                <span className="text-xs text-muted-foreground">
+                  상단 &lsquo;전체 Web Push 알림 수신&rsquo;을 켜면 기기 구독을 등록할 수 있습니다.
+                </span>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {(pwaInstall.canInstall || pwaInstall.statusMessage) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>앱 설치 (PWA)</CardTitle>
+            <CardDescription>
+              홈 화면이나 바탕화면에 필로그 앱을 설치해 독립 창으로 빠르게 실행합니다.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pwaInstall.canInstall && (
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pwaInstall.isInstalling}
+                onClick={() => void pwaInstall.triggerInstall()}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {pwaInstall.isInstalling ? '설치 진행 중...' : '필로그 앱 설치'}
+              </Button>
+            )}
+            {pwaInstall.statusMessage && (
+              <p role="status" className="text-sm font-medium text-muted-foreground">
+                {pwaInstall.statusMessage}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

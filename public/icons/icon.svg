@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="필로그 아이콘">
+  <rect width="512" height="512" rx="112" fill="#0f766e" />
+  <g transform="translate(256 256) rotate(-45)">
+    <rect x="-132" y="-64" width="264" height="128" rx="64" fill="#ffffff" />
+    <path d="M 0 -64 L 68 -64 A 64 64 0 0 1 68 64 L 0 64 Z" fill="#a7f3d0" />
+    <rect x="-2" y="-64" width="4" height="128" fill="#0f766e" opacity="0.25" />
+  </g>
+</svg>
