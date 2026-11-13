@@ -16,6 +16,7 @@ import {
   TIME_SLOT_LABELS,
   type IntakeSchedule,
 } from '@/services/schedule.service';
+import { ScheduleType } from '@/types/enums';
 
 interface ScheduleSectionProps {
   profileId: number;
@@ -126,7 +127,9 @@ export function ScheduleSection({
                     </div>
                     <CardDescription>
                       {schedule.timeSlot && `${TIME_SLOT_LABELS[schedule.timeSlot]} · `}
-                      {schedule.mealTiming && `${MEAL_TIMING_LABELS[schedule.mealTiming]} · `}
+                      {schedule.scheduleType !== ScheduleType.INTERVAL_HOURS &&
+                        schedule.mealTiming &&
+                        `${MEAL_TIMING_LABELS[schedule.mealTiming]} · `}
                       {schedule.intervalHours && `${schedule.intervalHours}시간 간격 · `}
                       요일: {schedule.daysOfWeek.map((d) => DAY_OF_WEEK_LABELS[d]).join(', ')} ·{' '}
                       {schedule.startDate}
