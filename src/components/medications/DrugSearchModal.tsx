@@ -44,59 +44,60 @@ export function DrugSearchModal({
       description="전문의약품(Rx)·일반의약품(OTC)을 검색하고 프로필 맞춤 DUR·주의사항을 확인하세요."
       className="max-w-2xl"
     >
-      {selectedItemSeq !== null ? (
-        detailQuery.isLoading ? (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
-                목록으로
-              </Button>
+      {open &&
+        (selectedItemSeq !== null ? (
+          detailQuery.isLoading ? (
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
+                  목록으로
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">의약품 상세 및 DUR 정보를 불러오는 중...</p>
             </div>
-            <p className="text-sm text-muted-foreground">의약품 상세 및 DUR 정보를 불러오는 중...</p>
-          </div>
-        ) : detailQuery.isError ? (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
-                목록으로
-              </Button>
-            </div>
-            <div
-              role="alert"
-              className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
-            >
-              {getErrorMessage(detailQuery.error, '의약품 상세 정보를 불러오지 못했습니다.')}
-            </div>
-          </div>
-        ) : detailQuery.data ? (
-          <div className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
-                목록으로
-              </Button>
-            </div>
-
-            <DrugDetailContent detail={detailQuery.data} />
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button
-                onClick={() => {
-                  onSelectDrug(detailQuery.data!);
-                  handleClose(false);
-                }}
+          ) : detailQuery.isError ? (
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
+                  목록으로
+                </Button>
+              </div>
+              <div
+                role="alert"
+                className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
               >
-                이 약물로 등록하기
-              </Button>
+                {getErrorMessage(detailQuery.error, '의약품 상세 정보를 불러오지 못했습니다.')}
+              </div>
             </div>
-          </div>
-        ) : null
-      ) : (
-        <DrugSearchPanel
-          active={open}
-          onSelectItem={(item) => setSelectedItemSeq(item.itemSeq)}
-          onSearchResultsChange={() => setSelectedItemSeq(null)}
-        />
-      )}
+          ) : detailQuery.data ? (
+            <div className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
+                  목록으로
+                </Button>
+              </div>
+
+              <DrugDetailContent detail={detailQuery.data} />
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  onClick={() => {
+                    onSelectDrug(detailQuery.data!);
+                    handleClose(false);
+                  }}
+                >
+                  이 약물로 등록하기
+                </Button>
+              </div>
+            </div>
+          ) : null
+        ) : (
+          <DrugSearchPanel
+            active={open}
+            onSelectItem={(item) => setSelectedItemSeq(item.itemSeq)}
+            onSearchResultsChange={() => setSelectedItemSeq(null)}
+          />
+        ))}
     </Dialog>
   );
 }

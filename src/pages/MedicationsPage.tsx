@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Edit3, Pill, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Edit3,
+  Pill,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
@@ -8,6 +17,7 @@ import {
   WARNING_CONSULTATION_NOTICE,
 } from '@/components/medications/ConsultationNoticeBanner';
 import { MedicationFormModal } from '@/components/medications/MedicationFormModal';
+import { PrescriptionDurCheckModal } from '@/components/medications/PrescriptionDurCheckModal';
 import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
 import { ScheduleSection } from '@/components/schedules/ScheduleSection';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +38,7 @@ export function MedicationsPage() {
   const { selectedProfile, selectedProfileId } = useProfileContext();
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [durCheckOpen, setDurCheckOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [selectedDrug, setSelectedDrug] = useState<DrugDetail | null>(null);
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
@@ -116,6 +127,22 @@ export function MedicationsPage() {
     });
   };
 
+  const handleBatchRegistered = async (createdCount: number, failedNames: string[]) => {
+    await queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] });
+    await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    if (failedNames.length > 0) {
+      setFeedback({
+        type: 'error',
+        text: `${createdCount}개 약물을 등록했으나 일부(${failedNames.join(', ')}) 등록에 실패했습니다.`,
+      });
+    } else {
+      setFeedback({
+        type: 'success',
+        text: `처방전 점검 약물 ${createdCount}개를 일괄 등록했습니다.`,
+      });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-4">
@@ -128,16 +155,24 @@ export function MedicationsPage() {
           </p>
         </div>
 
-        {canEdit && selectedProfileId !== null && (
+        {selectedProfileId !== null && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setSearchOpen(true)}>
-              <Search className="h-4 w-4" aria-hidden="true" />
-              의약품 검색 등록
+            <Button variant="outline" onClick={() => setDurCheckOpen(true)}>
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              처방전 DUR 사전 점검
             </Button>
-            <Button onClick={handleOpenManualCreate}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              직접(수기) 등록
-            </Button>
+            {canEdit && (
+              <>
+                <Button variant="secondary" onClick={() => setSearchOpen(true)}>
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                  의약품 검색 등록
+                </Button>
+                <Button onClick={handleOpenManualCreate}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  직접(수기) 등록
+                </Button>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -145,7 +180,7 @@ export function MedicationsPage() {
       {selectedProfile?.myRole === 'VIEWER' && (
         <div className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
           현재 프로필은 열람 전용(VIEWER) 권한입니다. 약물·스케줄 등록 및 수정은 편집 권한이
-          있는 보호자만 가능합니다.
+          있는 보호자만 가능하며, 처방전 DUR 사전 안전 점검은 이용할 수 있습니다.
         </div>
       )}
 
@@ -286,6 +321,15 @@ export function MedicationsPage() {
         onOpenChange={setSearchOpen}
         profileId={selectedProfileId}
         onSelectDrug={handleSelectDrugFromSearch}
+      />
+
+      <PrescriptionDurCheckModal
+        open={durCheckOpen}
+        onOpenChange={setDurCheckOpen}
+        profileId={selectedProfileId}
+        canEdit={canEdit}
+        onSelectDrugForRegistration={handleSelectDrugFromSearch}
+        onBatchRegistered={handleBatchRegistered}
       />
 
       {selectedProfileId !== null && (
