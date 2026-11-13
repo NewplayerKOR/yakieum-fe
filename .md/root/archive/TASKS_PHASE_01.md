@@ -66,3 +66,28 @@
   - 2026-11-13 17:27 백엔드 가동 후 재검증:
     - `GET http://localhost:8080/api/health` → `200 OK` (`{"code":"SUCCESS","data":{"status":"UP","service":"phill-log-back"},"message":"OK","success":true}`)
     - Vite Proxy `GET http://localhost:5173/api/health` → `200 OK` (`{"code":"SUCCESS","data":{"status":"UP","service":"phill-log-back"},"message":"OK","success":true}`)
+
+---
+
+## [x] `TASK-P01-DEV-04` [P1] 인증(이메일·OAuth2) 및 내 정보·전체 알림 설정 화면 구현
+- **Phase**: 01
+- **담당**: DEV
+- **완료일**: 2026-11-13
+- **선행 조건**: `TASK-P01-DEV-02`, `TASK-P01-DEV-03`
+- **목표**: 이메일 회원가입/로그인, 카카오·구글 OAuth2 콜백, 로그아웃, 보호 라우트 및 내 정보·전체 알림 설정 기능을 구현한다.
+- **완료 기준 (DoD)**:
+  - `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/oauth2/{provider}`, `POST /api/v1/auth/logout` 연동 및 `defaultProfileId` 초기 활성화 처리.
+  - `GET / PATCH /api/v1/users/me` 연동(이름, `pushEnabled`, `timezone` 수정).
+  - 비인증 사용자 보호 라우트 리다이렉트 및 폼 유효성 검증(`React Hook Form` + `Zod`) 완료.
+- **진행 결과 및 주요 구현**:
+  - `src/services/auth.service.ts`, `src/services/user.service.ts`: 인증(회원가입/로그인/OAuth2/재발급/로그아웃) 및 내 정보(`GET/PATCH /api/v1/users/me`) API 연동 서비스 구현
+  - `src/lib/auth.tsx`: `AuthProvider` 및 `useAuth` 구현 (`HttpOnly` 쿠키 기반 초기 세션 복원, `defaultProfileId` 활성화 및 `localStorage` 동기화, 토큰 만료 자동 로그아웃)
+  - `src/components/auth/ProtectedRoute.tsx`: `ProtectedRoute` / `GuestRoute` 구현
+  - `src/pages/auth/LoginPage.tsx`, `SignupPage.tsx`, `OAuthCallbackPage.tsx`: `React Hook Form` + `Zod` 유효성 검증, `autocomplete`·비밀번호 표시 토글·카카오/구글 OAuth2 콜백 처리 구현
+  - `src/pages/SettingsPage.tsx`: 이름·`pushEnabled`·`timezone` 수정, 테마 설정, 로그아웃 UI 구현
+- **검증 명령 및 결과**:
+  - `npm run lint` (`oxlint .`): 36 files, 0 warnings, 0 errors 통과
+  - `npm test` (`vitest run`): 9 test files, 19 tests passed (0 failed, 0 skipped; `ProtectedRoute.test.tsx`, `LoginPage.test.tsx`, `SignupPage.test.tsx`, `SettingsPage.test.tsx`, `App.test.tsx` 포함)
+  - `npm run build` (`tsc --noEmit && vite build`): 2385 modules, 타입 검사 및 번들 생성 성공 (233ms)
+- **미실행 사항 및 제한**:
+  - 실제 카카오/구글 OAuth2 외부 인가 서버 왕복 E2E 테스트는 실제 Client ID 설정 후 `TASK-P04-QA-01`에서 점검 예정

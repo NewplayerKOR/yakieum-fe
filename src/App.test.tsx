@@ -3,10 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/lib/api-client';
+import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
+import * as authService from '@/services/auth.service';
+import * as userService from '@/services/user.service';
 import App from './App';
 
-function renderApp() {
+function renderApp(initialEntries: string[] = ['/']) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -18,28 +21,46 @@ function renderApp() {
   return render(
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <App />
-        </MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter initialEntries={initialEntries}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   );
 }
 
-describe('App 초기 렌더링 및 헬스체크', () => {
+describe('App 라우팅 및 헬스체크', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
-  it('백엔드 헬스체크 응답 성공 시 서비스 상태와 내비게이션을 표시한다', async () => {
+  it('인증된 사용자가 홈 접근 시 내비게이션과 백엔드 헬스체크 상태를 표시한다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'valid-token',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
     const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValueOnce({
       status: 'UP',
       service: 'phill-log-back',
     });
 
-    renderApp();
+    renderApp(['/']);
 
-    expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+    });
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
 
@@ -49,15 +70,13 @@ describe('App 초기 렌더링 및 헬스체크', () => {
     expect(getSpy).toHaveBeenCalledWith('/health');
   });
 
-  it('백엔드 헬스체크 실패 시 오류 안내를 표시한다', async () => {
-    vi.spyOn(apiClient, 'apiGet').mockRejectedValueOnce(new Error('Network Error'));
+  it('비인증 사용자가 홈 접근 시 로그인 화면으로 리다이렉트된다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
 
-    renderApp();
+    renderApp(['/']);
 
     await waitFor(() => {
-      expect(
-        screen.getByText('연결 실패 (로컬 백엔드 실행 여부를 확인하세요)'),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '필로그 로그인' })).toBeInTheDocument();
     });
   });
 });

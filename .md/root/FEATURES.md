@@ -13,14 +13,18 @@
 
 ## 1. Feature Catalog (기능 카탈로그)
 
-| 도메인 / 분류 | 기능명             | 설명               | 엔드포인트 / 컴포넌트 | 주요 파일 | 상태 |
-| ------------- | ------------------ | ------------------ | --------------------- | --------- | ---- |
-| (초기 상태)   | (구현된 기능 없음) | 프로젝트 시작 대기 | -                     | -         | -    |
+| 도메인 / 분류 | 기능명 | 설명 | 엔드포인트 / 컴포넌트 | 주요 파일 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| **디자인/테마** | 라이트·다크 테마 및 반응형 앱 셸 | 시스템/라이트/다크 3상태 테마 전환(`localStorage` 영속화, FOUC 방지) 및 데스크톱 `max-w-4xl` / 모바일 하단 내비게이션 셸 | `ThemeProvider`, `ThemeToggle`, `AppShell`, `ui/*` | `src/lib/theme.tsx`, `src/components/layout/AppShell.tsx`, `src/index.css` | 개발 자체 검증 완료 |
+| **인증 (Auth)** | 이메일 회원가입·로그인·OAuth2·로그아웃 | 이메일 가입/로그인, 카카오·구글 OAuth2 인가 코드 콜백, `defaultProfileId` 자동 활성화, 비인증 보호 라우트 리다이렉트 및 `401` 단일 큐잉 토큰 재발급 | `POST /api/v1/auth/signup`, `login`, `oauth2/{provider}`, `refresh`, `logout` | `src/lib/auth.tsx`, `src/services/auth.service.ts`, `src/pages/auth/*`, `src/components/auth/ProtectedRoute.tsx` | 개발 자체 검증 완료 |
+| **계정/설정 (User)** | 내 정보 및 전체 알림 설정 | 내 계정 정보 조회 및 이름·`pushEnabled`·`timezone` 수정, 로그아웃 | `GET / PATCH /api/v1/users/me` | `src/services/user.service.ts`, `src/pages/SettingsPage.tsx` | 개발 자체 검증 완료 |
 
 ---
 
 ## 2. Changelog (변경 이력)
 
-### v0.0.0 (초기화)
+### 2026-11-13 (Phase 01)
 
-- 프로젝트 기본 거버넌스 및 문서 구조 생성 완료.
+- 딥 틸/세이지 그린 기반 라이트·다크 테마 시스템 및 반응형 공통 레이아웃 셸 구축 (`TASK-P01-DEV-02`)
+- 공통 API 클라이언트(`withCredentials`, 단일 큐잉 토큰 재발급) 및 11개 Enum·23개 표준 에러 코드 매핑 구현 (`TASK-P01-DEV-03`)
+- 이메일/OAuth2 인증, 보호 라우트, `defaultProfileId` 초기화 및 내 정보·알림 설정 화면 구현 (`TASK-P01-DEV-04`)
