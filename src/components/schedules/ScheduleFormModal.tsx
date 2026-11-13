@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { getLocalDateString } from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
 import * as scheduleService from '@/services/schedule.service';
@@ -112,10 +113,6 @@ const scheduleSchema = z
 type ScheduleFormInput = z.input<typeof scheduleSchema>;
 type ScheduleFormValues = z.output<typeof scheduleSchema>;
 
-function getTodayDateString(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 interface ScheduleFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -156,7 +153,7 @@ export function ScheduleFormModal({
       customPlannedTime: '',
       intervalHours: '',
       daysOfWeek: [...ALL_DAYS_OF_WEEK],
-      startDate: getTodayDateString(),
+      startDate: getLocalDateString(),
       endDate: '',
       alarmEnabled: true,
     },
@@ -191,7 +188,7 @@ export function ScheduleFormModal({
         customPlannedTime: '',
         intervalHours: '',
         daysOfWeek: [...ALL_DAYS_OF_WEEK],
-        startDate: getTodayDateString(),
+        startDate: getLocalDateString(),
         endDate: '',
         alarmEnabled: true,
       });
@@ -220,7 +217,7 @@ export function ScheduleFormModal({
       medicationId: values.medicationId,
       scheduleType: values.scheduleType,
       timeSlot: isTimeSlot && values.timeSlot ? values.timeSlot : null,
-      mealTiming: values.mealTiming ? values.mealTiming : null,
+      mealTiming: isInterval ? MealTiming.ANYTIME : values.mealTiming ? values.mealTiming : null,
       customPlannedTime: values.customPlannedTime?.trim() ? values.customPlannedTime.trim() : null,
       intervalHours: isInterval ? (values.intervalHours ?? null) : null,
       daysOfWeek: values.daysOfWeek,

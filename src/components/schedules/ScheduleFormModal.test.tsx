@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as intakeService from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import * as scheduleService from '@/services/schedule.service';
 import { ScheduleFormModal } from './ScheduleFormModal';
+import { ScheduleSection } from './ScheduleSection';
 
 const sampleMedication: Medication = {
   medicationId: 201,
@@ -177,6 +179,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
           medicationId: 201,
           scheduleType: 'INTERVAL_HOURS',
           timeSlot: null,
+          mealTiming: 'ANYTIME',
           customPlannedTime: '08:00',
           intervalHours: 8,
           daysOfWeek: ['MON', 'WED', 'FRI'],
@@ -189,5 +192,98 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
     expect(onSaved).toHaveBeenCalledWith(savedSchedule, true);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('시작일 기본값으로 UTC가 아닌 로컬 날짜(getLocalDateString)를 사용한다', () => {
+    const localMidnightDate = new Date(2026, 10, 13, 0, 30, 0);
+    expect(intakeService.getLocalDateString(localMidnightDate)).toBe('2026-11-13');
+
+    const localSpy = vi.spyOn(intakeService, 'getLocalDateString').mockReturnValue('2026-11-13');
+    const utcSpy = vi.spyOn(Date.prototype, 'toISOString').mockReturnValue('2026-11-12T15:30:00.000Z');
+
+    renderModal();
+
+    expect(localSpy).toHaveBeenCalled();
+    expect(utcSpy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('시작일')).toHaveValue('2026-11-13');
+  });
+
+  it('TIME_SLOT 스케줄을 INTERVAL_HOURS로 수정할 때 mealTiming을 ANYTIME으로 정규화하고 ScheduleSection에 식후 라벨을 노출하지 않는다', async () => {
+    const existingTimeSlot: scheduleService.IntakeSchedule = {
+      scheduleId: 302,
+      profileId: 12,
+      medicationId: 201,
+      medicationDisplayName: '해열진통제 (타이레놀 500mg)',
+      scheduleType: 'TIME_SLOT',
+      timeSlot: 'MORNING',
+      mealTiming: 'AFTER_MEAL',
+      plannedTime: '08:30:00',
+      intervalHours: null,
+      daysOfWeek: ['MON', 'TUE'],
+      startDate: '2026-11-13',
+      endDate: null,
+      alarmEnabled: true,
+      active: true,
+    };
+
+    const updatedInterval: scheduleService.IntakeSchedule = {
+      ...existingTimeSlot,
+      scheduleType: 'INTERVAL_HOURS',
+      timeSlot: null,
+      mealTiming: 'ANYTIME',
+      plannedTime: '09:00:00',
+      intervalHours: 8,
+    };
+
+    const updateSpy = vi
+      .spyOn(scheduleService, 'updateSchedule')
+      .mockResolvedValueOnce(updatedInterval);
+
+    const { unmount } = renderModal({ editingSchedule: existingTimeSlot });
+
+    fireEvent.change(screen.getByLabelText('스케줄 유형'), {
+      target: { value: 'INTERVAL_HOURS' },
+    });
+    fireEvent.change(screen.getByLabelText('초회 복용 시각 (HH:mm)'), {
+      target: { value: '09:00' },
+    });
+    fireEvent.change(screen.getByLabelText('복용 간격 (시간)'), {
+      target: { value: '8' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '스케줄 수정' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        12,
+        302,
+        expect.objectContaining({
+          scheduleType: 'INTERVAL_HOURS',
+          timeSlot: null,
+          mealTiming: 'ANYTIME',
+          intervalHours: 8,
+        }),
+      );
+    });
+    unmount();
+
+    vi.spyOn(scheduleService, 'getSchedules').mockResolvedValueOnce([updatedInterval]);
+    const sectionClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={sectionClient}>
+        <ScheduleSection
+          profileId={12}
+          medications={[sampleMedication]}
+          canEdit
+          onFeedback={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const scheduleSummary = await screen.findByText(/8시간 간격/);
+    expect(scheduleSummary).not.toHaveTextContent('식후 (+30분)');
+    expect(scheduleSummary).not.toHaveTextContent('식사 무관');
   });
 });
