@@ -129,9 +129,11 @@ export function DrugDetailContent({
               <Pill className="h-6 w-6" aria-hidden="true" />
             </div>
           )}
-          <div className="min-w-0 space-y-1">
-            <h3 className="text-base font-bold text-foreground">{detail.itemName}</h3>
-            {detail.entpName && <p className="text-xs text-muted-foreground">{detail.entpName}</p>}
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3 className="text-base font-bold text-foreground break-words">{detail.itemName}</h3>
+            {detail.entpName && (
+              <p className="text-xs text-muted-foreground break-words">{detail.entpName}</p>
+            )}
           </div>
         </div>
       ) : (

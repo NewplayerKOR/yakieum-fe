@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import * as statisticsService from '@/services/statistics.service';
 import { addDaysToDateKey, getMonthDateRange } from '@/services/statistics.service';
@@ -106,10 +107,10 @@ export function AdherenceStatsSection({
     <section className="space-y-4" aria-label="복약 순응도 통계 리포트">
       <Card>
         <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" />
+                <BarChart3 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                 <CardTitle>기간별 복약 순응도 리포트</CardTitle>
               </div>
               <CardDescription>
@@ -151,30 +152,30 @@ export function AdherenceStatsSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="stats-start-date">시작일</Label>
-              <Input
+              <DatePicker
                 id="stats-start-date"
-                type="date"
                 value={resolvedRange.startDate}
-                onChange={(event) => {
-                  const nextStart = event.target.value;
+                presets={[{ label: '오늘', value: todayKey }]}
+                onChange={(nextStart) => {
+                  if (!nextStart) {
+                    return;
+                  }
                   setPreset('custom');
                   setCustomStartDate(nextStart);
-                  if (nextStart > resolvedRange.endDate) {
-                    setCustomEndDate(resolvedRange.endDate);
-                  } else {
-                    setCustomEndDate(resolvedRange.endDate);
-                  }
+                  setCustomEndDate(resolvedRange.endDate);
                 }}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor="stats-end-date">종료일</Label>
-              <Input
+              <DatePicker
                 id="stats-end-date"
-                type="date"
                 value={resolvedRange.endDate}
-                onChange={(event) => {
-                  const nextEnd = event.target.value;
+                presets={[{ label: '오늘', value: todayKey }]}
+                onChange={(nextEnd) => {
+                  if (!nextEnd) {
+                    return;
+                  }
                   setPreset('custom');
                   setCustomStartDate(resolvedRange.startDate);
                   setCustomEndDate(nextEnd);
@@ -303,7 +304,10 @@ export function AdherenceStatsSection({
                                 scope="row"
                                 className="px-4 py-3 text-left font-bold text-foreground"
                               >
-                                {med.displayName}
+                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                  <span className="min-w-0 break-words">{med.displayName}</span>
+                                  {med.groupName && <Badge variant="default">{med.groupName}</Badge>}
+                                </div>
                               </th>
                               <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                                 {med.takenCount} / {med.totalCount}회
@@ -315,7 +319,7 @@ export function AdherenceStatsSection({
                                 <div className="flex items-center justify-end gap-2">
                                   <div
                                     aria-hidden="true"
-                                    className="h-2.5 w-24 overflow-hidden rounded-full bg-subtle"
+                                    className="h-2.5 w-20 shrink-0 overflow-hidden rounded-full bg-subtle sm:w-24"
                                   >
                                     <div
                                       className={`h-full rounded-full ${getAdherenceBarColor(rate)}`}

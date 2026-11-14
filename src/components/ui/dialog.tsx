@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { shouldIgnoreDialogBackdropDismiss } from '@/components/ui/date-picker';
 import { cn } from '@/lib/utils';
 
 interface DialogProps {
@@ -63,14 +64,17 @@ export function Dialog({
     return () => dialog.removeEventListener('close', handleClose);
   }, [onOpenChange]);
 
-  // closedby="any" 미지원 브라우저(Safari 등)를 위한 외부 클릭 닫기 폴백
+  // 배경 클릭 닫기는 열린 DatePicker 팝오버가 있을 때 팝오버만 먼저 닫히도록 직접 제어한다.
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) {
+    if (!dialog) {
       return;
     }
 
     const isOutside = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest?.('[data-datepicker-popover]')) {
+        return false;
+      }
       const rect = dialog.getBoundingClientRect();
       return (
         event.clientX < rect.left ||
@@ -81,11 +85,19 @@ export function Dialog({
     };
 
     const handlePointerDown = (event: PointerEvent) => {
+      if (shouldIgnoreDialogBackdropDismiss()) {
+        pressedOutsideRef.current = false;
+        return;
+      }
       pressedOutsideRef.current = isOutside(event);
     };
 
     const handlePointerUp = (event: PointerEvent) => {
-      if (pressedOutsideRef.current && isOutside(event)) {
+      if (
+        pressedOutsideRef.current &&
+        !shouldIgnoreDialogBackdropDismiss() &&
+        isOutside(event)
+      ) {
         dialog.close();
       }
       pressedOutsideRef.current = false;
@@ -104,14 +116,14 @@ export function Dialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: 'closerequest' } as Record<string, string>)}
       className={cn(
-        'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border-subtle bg-surface p-6 text-foreground shadow-lg',
+        'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border-subtle bg-surface p-4 text-foreground shadow-lg sm:p-6',
         className,
       )}
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <h2 id={titleId} className="text-xl font-bold text-foreground">
             {title}
           </h2>

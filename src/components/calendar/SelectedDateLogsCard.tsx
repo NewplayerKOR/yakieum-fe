@@ -1,12 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Check, CheckCircle2, Clock, RotateCcw, SkipForward, UserCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Pill,
+  RotateCcw,
+  SkipForward,
+  UserCheck,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import * as intakeService from '@/services/intake.service';
 import { INTAKE_STATUS_META, formatIsoTime, type UpdateIntakeStatusRequest } from '@/services/intake.service';
-import { DOSAGE_UNIT_LABELS } from '@/services/medication.service';
+import * as medicationService from '@/services/medication.service';
+import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
 import { MEAL_TIMING_LABELS, TIME_SLOT_LABELS } from '@/services/schedule.service';
 import { formatKoreanDateLabel } from '@/services/statistics.service';
 import { IntakeStatus } from '@/types/enums';
@@ -32,6 +42,19 @@ export function SelectedDateLogsCard({
     queryKey: ['intake-logs', profileId, selectedDate],
     queryFn: () => intakeService.getIntakeLogs(profileId, selectedDate),
   });
+
+  const medicationsQuery = useQuery({
+    queryKey: ['medications', profileId],
+    queryFn: () => medicationService.getMedications(profileId, true),
+  });
+
+  const medicationsById = useMemo(() => {
+    const map = new Map<number, Medication>();
+    for (const med of medicationsQuery.data ?? []) {
+      map.set(med.medicationId, med);
+    }
+    return map;
+  }, [medicationsQuery.data]);
 
   const statusMutation = useMutation({
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
@@ -91,7 +114,7 @@ export function SelectedDateLogsCard({
             ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span>{feedback.text}</span>
+            <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
           </div>
         )}
 
@@ -109,6 +132,12 @@ export function SelectedDateLogsCard({
           <ul className="space-y-3">
             {sortedLogs.map((log) => {
               const statusMeta = INTAKE_STATUS_META[log.status];
+              const medication = medicationsById.get(log.medicationId);
+              const displayGroupName = log.medicationGroupName ?? medication?.groupName ?? null;
+              const etcOtcName = medication?.drugInfo?.etcOtcName ?? null;
+              const itemImageUrl = medication?.drugInfo?.itemImageUrl ?? null;
+              const instructionsMemo = medication?.instructionsMemo ?? null;
+
               const canMark =
                 log.status === IntakeStatus.PENDING ||
                 log.status === IntakeStatus.SNOOZED ||
@@ -121,45 +150,72 @@ export function SelectedDateLogsCard({
                   key={log.logId}
                   className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
-                        <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        {formatIsoTime(log.scheduledDateTime)}
-                      </span>
-                      {log.timeSlot && (
-                        <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-                          {TIME_SLOT_LABELS[log.timeSlot]}
-                        </span>
-                      )}
-                      {log.mealTiming && (
-                        <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-caption">
-                          {MEAL_TIMING_LABELS[log.mealTiming]}
-                        </span>
-                      )}
-                      <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
-                    </div>
-
-                    <p className="text-base font-bold text-foreground">{log.medicationDisplayName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
-                    </p>
-
-                    {log.checkedByUserName && (
-                      <p className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          체크: {log.checkedByUserName}
-                          {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
-                        </span>
-                      </p>
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {itemImageUrl ? (
+                      <img
+                        src={itemImageUrl}
+                        alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
+                        className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
+                        <Pill className="h-5 w-5" aria-hidden="true" />
+                      </div>
                     )}
 
-                    {log.note && <p className="text-xs text-caption">메모: {log.note}</p>}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
+                          <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          {formatIsoTime(log.scheduledDateTime)}
+                        </span>
+                        {displayGroupName && (
+                          <Badge variant="default">{displayGroupName}</Badge>
+                        )}
+                        {log.timeSlot && (
+                          <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                            {TIME_SLOT_LABELS[log.timeSlot]}
+                          </span>
+                        )}
+                        {log.mealTiming && (
+                          <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-caption">
+                            {MEAL_TIMING_LABELS[log.mealTiming]}
+                          </span>
+                        )}
+                        {etcOtcName && <Badge variant="outline">{etcOtcName}</Badge>}
+                        <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
+                      </div>
+
+                      <p className="text-base font-bold text-foreground break-words">
+                        {log.medicationDisplayName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
+                      </p>
+                      {instructionsMemo && (
+                        <p className="text-xs text-muted-foreground break-words">
+                          복용 목적: {instructionsMemo}
+                        </p>
+                      )}
+
+                      {log.checkedByUserName && (
+                        <p className="inline-flex min-w-0 flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
+                          <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 break-words">
+                            체크: {log.checkedByUserName}
+                            {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
+                          </span>
+                        </p>
+                      )}
+
+                      {log.note && (
+                        <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                      )}
+                    </div>
                   </div>
 
                   {canEdit && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {canMark && (
                         <>
                           <Button

@@ -3,6 +3,8 @@ import * as apiClient from '@/lib/api-client';
 import {
   MAX_DUR_CHECK_ITEMS,
   checkMedicationsDur,
+  getMedicationGroups,
+  getMedications,
   normalizeDurCheckItemSeqs,
 } from './medication.service';
 
@@ -45,5 +47,31 @@ describe('medication.service checkMedicationsDur', () => {
       'SEQ-1',
     ];
     expect(normalizeDurCheckItemSeqs(twentyWithDup)).toHaveLength(20);
+  });
+
+  it('getMedications가 ?groupName= 전체·특정 그룹·미분류("") 쿼리 파라미터와 getMedicationGroups를 올바르게 호출한다', async () => {
+    const getSpy = vi.spyOn(apiClient, 'apiGet').mockResolvedValue([]);
+
+    await getMedications(12, true);
+    expect(getSpy).toHaveBeenCalledWith('/v1/profiles/12/medications', {
+      params: { activeOnly: true },
+    });
+
+    await getMedications(12, true, '비염약');
+    expect(getSpy).toHaveBeenCalledWith('/v1/profiles/12/medications', {
+      params: { activeOnly: true, groupName: '비염약' },
+    });
+
+    await getMedications(12, true, '');
+    expect(getSpy).toHaveBeenCalledWith('/v1/profiles/12/medications', {
+      params: { activeOnly: true, groupName: '' },
+    });
+
+    getSpy.mockResolvedValueOnce(['비염약', '혈압약']);
+    const groups = await getMedicationGroups(12, true);
+    expect(getSpy).toHaveBeenCalledWith('/v1/profiles/12/medications/groups', {
+      params: { activeOnly: true },
+    });
+    expect(groups).toEqual(['비염약', '혈압약']);
   });
 });

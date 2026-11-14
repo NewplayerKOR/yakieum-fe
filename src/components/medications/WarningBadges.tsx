@@ -125,15 +125,18 @@ export function WarningBadges({
           const conflictName = warning.conflictingItemName ?? warning.conflictingItemSeq;
 
           return (
-            <Badge
-              key={`${warning.type}-${warning.target}-${warning.conflictingItemSeq ?? 'single'}-${idx}`}
-              variant={meta.badgeVariant}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
-              {conflictName && <span className="font-normal">({conflictName})</span>}
-              <span className="sr-only">심각도: {meta.label}</span>
-            </Badge>
+              <Badge
+                key={`${warning.type}-${warning.target}-${warning.conflictingItemSeq ?? 'single'}-${idx}`}
+                variant={meta.badgeVariant}
+                className="max-w-full"
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+                {conflictName && (
+                  <span className="min-w-0 break-words font-normal">({conflictName})</span>
+                )}
+                <span className="sr-only">심각도: {meta.label}</span>
+              </Badge>
           );
         })}
         {lowStockWarning && (
@@ -157,26 +160,26 @@ export function WarningBadges({
             return (
               <li
                 key={`${warning.type}-${warning.target}-${warning.conflictingItemSeq ?? 'single'}-detail-${idx}`}
-                className={`rounded-xl border px-3.5 py-2.5 text-xs ${meta.cardClass}`}
+                className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-xs ${meta.cardClass}`}
               >
                 <div className="flex flex-wrap items-center gap-1.5 font-semibold">
                   <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
+                  <span className="min-w-0 break-words">
                     [{meta.label}] {label}
                   </span>
                   {sourceLabel && (
-                    <span className="rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] font-medium">
+                    <span className="max-w-full rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] font-medium break-words">
                       {sourceLabel}
                     </span>
                   )}
                   {conflictName && (
-                    <span className="rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] font-medium">
+                    <span className="max-w-full rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] font-medium break-words">
                       충돌 약품: {conflictName}
                       {warning.conflictingMedicationId != null ? ' (기존 복용 약물)' : ''}
                     </span>
                   )}
                 </div>
-                <p className="mt-1 font-medium leading-relaxed">{warning.message}</p>
+                <p className="mt-1 font-medium leading-relaxed break-words">{warning.message}</p>
               </li>
             );
           })}

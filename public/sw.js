@@ -1,5 +1,26 @@
 /* global self */
 
+function normalizePositiveIntArray(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  var result = [];
+  for (var i = 0; i < value.length; i += 1) {
+    var item = value[i];
+    if (
+      (typeof item === 'number' && Number.isInteger(item) && item > 0) ||
+      (typeof item === 'string' && /^\d+$/.test(item))
+    ) {
+      var parsedId = Number(item);
+      if (parsedId > 0 && result.indexOf(parsedId) === -1) {
+        result.push(parsedId);
+      }
+    }
+  }
+  return result;
+}
+
 function parseWebPushPayload(pushData) {
   var fallback = {
     title: '필로그 복약 알림',
@@ -20,6 +41,20 @@ function parseWebPushPayload(pushData) {
     }
 
     var nestedData = parsed.data && typeof parsed.data === 'object' ? parsed.data : {};
+    var intakeLogIds = normalizePositiveIntArray(nestedData.intakeLogIds);
+    var groupName =
+      typeof nestedData.groupName === 'string' && nestedData.groupName.trim()
+        ? nestedData.groupName.trim()
+        : null;
+    var count =
+      typeof nestedData.count === 'number' && Number.isInteger(nestedData.count) && nestedData.count >= 0
+        ? nestedData.count
+        : intakeLogIds.length > 0
+          ? intakeLogIds.length
+          : nestedData.intakeLogId != null
+            ? 1
+            : null;
+
     return {
       title: typeof parsed.title === 'string' && parsed.title ? parsed.title : fallback.title,
       body: typeof parsed.body === 'string' && parsed.body ? parsed.body : fallback.body,
@@ -30,6 +65,9 @@ function parseWebPushPayload(pushData) {
         type: nestedData.type || null,
         profileId: nestedData.profileId ?? null,
         intakeLogId: nestedData.intakeLogId ?? null,
+        intakeLogIds: intakeLogIds,
+        count: count,
+        groupName: groupName,
         snoozeCount: nestedData.snoozeCount ?? null,
       },
     };
@@ -86,6 +124,27 @@ function resolveNotificationTargetUrl(data, origin) {
   if (data && (typeof data.intakeLogId === 'number' || (typeof data.intakeLogId === 'string' && /^\d+$/.test(data.intakeLogId)))) {
     if (!targetUrl.searchParams.has('intakeLogId')) {
       targetUrl.searchParams.set('intakeLogId', String(data.intakeLogId));
+    }
+  }
+
+  var intakeLogIds = data ? normalizePositiveIntArray(data.intakeLogIds) : [];
+  var bundleCount =
+    data && typeof data.count === 'number' && Number.isInteger(data.count)
+      ? data.count
+      : intakeLogIds.length;
+  var isBundled = intakeLogIds.length >= 2 || bundleCount >= 2;
+
+  if (isBundled) {
+    if (intakeLogIds.length > 0 && !targetUrl.searchParams.has('intakeLogIds')) {
+      targetUrl.searchParams.set('intakeLogIds', intakeLogIds.join(','));
+    }
+    if (
+      data &&
+      typeof data.groupName === 'string' &&
+      data.groupName.trim() &&
+      !targetUrl.searchParams.has('groupName')
+    ) {
+      targetUrl.searchParams.set('groupName', data.groupName.trim());
     }
   }
 

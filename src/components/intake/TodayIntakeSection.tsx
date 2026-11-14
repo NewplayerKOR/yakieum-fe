@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Pill,
   RotateCcw,
   SkipForward,
   UserCheck,
@@ -14,7 +15,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { cn } from '@/lib/utils';
 import * as intakeService from '@/services/intake.service';
 import {
@@ -24,18 +25,31 @@ import {
   type IntakeLogItem,
   type UpdateIntakeStatusRequest,
 } from '@/services/intake.service';
-import { DOSAGE_UNIT_LABELS } from '@/services/medication.service';
+import * as medicationService from '@/services/medication.service';
+import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
 import { MEAL_TIMING_LABELS, TIME_SLOT_LABELS } from '@/services/schedule.service';
-import { IntakeStatus } from '@/types/enums';
+import { IntakeStatus, TimeSlot } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
 interface TodayIntakeSectionProps {
   profileId: number;
   canEdit: boolean;
   highlightLogId?: number | null;
+  highlightLogIds?: number[];
+  highlightGroupName?: string | null;
 }
 
 const MAX_SNOOZE_COUNT = 3;
+
+type TimeSectionKey = TimeSlot | 'CUSTOM';
+
+const TIME_SECTION_ORDER: readonly { key: TimeSectionKey; label: string }[] = [
+  { key: TimeSlot.MORNING, label: '아침' },
+  { key: TimeSlot.LUNCH, label: '점심' },
+  { key: TimeSlot.DINNER, label: '저녁' },
+  { key: TimeSlot.BEDTIME, label: '취침 전' },
+  { key: 'CUSTOM', label: '직접 설정 시각' },
+];
 
 function renderStatusIcon(status: IntakeStatus) {
   switch (status) {
@@ -56,6 +70,8 @@ export function TodayIntakeSection({
   profileId,
   canEdit,
   highlightLogId = null,
+  highlightLogIds = [],
+  highlightGroupName = null,
 }: TodayIntakeSectionProps) {
   const queryClient = useQueryClient();
   const todayDate = getLocalDateString();
@@ -68,6 +84,34 @@ export function TodayIntakeSection({
     queryKey: ['intake-logs', profileId, selectedDate],
     queryFn: () => intakeService.getIntakeLogs(profileId, selectedDate),
   });
+
+  const medicationsQuery = useQuery({
+    queryKey: ['medications', profileId],
+    queryFn: () => medicationService.getMedications(profileId, true),
+  });
+
+  const medicationsById = useMemo(() => {
+    const map = new Map<number, Medication>();
+    for (const med of medicationsQuery.data ?? []) {
+      map.set(med.medicationId, med);
+    }
+    return map;
+  }, [medicationsQuery.data]);
+
+  const highlightedIdSet = useMemo(() => {
+    const ids = new Set<number>();
+    if (highlightLogId !== null && highlightLogId > 0) {
+      ids.add(highlightLogId);
+    }
+    for (const id of highlightLogIds) {
+      if (Number.isInteger(id) && id > 0) {
+        ids.add(id);
+      }
+    }
+    return ids;
+  }, [highlightLogId, highlightLogIds]);
+
+  const normalizedHighlightGroup = highlightGroupName?.trim() || null;
 
   const statusMutation = useMutation({
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
@@ -133,6 +177,38 @@ export function TodayIntakeSection({
     return [...logs].sort((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime));
   }, [checklistQuery.data?.logs]);
 
+  const groupedSections = useMemo(() => {
+    const buckets = new Map<TimeSectionKey, IntakeLogItem[]>();
+    for (const section of TIME_SECTION_ORDER) {
+      buckets.set(section.key, []);
+    }
+    for (const log of sortedLogs) {
+      const key: TimeSectionKey = log.timeSlot ?? 'CUSTOM';
+      buckets.get(key)!.push(log);
+    }
+    return TIME_SECTION_ORDER.map((section) => ({
+      ...section,
+      logs: buckets.get(section.key) ?? [],
+    })).filter((section) => section.logs.length > 0);
+  }, [sortedLogs]);
+
+  const matchedBundleCount = useMemo(() => {
+    if (highlightedIdSet.size > 0) {
+      return highlightedIdSet.size;
+    }
+    if (normalizedHighlightGroup) {
+      return sortedLogs.filter(
+        (log) =>
+          (log.medicationGroupName ?? medicationsById.get(log.medicationId)?.groupName ?? null) ===
+          normalizedHighlightGroup,
+      ).length;
+    }
+    return 0;
+  }, [highlightedIdSet, normalizedHighlightGroup, sortedLogs, medicationsById]);
+
+  const showBundleBanner =
+    highlightedIdSet.size >= 2 || normalizedHighlightGroup !== null;
+
   const summary = checklistQuery.data?.summary;
   const isBusy = statusMutation.isPending || snoozeMutation.isPending;
 
@@ -156,23 +232,23 @@ export function TodayIntakeSection({
     <section className="space-y-4" aria-label="오늘의 복약 체크리스트">
       <Card>
         <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
               <CardTitle>오늘의 복약 체크리스트</CardTitle>
               <CardDescription>
                 예정 시각 순으로 복약 여부를 원터치로 기록합니다.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-2">
-              <Input
-                type="date"
-                aria-label="조회 날짜"
+            <div className="flex flex-wrap items-center gap-2">
+              <DatePicker
+                ariaLabel="조회 날짜"
                 value={selectedDate}
-                onChange={(event) => {
+                onChange={(nextDate) => {
                   setFeedback(null);
-                  setSelectedDate(event.target.value || todayDate);
+                  setSelectedDate(nextDate || todayDate);
                 }}
-                className="w-auto min-h-11"
+                presets={[{ label: '오늘', value: todayDate }]}
+                className="w-auto min-h-11 min-w-[168px]"
               />
               {selectedDate !== todayDate && (
                 <Button
@@ -221,6 +297,21 @@ export function TodayIntakeSection({
         )}
       </Card>
 
+      {showBundleBanner && (
+        <div
+          role="region"
+          aria-label="묶음 복약 알림 안내"
+          className="flex items-start gap-2.5 rounded-xl border border-primary/40 bg-sage/50 px-4 py-3 text-sm font-medium text-sage-foreground"
+        >
+          <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 break-words">
+            {normalizedHighlightGroup
+              ? `묶음 복약 알림 ('${normalizedHighlightGroup}' 그룹${matchedBundleCount > 0 ? ` · ${matchedBundleCount}건` : ''})으로 이동했습니다. 강조 표시된 약물을 확인해 주세요.`
+              : `동시간대 묶음 복약 알림(${matchedBundleCount}건)으로 이동했습니다. 강조 표시된 약물을 확인해 주세요.`}
+          </span>
+        </div>
+      )}
+
       {feedback && (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
@@ -235,7 +326,7 @@ export function TodayIntakeSection({
           ) : (
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <span>{feedback.text}</span>
+          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
         </div>
       )}
 
@@ -276,147 +367,206 @@ export function TodayIntakeSection({
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {sortedLogs.map((log) => {
-            const statusMeta = INTAKE_STATUS_META[log.status];
-            const isActionablePending =
-              log.status === IntakeStatus.PENDING ||
-              log.status === IntakeStatus.SNOOZED ||
-              log.status === IntakeStatus.MISSED;
-            const isCompletedOrSkipped =
-              log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
-            const snoozeLimitReached = log.snoozeCount >= MAX_SNOOZE_COUNT;
-            const isHighlighted = highlightLogId !== null && log.logId === highlightLogId;
+        <div className="space-y-5">
+          {groupedSections.map((section) => (
+            <section
+              key={section.key}
+              aria-labelledby={`intake-slot-heading-${section.key}`}
+              className="space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2">
+                  <span
+                    id={`intake-slot-heading-${section.key}`}
+                    className="text-sm font-bold text-foreground"
+                  >
+                    {section.label}
+                  </span>
+                  <span className="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    {section.logs.length}건
+                  </span>
+                </div>
+              </div>
 
-            return (
-              <Card
-                key={log.logId}
-                data-highlighted={isHighlighted ? 'true' : undefined}
-                className={cn(isHighlighted && 'border-primary ring-2 ring-primary')}
-              >
-                <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-bold tabular-nums text-foreground">
-                        {formatIsoTime(log.scheduledDateTime)}
-                      </span>
-                      {log.timeSlot && (
-                        <span className="rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
-                          {TIME_SLOT_LABELS[log.timeSlot]}
-                        </span>
-                      )}
-                      {log.mealTiming && (
-                        <span className="rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-medium text-caption">
-                          {MEAL_TIMING_LABELS[log.mealTiming]}
-                        </span>
-                      )}
-                      <Badge variant={statusMeta.badgeVariant}>
-                        {renderStatusIcon(log.status)}
-                        {statusMeta.label}
-                      </Badge>
-                    </div>
+              <div className="space-y-3">
+                {section.logs.map((log) => {
+                  const statusMeta = INTAKE_STATUS_META[log.status];
+                  const medication = medicationsById.get(log.medicationId);
+                  const displayGroupName = log.medicationGroupName ?? medication?.groupName ?? null;
+                  const etcOtcName = medication?.drugInfo?.etcOtcName ?? null;
+                  const itemImageUrl = medication?.drugInfo?.itemImageUrl ?? null;
+                  const instructionsMemo = medication?.instructionsMemo ?? null;
 
-                    <div>
-                      <h3 className="text-lg font-bold text-foreground">
-                        {log.medicationDisplayName}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
-                      </p>
-                    </div>
+                  const isActionablePending =
+                    log.status === IntakeStatus.PENDING ||
+                    log.status === IntakeStatus.SNOOZED ||
+                    log.status === IntakeStatus.MISSED;
+                  const isCompletedOrSkipped =
+                    log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
+                  const snoozeLimitReached = log.snoozeCount >= MAX_SNOOZE_COUNT;
+                  const isHighlighted =
+                    highlightedIdSet.size > 0
+                      ? highlightedIdSet.has(log.logId)
+                      : normalizedHighlightGroup !== null &&
+                        displayGroupName === normalizedHighlightGroup;
 
-                    {log.status === IntakeStatus.SNOOZED && log.nextSnoozeAt && (
-                      <p className="text-xs font-medium text-snoozed-fg">
-                        다시 알림 ({log.snoozeCount}/{MAX_SNOOZE_COUNT}) · 다음 알림{' '}
-                        {formatIsoTime(log.nextSnoozeAt)}
-                      </p>
-                    )}
+                  return (
+                    <Card
+                      key={log.logId}
+                      data-highlighted={isHighlighted ? 'true' : undefined}
+                      className={cn(isHighlighted && 'border-primary ring-2 ring-primary')}
+                    >
+                      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {itemImageUrl ? (
+                            <img
+                              src={itemImageUrl}
+                              alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
+                              className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
+                              <Pill className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                          )}
 
-                    {log.checkedByUserName && (
-                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          체크: {log.checkedByUserName}
-                          {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
-                        </span>
-                      </p>
-                    )}
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-lg font-bold tabular-nums text-foreground">
+                                {formatIsoTime(log.scheduledDateTime)}
+                              </span>
+                              {displayGroupName && (
+                                <Badge variant="default">{displayGroupName}</Badge>
+                              )}
+                              {log.timeSlot && (
+                                <span className="rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                                  {TIME_SLOT_LABELS[log.timeSlot]}
+                                </span>
+                              )}
+                              {log.mealTiming && (
+                                <span className="rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-medium text-caption">
+                                  {MEAL_TIMING_LABELS[log.mealTiming]}
+                                </span>
+                              )}
+                              {etcOtcName && <Badge variant="outline">{etcOtcName}</Badge>}
+                              <Badge variant={statusMeta.badgeVariant}>
+                                {renderStatusIcon(log.status)}
+                                {statusMeta.label}
+                              </Badge>
+                            </div>
 
-                    {log.note && <p className="text-xs text-caption">메모: {log.note}</p>}
-                  </div>
+                            <div className="min-w-0">
+                              <h3 className="text-lg font-bold text-foreground break-words">
+                                {log.medicationDisplayName}
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
+                              </p>
+                              {instructionsMemo && (
+                                <p className="mt-0.5 text-xs text-muted-foreground break-words">
+                                  복용 목적: {instructionsMemo}
+                                </p>
+                              )}
+                            </div>
 
-                  {canEdit && (
-                    <div className="flex flex-col gap-2 sm:items-end">
-                      {isActionablePending && (
-                        <>
-                          <Button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleStatusChange(log, 'TAKEN')}
-                            className="min-h-12 w-full sm:w-auto sm:min-w-36"
-                          >
-                            <Check className="h-4 w-4" aria-hidden="true" />
-                            먹었어요
-                          </Button>
-                          <div className="flex flex-wrap gap-2">
-                            {log.status !== IntakeStatus.MISSED && (
+                            {log.status === IntakeStatus.SNOOZED && log.nextSnoozeAt && (
+                              <p className="text-xs font-medium text-snoozed-fg">
+                                다시 알림 ({log.snoozeCount}/{MAX_SNOOZE_COUNT}) · 다음 알림{' '}
+                                {formatIsoTime(log.nextSnoozeAt)}
+                              </p>
+                            )}
+
+                            {log.checkedByUserName && (
+                              <p className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span className="min-w-0 break-words">
+                                  체크: {log.checkedByUserName}
+                                  {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
+                                </span>
+                              </p>
+                            )}
+
+                            {log.note && (
+                              <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        {canEdit && (
+                          <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                            {isActionablePending && (
                               <>
                                 <Button
                                   type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={isBusy || snoozeLimitReached}
-                                  onClick={() => handleSnooze(log, 10)}
+                                  disabled={isBusy}
+                                  onClick={() => handleStatusChange(log, 'TAKEN')}
+                                  className="min-h-12 w-full sm:w-auto sm:min-w-36"
                                 >
-                                  10분 후
+                                  <Check className="h-4 w-4" aria-hidden="true" />
+                                  먹었어요
                                 </Button>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={isBusy || snoozeLimitReached}
-                                  onClick={() => handleSnooze(log, 30)}
-                                >
-                                  30분 후
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                  {log.status !== IntakeStatus.MISSED && (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={isBusy || snoozeLimitReached}
+                                        onClick={() => handleSnooze(log, 10)}
+                                      >
+                                        10분 후
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={isBusy || snoozeLimitReached}
+                                        onClick={() => handleSnooze(log, 30)}
+                                      >
+                                        30분 후
+                                      </Button>
+                                    </>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => handleStatusChange(log, 'SKIPPED')}
+                                  >
+                                    건너뛰기
+                                  </Button>
+                                </div>
+                                {log.status !== IntakeStatus.MISSED && snoozeLimitReached && (
+                                  <span className="text-xs font-medium text-snoozed-fg">
+                                    다시 알림 {MAX_SNOOZE_COUNT}회 한도에 도달했습니다.
+                                  </span>
+                                )}
                               </>
                             )}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() => handleStatusChange(log, 'SKIPPED')}
-                            >
-                              건너뛰기
-                            </Button>
-                          </div>
-                          {log.status !== IntakeStatus.MISSED && snoozeLimitReached && (
-                            <span className="text-xs font-medium text-snoozed-fg">
-                              다시 알림 {MAX_SNOOZE_COUNT}회 한도에 도달했습니다.
-                            </span>
-                          )}
-                        </>
-                      )}
 
-                      {isCompletedOrSkipped && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() => handleStatusChange(log, 'PENDING')}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          복용 취소
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+                            {isCompletedOrSkipped && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isBusy}
+                                onClick={() => handleStatusChange(log, 'PENDING')}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                복용 취소
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
     </section>

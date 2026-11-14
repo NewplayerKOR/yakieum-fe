@@ -3,6 +3,14 @@ import type { DrugWarning } from '@/services/drug.service';
 import type { DosageUnit, DrugWarningType, WarningSeverity } from '@/types/enums';
 
 export const MAX_DUR_CHECK_ITEMS = 20;
+export const MAX_GROUP_NAME_LENGTH = 50;
+export const SUGGESTED_MEDICATION_GROUPS = [
+  '고혈압약',
+  '당뇨약',
+  '감기약',
+  '비염약',
+  '영양제',
+] as const;
 
 export interface MedicationDrugSummary {
   drugCacheId: number;
@@ -17,6 +25,7 @@ export interface Medication {
   profileId: number;
   drugInfo: MedicationDrugSummary | null;
   displayName: string;
+  groupName: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
   totalQuantity: number | null;
@@ -30,6 +39,7 @@ export interface Medication {
 export interface CreateMedicationRequest {
   itemSeq?: string | null;
   displayName: string;
+  groupName?: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
   totalQuantity?: number | null;
@@ -39,6 +49,7 @@ export interface CreateMedicationRequest {
 
 export interface UpdateMedicationRequest {
   displayName?: string;
+  groupName?: string | null;
   dosageAmount?: number;
   dosageUnit?: DosageUnit;
   totalQuantity?: number | null;
@@ -107,8 +118,18 @@ export function normalizeDurCheckItemSeqs(itemSeqs: string[]): string[] {
   return unique;
 }
 
-export function getMedications(profileId: number, activeOnly = true): Promise<Medication[]> {
+export function getMedications(
+  profileId: number,
+  activeOnly = true,
+  groupName?: string,
+): Promise<Medication[]> {
   return apiGet<Medication[]>(`/v1/profiles/${profileId}/medications`, {
+    params: groupName !== undefined ? { activeOnly, groupName } : { activeOnly },
+  });
+}
+
+export function getMedicationGroups(profileId: number, activeOnly = true): Promise<string[]> {
+  return apiGet<string[]>(`/v1/profiles/${profileId}/medications/groups`, {
     params: { activeOnly },
   });
 }

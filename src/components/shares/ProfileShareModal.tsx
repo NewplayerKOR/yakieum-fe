@@ -328,10 +328,10 @@ export function ProfileShareModal({
                     key={item.shareId}
                     className="space-y-3 rounded-xl border border-border-subtle bg-surface p-4"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-foreground">
+                          <span className="min-w-0 break-words text-sm font-bold text-foreground">
                             {item.status === ShareStatus.PENDING
                               ? '초대 수락 대기'
                               : (item.sharedUserName ?? '공유 보호자')}
@@ -346,7 +346,9 @@ export function ProfileShareModal({
                         </div>
 
                         {item.sharedUserEmail && (
-                          <p className="text-xs text-muted-foreground">{item.sharedUserEmail}</p>
+                          <p className="text-xs text-muted-foreground break-all">
+                            {item.sharedUserEmail}
+                          </p>
                         )}
 
                         {item.status === ShareStatus.PENDING && item.inviteCode && (

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
@@ -90,6 +90,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       myRole: 'OWNER',
     });
     vi.spyOn(scheduleService, 'getSchedules').mockResolvedValue([]);
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValue([]);
   });
 
   it('맞춤형 warnings 배지와 lowStockWarning 경고를 렌더링한다', async () => {
@@ -105,6 +106,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
           itemImageUrl: null,
         },
         displayName: '해열진통제 (타이레놀 500mg)',
+        groupName: null,
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         totalQuantity: 30,
@@ -152,6 +154,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
           itemImageUrl: null,
         },
         displayName: '해열진통제 (타이레놀 500mg)',
+        groupName: null,
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         totalQuantity: 30,
@@ -275,6 +278,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
         itemImageUrl: null,
       },
       displayName: '타이레놀정500밀리그람',
+      groupName: null,
       dosageAmount: 1,
       dosageUnit: 'TABLET',
       totalQuantity: null,
@@ -332,6 +336,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       profileId: 12,
       drugInfo: null,
       displayName: '종합비타민',
+      groupName: null,
       dosageAmount: 1,
       dosageUnit: 'CAPSULE',
       totalQuantity: 60,
@@ -386,6 +391,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
         profileId: 12,
         drugInfo: null,
         displayName: '혈압약',
+        groupName: '만성질환',
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         totalQuantity: 30,
@@ -396,6 +402,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
         warnings: [],
       },
     ]);
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValue(['만성질환']);
 
     renderMedicationsPage();
 
@@ -404,10 +411,373 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       await screen.findByText(/현재 프로필은 열람 전용\(VIEWER\) 권한입니다\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '처방전 DUR 사전 점검' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '만성질환' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '의약품 검색 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '직접(수기) 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '비활성화' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '스케줄 추가' })).not.toBeInTheDocument();
+  });
+
+  it('약물 그룹명 등록·수정 시 그룹 비우면 "" 전송으로 초기화하고 관련 캐시를 무효화한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValue(['기존감기약']);
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([
+      {
+        medicationId: 210,
+        profileId: 12,
+        drugInfo: null,
+        displayName: '코감기약',
+        groupName: '비염약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 20,
+        remainingQuantity: 15,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+
+    const createSpy = vi.spyOn(medicationService, 'createMedication').mockResolvedValueOnce({
+      medicationId: 211,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '새약',
+      groupName: '기존감기약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: null,
+      remainingQuantity: null,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    });
+
+    const updateSpy = vi.spyOn(medicationService, 'updateMedication').mockResolvedValueOnce({
+      medicationId: 210,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '코감기약',
+      groupName: null,
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 20,
+      remainingQuantity: 15,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MemoryRouter>
+            <MedicationsPage />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('heading', { name: '코감기약' });
+
+    // 1) 신규 등록 시 기존 그룹 빠른 선택 칩 활용
+    fireEvent.click(await screen.findByRole('button', { name: '직접(수기) 등록' }));
+    fireEvent.change(screen.getByLabelText('약물 표시명'), { target: { value: '새약' } });
+    const groupSelectBar = await screen.findByRole('group', { name: '복용 그룹 빠른 선택' });
+    fireEvent.click(within(groupSelectBar).getByRole('button', { name: '기존감기약' }));
+    fireEvent.click(screen.getByRole('button', { name: '약물 등록' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({
+          displayName: '새약',
+          groupName: '기존감기약',
+        }),
+      );
+    });
+
+    // 2) 수정 시 그룹 입력을 비워 해제하면 null/생략이 아닌 "" 전송
+    invalidateSpy.mockClear();
+    fireEvent.click(await screen.findByRole('button', { name: '수정' }));
+    const groupInput = await screen.findByLabelText('복용 그룹명 (선택)');
+    expect(groupInput).toHaveValue('비염약');
+    fireEvent.click(screen.getByRole('button', { name: '그룹명 비우기' }));
+    expect(groupInput).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        12,
+        210,
+        expect.objectContaining({
+          groupName: '',
+        }),
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['schedules', 12] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profiles'] });
+    });
+  });
+
+  it('그룹 필터(전체/그룹명/미분류 "") 선택 시 ?groupName= 쿼리로 필터링하면서도 전체 warnings 배너를 유지한다', async () => {
+    const rhinitisMed: medicationService.Medication = {
+      medicationId: 221,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '지르텍',
+      groupName: '비염약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    };
+    const ungroupedDangerMed: medicationService.Medication = {
+      medicationId: 222,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '고혈압정',
+      groupName: null,
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 30,
+      remainingQuantity: 20,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [
+        {
+          type: 'AGE_TABOO',
+          severity: 'DANGER',
+          source: 'DUR',
+          target: 'SENIOR',
+          message: '연령금기 경고 예시',
+          conflictingMedicationId: null,
+          conflictingItemSeq: null,
+          conflictingItemName: null,
+        },
+      ],
+    };
+
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValue(['비염약']);
+    const getMedsSpy = vi
+      .spyOn(medicationService, 'getMedications')
+      .mockImplementation(async (_profileId, _activeOnly, groupName) => {
+        if (groupName === '비염약') {
+          return [rhinitisMed];
+        }
+        if (groupName === '') {
+          return [ungroupedDangerMed];
+        }
+        return [rhinitisMed, ungroupedDangerMed];
+      });
+
+    renderMedicationsPage();
+
+    await screen.findByRole('heading', { name: '지르텍' });
+    expect(screen.getByRole('heading', { name: '고혈압정' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '비염약' }));
+    await waitFor(() => {
+      expect(getMedsSpy).toHaveBeenCalledWith(12, true, '비염약');
+    });
+    expect(await screen.findByRole('heading', { name: '지르텍' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '고혈압정' })).not.toBeInTheDocument();
+    // 전체 활성 약물 기준 DANGER 상담 배너는 필터 상태에서도 유지되어야 한다
+    expect(screen.getByRole('status')).toHaveTextContent(/담당 의사 또는 약사와 상담/);
+
+    fireEvent.click(screen.getByRole('button', { name: '미분류' }));
+    await waitFor(() => {
+      expect(getMedsSpy).toHaveBeenCalledWith(12, true, '');
+    });
+    expect(await screen.findByRole('heading', { name: '고혈압정' })).toBeInTheDocument();
+  });
+
+  it('약물 등록 직후 "이 약물 스케줄 바로 등록"을 누르면 해당 약물이 자동 선택되고 다건 일괄 등록 피드백을 표시한다', async () => {
+    const existingMed: medicationService.Medication = {
+      medicationId: 201,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '기존 혈압약',
+      groupName: '고혈압약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 30,
+      remainingQuantity: 20,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    };
+    const newlyCreatedMed: medicationService.Medication = {
+      medicationId: 299,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '신규 비염약',
+      groupName: '비염약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 14,
+      remainingQuantity: 14,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    };
+
+    let currentMeds = [existingMed];
+    vi.spyOn(medicationService, 'getMedications').mockImplementation(async () => currentMeds);
+    vi.spyOn(medicationService, 'createMedication').mockImplementationOnce(async () => {
+      currentMeds = [existingMed, newlyCreatedMed];
+      return newlyCreatedMed;
+    });
+    const batchSpy = vi.spyOn(scheduleService, 'createSchedulesBatch').mockResolvedValueOnce({
+      createdCount: 2,
+      schedules: [
+        {
+          scheduleId: 401,
+          profileId: 12,
+          medicationId: 299,
+          medicationDisplayName: '신규 비염약',
+          medicationGroupName: '비염약',
+          scheduleType: 'TIME_SLOT',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          plannedTime: '08:30:00',
+          intervalHours: null,
+          daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+          startDate: '2026-11-14',
+          endDate: null,
+          alarmEnabled: true,
+          active: true,
+        },
+        {
+          scheduleId: 402,
+          profileId: 12,
+          medicationId: 299,
+          medicationDisplayName: '신규 비염약',
+          medicationGroupName: '비염약',
+          scheduleType: 'TIME_SLOT',
+          timeSlot: 'DINNER',
+          mealTiming: 'AFTER_MEAL',
+          plannedTime: '19:00:00',
+          intervalHours: null,
+          daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+          startDate: '2026-11-14',
+          endDate: null,
+          alarmEnabled: true,
+          active: true,
+        },
+      ],
+    });
+
+    renderMedicationsPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '직접(수기) 등록' }));
+    fireEvent.change(screen.getByLabelText('약물 표시명'), {
+      target: { value: '신규 비염약' },
+    });
+    fireEvent.change(screen.getByLabelText('복용 그룹명 (선택)'), {
+      target: { value: '비염약' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '약물 등록' }));
+
+    const quickScheduleBtn = await screen.findByRole('button', {
+      name: '이 약물 스케줄 바로 등록',
+    });
+    fireEvent.click(quickScheduleBtn);
+
+    const medSelect = (await screen.findByLabelText('복용 약물')) as HTMLSelectElement;
+    expect(medSelect.value).toBe('299');
+    expect(screen.getByRole('option', { name: '[비염약] 신규 비염약' })).toBeInTheDocument();
+
+    const slotGroup = screen.getByLabelText('생활 슬롯');
+    fireEvent.click(within(slotGroup).getByLabelText('저녁'));
+    fireEvent.click(screen.getByRole('button', { name: '스케줄 2건 일괄 등록' }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({
+          schedules: expect.arrayContaining([
+            expect.objectContaining({ medicationId: 299, timeSlot: 'MORNING' }),
+            expect.objectContaining({ medicationId: 299, timeSlot: 'DINNER' }),
+          ]),
+        }),
+      );
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /'신규 비염약' 복약 스케줄 2건 일괄 등록 완료\./,
+    );
+  });
+
+  it('그룹 필터 조회 또는 전체 약물 조회 실패 시 빈 상태 대신 오류 안내와 재시도 버튼을 표시한다', async () => {
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValueOnce(['비염약']);
+    const getMedSpy = vi
+      .spyOn(medicationService, 'getMedications')
+      .mockResolvedValueOnce([
+        {
+          medicationId: 201,
+          profileId: 12,
+          drugInfo: null,
+          displayName: '코싹정',
+          groupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          totalQuantity: 30,
+          remainingQuantity: 20,
+          lowStockWarning: false,
+          instructionsMemo: null,
+          active: true,
+          warnings: [],
+        },
+      ])
+      .mockRejectedValueOnce(new Error('그룹 약물 조회 실패'));
+
+    renderMedicationsPage();
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '비염약' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('그룹 약물 조회 실패');
+    expect(screen.queryByText("'비염약' 그룹에 등록된 약물이 없습니다")).not.toBeInTheDocument();
+
+    getMedSpy.mockResolvedValueOnce([
+      {
+        medicationId: 201,
+        profileId: 12,
+        drugInfo: null,
+        displayName: '코싹정',
+        groupName: '비염약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 20,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
   });
 });

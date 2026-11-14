@@ -203,7 +203,7 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <CardTitle>내 정보 및 전체 알림 설정</CardTitle>
               <CardDescription>복약 푸시 알림과 기준 시간대를 설정합니다.</CardDescription>
             </div>
@@ -229,7 +229,7 @@ export function SettingsPage() {
                   ) : (
                     <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   )}
-                  <span>{statusMessage.text}</span>
+                  <span className="min-w-0 flex-1 break-words">{statusMessage.text}</span>
                 </div>
               )}
 
@@ -284,11 +284,11 @@ export function SettingsPage() {
                 htmlFor="settings-push-enabled"
                 className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle px-4 py-3"
               >
-                <div className="space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="block text-sm font-semibold text-foreground">
                     전체 Web Push 알림 수신
                   </span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground break-words">
                     정시 복약 알림 및 보호자 케어 알림을 받습니다.
                   </span>
                 </div>
@@ -311,9 +311,9 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <CardTitle>이 기기 Web Push 알림 구독</CardTitle>
-              <CardDescription>
+              <CardDescription className="break-words">
                 브라우저를 닫아도 정시 복약 알림, 다시 알림, 보호자 케어 알림을 받을 수 있습니다.
               </CardDescription>
             </div>

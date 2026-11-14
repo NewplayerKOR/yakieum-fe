@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
@@ -22,7 +22,31 @@ import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { RELATIONSHIP_LABELS, formatTimeForInput } from '@/services/profile.service';
 
-function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } = {}) {
+function parsePositiveIntList(raw: string | null): number[] {
+  if (!raw) {
+    return [];
+  }
+  const seen = new Set<number>();
+  const result: number[] = [];
+  for (const part of raw.split(',')) {
+    const parsed = Number(part.trim());
+    if (Number.isInteger(parsed) && parsed > 0 && !seen.has(parsed)) {
+      seen.add(parsed);
+      result.push(parsed);
+    }
+  }
+  return result;
+}
+
+function HomePage({
+  highlightLogId = null,
+  highlightLogIds = [],
+  highlightGroupName = null,
+}: {
+  highlightLogId?: number | null;
+  highlightLogIds?: number[];
+  highlightGroupName?: string | null;
+} = {}) {
   const { user } = useAuth();
   const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
   const [searchParams] = useSearchParams();
@@ -31,11 +55,21 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
   const queryLogId = Number(searchParams.get('intakeLogId'));
   const resolvedHighlightLogId =
     highlightLogId ?? (Number.isInteger(queryLogId) && queryLogId > 0 ? queryLogId : null);
+  const queryLogIds = parsePositiveIntList(searchParams.get('intakeLogIds'));
+  const resolvedHighlightLogIds = Array.from(
+    new Set([
+      ...(resolvedHighlightLogId ? [resolvedHighlightLogId] : []),
+      ...highlightLogIds,
+      ...queryLogIds,
+    ]),
+  );
+  const queryGroupName = searchParams.get('groupName')?.trim() || null;
+  const resolvedHighlightGroupName = highlightGroupName ?? queryGroupName;
 
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             필로그 (phill-log)
           </h1>
@@ -59,6 +93,8 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
           profileId={selectedProfileId}
           canEdit={canEdit}
           highlightLogId={resolvedHighlightLogId}
+          highlightLogIds={resolvedHighlightLogIds}
+          highlightGroupName={resolvedHighlightGroupName}
         />
       )}
 
@@ -105,21 +141,50 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
 function ProfileIntakeRoutePage() {
   const { profileId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { selectedProfileId, selectProfile } = useProfileContext();
+  const syncedRouteProfileIdRef = useRef<number | null>(null);
+  const hasMatchedRouteProfileRef = useRef(false);
 
   const parsedProfileId = Number(profileId);
   const validProfileId =
     Number.isInteger(parsedProfileId) && parsedProfileId > 0 ? parsedProfileId : null;
   const rawLogId = Number(searchParams.get('intakeLogId'));
   const highlightLogId = Number.isInteger(rawLogId) && rawLogId > 0 ? rawLogId : null;
+  const highlightLogIds = parsePositiveIntList(searchParams.get('intakeLogIds'));
+  const highlightGroupName = searchParams.get('groupName')?.trim() || null;
 
   useEffect(() => {
-    if (validProfileId !== null && validProfileId !== selectedProfileId) {
-      void selectProfile(validProfileId);
+    if (validProfileId === null) {
+      return;
     }
-  }, [selectProfile, selectedProfileId, validProfileId]);
+    if (syncedRouteProfileIdRef.current !== validProfileId) {
+      syncedRouteProfileIdRef.current = validProfileId;
+      hasMatchedRouteProfileRef.current = selectedProfileId === validProfileId;
+      if (selectedProfileId !== validProfileId) {
+        void selectProfile(validProfileId);
+      }
+      return;
+    }
+    if (selectedProfileId === validProfileId) {
+      hasMatchedRouteProfileRef.current = true;
+      return;
+    }
+    // 딥링크 진입 이후 헤더 ProfileSwitcher로 다른 프로필을 선택한 경우 홈으로 전환해 되돌림을 방지한다.
+    if (hasMatchedRouteProfileRef.current && selectedProfileId !== null) {
+      void navigate('/', { replace: true });
+    }
+  }, [navigate, selectProfile, selectedProfileId, validProfileId]);
 
-  return <HomePage highlightLogId={highlightLogId} />;
+  const isRouteProfileActive = validProfileId === null || selectedProfileId === validProfileId;
+
+  return (
+    <HomePage
+      highlightLogId={isRouteProfileActive ? highlightLogId : null}
+      highlightLogIds={isRouteProfileActive ? highlightLogIds : []}
+      highlightGroupName={isRouteProfileActive ? highlightGroupName : null}
+    />
+  );
 }
 
 function ProtectedShellLayout() {

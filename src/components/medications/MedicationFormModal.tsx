@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import {
   ConsultationNoticeBanner,
@@ -16,7 +17,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { DrugDetail } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
-import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
+import {
+  DOSAGE_UNIT_LABELS,
+  MAX_GROUP_NAME_LENGTH,
+  SUGGESTED_MEDICATION_GROUPS,
+  type Medication,
+} from '@/services/medication.service';
 import { DosageUnit, WarningSeverity } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -33,6 +39,10 @@ const medicationSchema = z.object({
     .trim()
     .min(1, '복용 약물 표시명을 입력해 주세요.')
     .max(100, '표시명은 100자 이하로 입력해 주세요.'),
+  groupName: z
+    .string()
+    .max(MAX_GROUP_NAME_LENGTH, `그룹명은 ${MAX_GROUP_NAME_LENGTH}자 이하로 입력해 주세요.`)
+    .optional(),
   dosageAmount: z.coerce.number().positive('1회 복용량은 0보다 커야 합니다.'),
   dosageUnit: z.enum([
     DosageUnit.TABLET,
@@ -69,18 +79,29 @@ export function MedicationFormModal({
   editingMedication,
   onSaved,
 }: MedicationFormModalProps) {
+  const queryClient = useQueryClient();
+  const datalistId = useId();
   const [serverError, setServerError] = useState<string | null>(null);
+
+  const groupsQuery = useQuery({
+    queryKey: ['medications', profileId, 'groups'],
+    queryFn: () => medicationService.getMedicationGroups(profileId, true),
+    enabled: open && profileId > 0,
+  });
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<MedicationFormInput, unknown, MedicationFormValues>({
     resolver: zodResolver(medicationSchema),
     mode: 'onTouched',
     defaultValues: {
       displayName: '',
+      groupName: '',
       dosageAmount: 1,
       dosageUnit: DosageUnit.TABLET,
       totalQuantity: '',
@@ -89,10 +110,18 @@ export function MedicationFormModal({
     },
   });
 
+  const watchedGroupName = useWatch({ control, name: 'groupName' }) ?? '';
+
+  const groupSuggestions = useMemo(() => {
+    const existing = groupsQuery.data ?? [];
+    return Array.from(new Set([...existing, ...SUGGESTED_MEDICATION_GROUPS]));
+  }, [groupsQuery.data]);
+
   useEffect(() => {
     if (editingMedication) {
       reset({
         displayName: editingMedication.displayName,
+        groupName: editingMedication.groupName ?? '',
         dosageAmount: editingMedication.dosageAmount,
         dosageUnit: editingMedication.dosageUnit,
         totalQuantity: editingMedication.totalQuantity ?? '',
@@ -102,6 +131,7 @@ export function MedicationFormModal({
     } else if (selectedDrug) {
       reset({
         displayName: selectedDrug.itemName,
+        groupName: '',
         dosageAmount: 1,
         dosageUnit: DosageUnit.TABLET,
         totalQuantity: '',
@@ -111,6 +141,7 @@ export function MedicationFormModal({
     } else {
       reset({
         displayName: '',
+        groupName: '',
         dosageAmount: 1,
         dosageUnit: DosageUnit.TABLET,
         totalQuantity: '',
@@ -129,6 +160,7 @@ export function MedicationFormModal({
 
   const onSubmit = async (values: MedicationFormValues) => {
     setServerError(null);
+    const trimmedGroupName = values.groupName?.trim() ?? '';
     try {
       if (editingMedication) {
         const updated = await medicationService.updateMedication(
@@ -136,6 +168,8 @@ export function MedicationFormModal({
           editingMedication.medicationId,
           {
             displayName: values.displayName,
+            // API_SPEC 7.2: 수정(PATCH) 시 그룹 해제는 null/생략이 아닌 빈 문자열 ""을 전송해야 초기화됨
+            groupName: trimmedGroupName,
             dosageAmount: values.dosageAmount,
             dosageUnit: values.dosageUnit,
             totalQuantity: values.totalQuantity ?? null,
@@ -145,11 +179,19 @@ export function MedicationFormModal({
               : null,
           },
         );
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+        ]);
         onSaved(updated, false);
       } else {
         const created = await medicationService.createMedication(profileId, {
           itemSeq: selectedDrug?.itemSeq ?? null,
           displayName: values.displayName,
+          groupName: trimmedGroupName ? trimmedGroupName : null,
           dosageAmount: values.dosageAmount,
           dosageUnit: values.dosageUnit,
           totalQuantity: values.totalQuantity ?? null,
@@ -158,6 +200,13 @@ export function MedicationFormModal({
             ? values.instructionsMemo.trim()
             : null,
         });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+          queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+        ]);
         onSaved(created, true);
       }
       handleDialogOpenChange(false);
@@ -232,7 +281,73 @@ export function MedicationFormModal({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="med-group-name">복용 그룹명 (선택)</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="med-group-name"
+              maxLength={MAX_GROUP_NAME_LENGTH}
+              list={datalistId}
+              placeholder="예: 비염약, 감기약, 고혈압약"
+              aria-invalid={Boolean(errors.groupName)}
+              {...register('groupName')}
+            />
+            {watchedGroupName.trim().length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="그룹명 비우기"
+                onClick={() =>
+                  setValue('groupName', '', { shouldDirty: true, shouldValidate: true })
+                }
+                className="shrink-0"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                해제
+              </Button>
+            )}
+          </div>
+          <datalist id={datalistId}>
+            {groupSuggestions.map((group) => (
+              <option key={group} value={group} />
+            ))}
+          </datalist>
+          {errors.groupName && (
+            <p className="text-sm font-medium text-missed-fg">{errors.groupName.message}</p>
+          )}
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="복용 그룹 빠른 선택"
+          >
+            {groupSuggestions.map((group) => {
+              const active = watchedGroupName.trim() === group;
+              return (
+                <button
+                  key={group}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setValue('groupName', group, { shouldDirty: true, shouldValidate: true })
+                  }
+                  className={
+                    active
+                      ? 'min-h-8 cursor-pointer rounded-full border border-primary bg-sage px-2.5 py-1 text-xs font-semibold text-sage-foreground'
+                      : 'min-h-8 cursor-pointer rounded-full border border-border bg-subtle px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-surface hover:text-foreground'
+                  }
+                >
+                  {group}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-caption">
+            최대 {MAX_GROUP_NAME_LENGTH}자까지 입력할 수 있으며, 비워서 저장하면 그룹이 해제됩니다.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="med-dosage-amount">1회 복용량</Label>
             <Input
@@ -264,7 +379,7 @@ export function MedicationFormModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="med-total-qty">총 처방/보유 수량 (선택)</Label>
             <Input

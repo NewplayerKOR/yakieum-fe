@@ -11,11 +11,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail, DrugSearchItem } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import {
   MAX_DUR_CHECK_ITEMS,
+  MAX_GROUP_NAME_LENGTH,
   type DurCheckDrugItem,
   type DurCheckResponse,
 } from '@/services/medication.service';
@@ -49,9 +52,11 @@ export function PrescriptionDurCheckModal({
   onBatchRegistered,
 }: PrescriptionDurCheckModalProps) {
   const includeActiveCheckboxId = useId();
+  const groupInputId = useId();
 
   const [candidates, setCandidates] = useState<DrugSearchItem[]>([]);
   const [includeActiveMedications, setIncludeActiveMedications] = useState(true);
+  const [prescriptionGroupName, setPrescriptionGroupName] = useState('');
   const [result, setResult] = useState<DurCheckResponse | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -96,6 +101,7 @@ export function PrescriptionDurCheckModal({
       setLimitError(null);
       setActionError(null);
       setDangerConfirmTarget(null);
+      setPrescriptionGroupName('');
     }
     onOpenChange(nextOpen);
   };
@@ -135,7 +141,7 @@ export function PrescriptionDurCheckModal({
     setLoadingDetailSeq(itemSeq);
     try {
       const detail = await drugService.getDrugDetail(itemSeq, profileId);
-      onOpenChange(false);
+      handleClose(false);
       onSelectDrugForRegistration(detail);
     } catch (error) {
       setActionError(getErrorMessage(error, '등록할 의약품 상세 정보를 불러오지 못했습니다.'));
@@ -157,6 +163,7 @@ export function PrescriptionDurCheckModal({
     setDangerConfirmTarget(null);
     setBatchSubmitting(true);
 
+    const trimmedGroupName = prescriptionGroupName.trim();
     const succeeded: string[] = [];
     const failedNames: string[] = [];
 
@@ -165,6 +172,7 @@ export function PrescriptionDurCheckModal({
         await medicationService.createMedication(profileId, {
           itemSeq: item.itemSeq,
           displayName: item.itemName,
+          ...(trimmedGroupName ? { groupName: trimmedGroupName } : {}),
           dosageAmount: 1,
           dosageUnit: DosageUnit.TABLET,
         });
@@ -184,7 +192,7 @@ export function PrescriptionDurCheckModal({
     if (failedNames.length > 0) {
       setActionError(`일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`);
     } else if (succeeded.length > 0) {
-      onOpenChange(false);
+      handleClose(false);
     }
   };
 
@@ -289,9 +297,9 @@ export function PrescriptionDurCheckModal({
                 {candidates.map((candidate) => (
                   <li
                     key={candidate.itemSeq}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
                   >
-                    <span className="max-w-52 truncate">{candidate.itemName}</span>
+                    <span className="min-w-0 max-w-52 truncate">{candidate.itemName}</span>
                     <button
                       type="button"
                       aria-label={`${candidate.itemName} 목록에서 제거`}
@@ -306,10 +314,10 @@ export function PrescriptionDurCheckModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+          <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <label
               htmlFor={includeActiveCheckboxId}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
+              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
             >
               <input
                 id={includeActiveCheckboxId}
@@ -341,7 +349,7 @@ export function PrescriptionDurCheckModal({
             className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm font-medium text-danger-fg"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{actionError}</span>
+            <span className="min-w-0 flex-1 break-words">{actionError}</span>
           </div>
         )}
 
@@ -434,8 +442,8 @@ export function PrescriptionDurCheckModal({
                       key={item.itemSeq}
                       className="space-y-2.5 rounded-xl border border-border-subtle bg-surface p-3.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           {candidate?.itemImageUrl ? (
                             <img
                               src={candidate.itemImageUrl}
@@ -447,7 +455,7 @@ export function PrescriptionDurCheckModal({
                               <Pill className="h-5 w-5" aria-hidden="true" />
                             </div>
                           )}
-                          <div className="space-y-1">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-bold text-foreground">{item.itemName}</p>
                               {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
@@ -488,7 +496,7 @@ export function PrescriptionDurCheckModal({
               >
                 <div className="flex items-start gap-2 font-bold">
                   <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>
+                  <span className="min-w-0 flex-1 break-words">
                     금기(DANGER) 경고가 포함된 의약품이 있습니다.{' '}
                     {dangerConfirmTarget.mode === 'batch'
                       ? '미등록 처방 약물 일괄 등록을'
@@ -523,14 +531,27 @@ export function PrescriptionDurCheckModal({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+            {canEdit && unregisteredItems.length > 0 && (
+              <div className="space-y-1.5 border-t border-border-subtle pt-3">
+                <Label htmlFor={groupInputId}>처방 그룹명 (선택)</Label>
+                <Input
+                  id={groupInputId}
+                  maxLength={MAX_GROUP_NAME_LENGTH}
+                  value={prescriptionGroupName}
+                  onChange={(event) => setPrescriptionGroupName(event.target.value)}
+                  placeholder="예: 감기약 처방, 비염약 (일괄 등록 약물에 공통 적용, 최대 50자)"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               {!canEdit ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
                   열람 전용(VIEWER) 권한에서는 사전 점검만 가능하며, 약물 등록은 편집 권한이 있는
                   보호자만 진행할 수 있습니다.
                 </p>
               ) : (
-                <span className="text-xs text-muted-foreground">
+                <span className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
                   일괄 등록 시 기본 1회 1정으로 등록되며, 이후 수정 화면에서 복용량·수량을 변경할 수
                   있습니다.
                 </span>

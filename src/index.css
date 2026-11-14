@@ -126,7 +126,8 @@
     color: var(--text-primary);
     font-size: 16px;
     line-height: 1.6;
-    overflow-wrap: anywhere;
+    word-break: keep-all;
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -218,8 +219,8 @@ dialog::backdrop {
   }
 
   .responsive-adherence-table tbody th {
-    position: sticky;
-    inset-block-start: 0;
+    position: static;
+    inset-block-start: auto;
     inset-inline-start: auto;
     padding: 0 0 0.5rem;
     margin-block-end: 0.5rem;
@@ -257,4 +258,58 @@ dialog::backdrop {
     font-weight: 600;
     color: var(--text-muted);
   }
+}
+
+/* react-day-picker (DatePicker) 딥 틸 · 세이지 그린 테마 및 터치 타겟 오버라이드 */
+.phillog-day-picker .rdp-root {
+  --rdp-accent-color: var(--brand-primary);
+  --rdp-accent-background-color: var(--brand-sage-bg);
+  --rdp-today-color: var(--brand-primary);
+  --rdp-day-height: 40px;
+  --rdp-day-width: 40px;
+  --rdp-day_button-height: 38px;
+  --rdp-day_button-width: 38px;
+  --rdp-nav_button-height: 36px;
+  --rdp-nav_button-width: 36px;
+  color: var(--text-primary);
+}
+
+.phillog-day-picker .rdp-selected .rdp-day_button {
+  background-color: var(--brand-primary);
+  color: var(--brand-primary-fg);
+  font-weight: 700;
+}
+
+.phillog-day-picker .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+.phillog-day-picker .rdp-selected .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--brand-primary-hover);
+}
+
+.phillog-day-picker .rdp-caption_label {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 700;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+}
+
+.phillog-day-picker .rdp-dropdown option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.phillog-day-picker .rdp-weekday {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Top-Layer popover 위치 수동 제어를 위해 브라우저 기본 margin:auto 중앙 배치 해제 */
+[data-datepicker-popover][popover] {
+  margin: 0;
+  inset: auto;
 }

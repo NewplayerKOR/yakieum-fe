@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as intakeService from '@/services/intake.service';
 import type { IntakeChecklistResponse } from '@/services/intake.service';
+import * as medicationService from '@/services/medication.service';
 import { TodayIntakeSection } from './TodayIntakeSection';
 
 function createChecklist(
@@ -25,7 +26,10 @@ function createChecklist(
   };
 }
 
-function renderSection(canEdit = true) {
+function renderSection(
+  canEdit = true,
+  options?: { highlightLogIds?: number[]; highlightGroupName?: string | null },
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -34,7 +38,12 @@ function renderSection(canEdit = true) {
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <TodayIntakeSection profileId={12} canEdit={canEdit} />
+        <TodayIntakeSection
+          profileId={12}
+          canEdit={canEdit}
+          highlightLogIds={options?.highlightLogIds}
+          highlightGroupName={options?.highlightGroupName}
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -45,6 +54,7 @@ function renderSection(canEdit = true) {
 describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
   });
 
   it('시간순 복약 카드와 공동 간병 checkedByUserName을 표시하고 원터치 먹었어요(TAKEN)를 처리한다', async () => {
@@ -54,6 +64,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
         scheduleId: 302,
         medicationId: 202,
         medicationDisplayName: '비타민D 1000IU',
+        medicationGroupName: null,
         dosageAmount: 1,
         dosageUnit: 'CAPSULE',
         timeSlot: 'LUNCH',
@@ -71,6 +82,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
         scheduleId: 301,
         medicationId: 201,
         medicationDisplayName: '아침 혈압약',
+        medicationGroupName: null,
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         timeSlot: 'MORNING',
@@ -128,6 +140,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
         scheduleId: 303,
         medicationId: 203,
         medicationDisplayName: '점심 위장약',
+        medicationGroupName: null,
         dosageAmount: 1,
         dosageUnit: 'PACKET',
         timeSlot: 'LUNCH',
@@ -145,6 +158,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
         scheduleId: 304,
         medicationId: 204,
         medicationDisplayName: '저녁 영양제',
+        medicationGroupName: null,
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         timeSlot: 'DINNER',
@@ -162,6 +176,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
         scheduleId: 305,
         medicationId: 205,
         medicationDisplayName: '완료된 약물',
+        medicationGroupName: null,
         dosageAmount: 1,
         dosageUnit: 'TABLET',
         timeSlot: 'MORNING',
@@ -228,6 +243,7 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
           scheduleId: 306,
           medicationId: 206,
           medicationDisplayName: '확인 전용 약물',
+          medicationGroupName: null,
           dosageAmount: 1,
           dosageUnit: 'TABLET',
           timeSlot: 'MORNING',
@@ -250,5 +266,84 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
     expect(screen.queryByRole('button', { name: '먹었어요' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '10분 후' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '건너뛰기' })).not.toBeInTheDocument();
+  });
+
+  it('생활 슬롯·직접 설정 시각으로 섹션을 구분하고 medicationGroupName·instructionsMemo·품목구분·낱알 이미지를 표시한다', async () => {
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([
+      {
+        medicationId: 211,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '코싹정',
+          etcOtcName: '전문의약품',
+          itemImageUrl: 'https://nedrug.mfds.go.kr/img/pill-cossak.jpg',
+        },
+        displayName: '코싹정',
+        groupName: '비염약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 20,
+        lowStockWarning: false,
+        instructionsMemo: '콧물 심할 때 아침 복용',
+        active: true,
+        warnings: [],
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValueOnce(
+      createChecklist([
+        {
+          logId: 1101,
+          scheduleId: 401,
+          medicationId: 211,
+          medicationDisplayName: '코싹정',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:30:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+        {
+          logId: 1102,
+          scheduleId: 402,
+          medicationId: 212,
+          medicationDisplayName: '시간지정 유산균',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'CAPSULE',
+          timeSlot: null,
+          mealTiming: 'ANYTIME',
+          scheduledDateTime: '2026-11-13T15:00:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ]),
+    );
+
+    renderSection(true);
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '아침' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '직접 설정 시각' })).toBeInTheDocument();
+    expect(screen.getByText('비염약')).toBeInTheDocument();
+    expect(screen.getByText('전문의약품')).toBeInTheDocument();
+    expect(screen.getByText('복용 목적: 콧물 심할 때 아침 복용')).toBeInTheDocument();
+
+    const pillImage = screen.getByRole('img', { name: '코싹정' });
+    expect(pillImage).toHaveAttribute('src', 'https://nedrug.mfds.go.kr/img/pill-cossak.jpg');
   });
 });
