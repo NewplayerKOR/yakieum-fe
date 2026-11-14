@@ -150,8 +150,9 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: '프로필 추가' }));
     fireEvent.change(screen.getByLabelText('이름 (별칭)'), { target: { value: '첫째 아이' } });
     fireEvent.change(screen.getByLabelText('관계'), { target: { value: 'CHILD' } });
-    fireEvent.change(screen.getByLabelText('아침'), { target: { value: '08:30' } });
-    fireEvent.change(screen.getByLabelText('취침 전'), { target: { value: '21:00' } });
+    fireEvent.change(screen.getByLabelText('아침 분'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('취침 전 시'), { target: { value: '9' } });
+    fireEvent.change(screen.getByLabelText('취침 전 분'), { target: { value: '00' } });
     fireEvent.change(screen.getByLabelText('미복용 판정 유예 시간 (분)'), {
       target: { value: '60' },
     });
@@ -293,7 +294,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     });
 
     fireEvent.change(allergyInput, { target: { value: '   ' } });
-    fireEvent.change(screen.getByLabelText('생년월일'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '날짜 지우기' }));
     fireEvent.change(screen.getByLabelText('성별'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
 

@@ -2,12 +2,19 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import {
+  DatePicker,
+  addDaysToDateKey,
+  addMonthsToDateKey,
+  type DatePickerPreset,
+} from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TimePicker } from '@/components/ui/time-picker';
 import { getLocalDateString } from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
@@ -161,6 +168,23 @@ export function ScheduleFormModal({
 
   const scheduleType = useWatch({ control, name: 'scheduleType' });
   const selectedDays = useWatch({ control, name: 'daysOfWeek' }) ?? [];
+  const watchedStartDate = useWatch({ control, name: 'startDate' });
+
+  const todayKey = getLocalDateString();
+  const startDatePresets: DatePickerPreset[] = [
+    { label: '오늘', value: todayKey },
+    { label: '+1주', value: addDaysToDateKey(todayKey, 7) },
+    { label: '+2주', value: addDaysToDateKey(todayKey, 14) },
+    { label: '+1개월', value: addMonthsToDateKey(todayKey, 1) },
+  ];
+  const endBaseDate = watchedStartDate || todayKey;
+  const endDatePresets: DatePickerPreset[] = [
+    { label: '오늘', value: todayKey },
+    { label: '+1주', value: addDaysToDateKey(endBaseDate, 7) },
+    { label: '+2주', value: addDaysToDateKey(endBaseDate, 14) },
+    { label: '+1개월', value: addMonthsToDateKey(endBaseDate, 1) },
+    { label: '종료일 없음', value: '' },
+  ];
 
   useEffect(() => {
     if (editingSchedule) {
@@ -342,10 +366,19 @@ export function ScheduleFormModal({
 
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
-              <Input
-                id="schedule-custom-time"
-                type="time"
-                {...register('customPlannedTime')}
+              <Controller
+                control={control}
+                name="customPlannedTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="schedule-custom-time"
+                    labelPrefix="사용자 지정"
+                    allowClear
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                )}
               />
               <p className="text-xs text-caption">
                 비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
@@ -358,11 +391,19 @@ export function ScheduleFormModal({
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="schedule-exact-time">복용 시각 (HH:mm)</Label>
-              <Input
-                id="schedule-exact-time"
-                type="time"
-                aria-invalid={Boolean(errors.customPlannedTime)}
-                {...register('customPlannedTime')}
+              <Controller
+                control={control}
+                name="customPlannedTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="schedule-exact-time"
+                    labelPrefix="복용"
+                    ariaInvalid={Boolean(errors.customPlannedTime)}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                )}
               />
               {errors.customPlannedTime && (
                 <p className="text-sm font-medium text-missed-fg">
@@ -392,11 +433,19 @@ export function ScheduleFormModal({
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="schedule-interval-start">초회 복용 시각 (HH:mm)</Label>
-              <Input
-                id="schedule-interval-start"
-                type="time"
-                aria-invalid={Boolean(errors.customPlannedTime)}
-                {...register('customPlannedTime')}
+              <Controller
+                control={control}
+                name="customPlannedTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="schedule-interval-start"
+                    labelPrefix="초회 복용"
+                    ariaInvalid={Boolean(errors.customPlannedTime)}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                )}
               />
               {errors.customPlannedTime && (
                 <p className="text-sm font-medium text-missed-fg">
@@ -455,11 +504,19 @@ export function ScheduleFormModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="schedule-start-date">시작일</Label>
-            <Input
-              id="schedule-start-date"
-              type="date"
-              aria-invalid={Boolean(errors.startDate)}
-              {...register('startDate')}
+            <Controller
+              control={control}
+              name="startDate"
+              render={({ field }) => (
+                <DatePicker
+                  id="schedule-start-date"
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ariaInvalid={Boolean(errors.startDate)}
+                  presets={startDatePresets}
+                />
+              )}
             />
             {errors.startDate && (
               <p className="text-sm font-medium text-missed-fg">{errors.startDate.message}</p>
@@ -468,11 +525,21 @@ export function ScheduleFormModal({
 
           <div className="space-y-1.5">
             <Label htmlFor="schedule-end-date">종료일 (선택)</Label>
-            <Input
-              id="schedule-end-date"
-              type="date"
-              aria-invalid={Boolean(errors.endDate)}
-              {...register('endDate')}
+            <Controller
+              control={control}
+              name="endDate"
+              render={({ field }) => (
+                <DatePicker
+                  id="schedule-end-date"
+                  value={field.value ?? ''}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  allowClear
+                  placeholder="종료일 없음"
+                  ariaInvalid={Boolean(errors.endDate)}
+                  presets={endDatePresets}
+                />
+              )}
             />
             {errors.endDate && (
               <p className="text-sm font-medium text-missed-fg">{errors.endDate.message}</p>

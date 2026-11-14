@@ -14,7 +14,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { cn } from '@/lib/utils';
 import * as intakeService from '@/services/intake.service';
 import {
@@ -164,15 +164,15 @@ export function TodayIntakeSection({
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="date"
-                aria-label="조회 날짜"
+              <DatePicker
+                ariaLabel="조회 날짜"
                 value={selectedDate}
-                onChange={(event) => {
+                onChange={(nextDate) => {
                   setFeedback(null);
-                  setSelectedDate(event.target.value || todayDate);
+                  setSelectedDate(nextDate || todayDate);
                 }}
-                className="w-auto min-h-11"
+                presets={[{ label: '오늘', value: todayDate }]}
+                className="w-auto min-h-11 min-w-[168px]"
               />
               {selectedDate !== todayDate && (
                 <Button
