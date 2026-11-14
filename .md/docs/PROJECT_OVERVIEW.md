@@ -1,8 +1,8 @@
 # 필로그 (phill-log) 프로젝트 소개서 (Project Overview)
 
-- **문서 버전**: v1.0.0
-- **작성일**: 2026-11-13
-- **관련 문서**: [FRONTEND_HANDOFF.md](FRONTEND_HANDOFF.md) | [API_SPEC.md](API_SPEC.md)
+- **문서 버전**: v1.2.0
+- **작성일**: 2026-11-14
+- **관련 문서**: [FRONTEND_HANDOFF.md](FRONTEND_HANDOFF.md) | [API_SPEC.md](API_SPEC.md) | [BACKEND_RECOMMENDATIONS.md](BACKEND_RECOMMENDATIONS.md)
 
 ---
 
@@ -36,11 +36,12 @@
 1. **원터치 복약 체크 & 실수 복구**
    - 오늘의 복약 목록에서 한 번의 탭으로 **복용 완료(`TAKEN`)** 또는 **건너뜀(`SKIPPED`)**을 기록하며, 당장 먹기 어려우면 **다시 알림(`SNOOZED`: 10분/30분, 최대 3회)**을 설정한다.
    - 실수로 체크했더라도 즉시 취소(`PENDING` 롤백)할 수 있으며, 복용 완료 시 차감되었던 약물 잔여 수량도 자동으로 복원된다.
-2. **생활 리듬 기반 하이브리드 스케줄**
-   - 일반적인 **아침/점심/저녁/취침전 슬롯(`TIME_SLOT`) + 식전/식후 오프셋(`±30분`)** 방식은 물론, 갑상선약·항생제처럼 정확한 시각이 필요한 약을 위한 **절대 시각(`EXACT_TIME`)** 및 **시간 간격(`INTERVAL_HOURS`)** 스케줄을 모두 지원한다.
-3. **식약처 'e약은요' 의약품 정보 & 맞춤형 안전 경고**
-   - 의약품 검색으로 효능, 용법, 주의사항, 상호작용, 부작용, 보관법, 낱알 이미지를 즉시 조회하고, 공공데이터에 없는 영양제·조제약도 수기로 간편 등록한다.
-   - 프로필의 생년월일(만 12세 미만 소아 / 만 65세 이상 고령자)과 알레르기 메모를 분석해 **맞춤형 주의 배지(`warnings`)**를 자동 표시한다.
+2. **생활 리듬 기반 하이브리드 스케줄 & 목적별 약물 그룹화**
+   - 일반적인 **아침/점심/저녁/취침전 슬롯(`TIME_SLOT`) + 식전/식후 오프셋(`±30분`)** 방식은 물론, 갑상선약·항생제처럼 정확한 시각이 필요한 약을 위한 **절대 시각(`EXACT_TIME`)** 및 **시간 간격(`INTERVAL_HOURS`)** 스케줄과 복수 시간대 일괄 등록(`/schedules/batch`)을 모두 지원한다.
+   - 복용 목적별 약물 그룹(`groupName`, 예: 비염약·고혈압약)을 서버에 저장해 다중 기기·보호자 간 동기화하고, 알림 시 그룹 단위 묶음 푸시로 한눈에 파악할 수 있다.
+3. **식약처 공공데이터 통합 의약품 정보 & DUR 맞춤형 안전 경보**
+   - 일반의약품 요약(`e약은요`)과 병원 처방 전문의약품을 포함한 **의약품 제품 허가정보** 통합 검색을 통해 효능, 용법, 성상, 주성분, 주의사항, 낱알 이미지를 조회하고, 공공데이터에 없는 영양제·조제약도 수기로 간편 등록한다.
+   - 프로필의 생년월일(소아·고령자), 임신·수유 여부(`pregnantOrNursing`), 알레르기 메모와 식약처 **DUR 안전정보**(병용금기, 효능군중복, 연령/임부금기, 서방정분할주의, 용량/기간주의 등)를 대조해 맞춤형 주의 배지와 의사·약사 상담 권고 안내를 자동 표시한다.
 4. **계정 없는 가족 프로필 & 공동 간병 공유**
    - 한 계정 안에서 본인·부모님·자녀 프로필을 자유롭게 전환해 관리한다.
    - 초대 코드(`PL-XXXX-XXXX`)로 가족이나 간병인을 초대해 **공동 관리(`CAREGIVER_EDITOR`)** 또는 **열람/알림 수신 전용(`VIEWER`)** 권한을 부여한다.
@@ -54,7 +55,7 @@
 ```mermaid
 flowchart LR
     Start(["온보딩 / 로그인\n(이메일 · 카카오 · 구글)"]) --> Home["홈: 오늘의 복약 체크리스트\n(프로필 스위처 + 원터치 체크/Snooze)"]
-    Home --> MedSearch["의약품 검색 & 등록\n(e약은요 정보 + 주의 배지)"]
+    Home --> MedSearch["의약품 검색 & 등록\n(허가정보·e약은요 + DUR 사전체크)"]
     MedSearch --> Schedule["복약 스케줄 설정\n(슬롯+식전후 / 절대시각 / 간격)"]
     Home --> Share["프로필 & 보호자 공유\n(초대 코드 발급/수락 + 권한 관리)"]
     Home --> Stats["월간 캘린더 & 순응도 통계\n(일자별 달성 배지 + 약물별 리포트)"]
@@ -63,17 +64,17 @@ flowchart LR
 
 ### 화면별 핵심 UX 포인트
 - **홈 (오늘의 복약 대시보드)**: 상단에 프로필 전환 스위처(본인 / 어머니 / 아이 등)를 배치하고, 시간순 복약 카드에 `[먹었어요]`, `[나중에(10분/30분)]`, `[건너뛰기]` 액션을 제공해 고령자나 바쁜 보호자도 최소 터치로 조작할 수 있게 설계한다.
-- **의약품 등록/상세**: 검색된 약품의 낱알 이미지와 함께 프로필 연령/알레르기 기반 `warnings` 배지를 상단에 우선 노출한다.
+- **의약품 등록/상세**: 검색된 전문·일반의약품의 성상·주성분·낱알 이미지와 함께 DUR 기반 `warnings` 배지(`DANGER`/`WARNING`/`INFO`), 다건 `dur-check` 결과 및 담당 의사·약사 상담 권고 문구를 상단에 우선 노출한다.
 - **보호자 공유**: `VIEWER` 권한 보호자에게는 수정·체크 버튼을 숨기거나 비활성화하여 오조작을 방지한다.
 
 ---
 
 ## 5. 시스템 구성 및 문서 읽는 순서 (Architecture & Docs Map)
 
-필로그 프로젝트는 **프론트엔드(`front/`)**와 **백엔드(`back/`)**가 분리된 REST API 기반 웹 서비스다. 백엔드(`phill-log-back`: Java 25, Spring Boot 4.1.2, PostgreSQL 18, Redis)는 전체 API 및 스케줄러·알림 파이프라인 구현과 통합 테스트 검증을 완료했다.
+필로그 프로젝트는 **프론트엔드(`front/`)**와 **백엔드(`back/`)**가 분리된 REST API 기반 웹 서비스다. 백엔드(`phill-log-back`: Java 25, Spring Boot 4.1.2, PostgreSQL 18, Redis)는 Phase 01~06 전체 **39개 REST API**(다중 식약처 API 교차검증, 약물 `groupName` 그룹화·필터·전파, 동시간대 그룹 묶음 Web Push 알림, 복수 시간대 `/schedules/batch` 일괄 등록 포함) 구현과 통합 E2E QA 회귀 검증(`44개 클래스 / 200개 테스트`)을 모두 완료한 상태다.
 
 프론트엔드 작업 시 아래 순서로 문서를 참고하면 가장 빠르게 전체 맥락과 연동 규격을 파악할 수 있다.
 
 1. **[PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md)** *(현재 문서)*: 필로그 서비스의 목적, 사용자 페르소나, 핵심 기능 및 전체 화면 흐름 이해
-2. **[FRONTEND_HANDOFF.md](FRONTEND_HANDOFF.md)**: 백엔드 연동 시 주의할 점(JWT + `HttpOnly` 쿠키 `withCredentials`, OAuth2 흐름, Enum 목록, PWA Web Push 페이로드 구조, 로컬 Proxy 설정) 파악
-3. **[API_SPEC.md](API_SPEC.md)**: 36개 REST API 엔드포인트의 URI, HTTP Method, Request/Response JSON 스키마 및 23개 표준 `ErrorCode` 상세 계약 확인
+2. **[FRONTEND_HANDOFF.md](FRONTEND_HANDOFF.md)**: 백엔드 연동 시 주의할 점(JWT + `HttpOnly` 쿠키 `withCredentials`, OAuth2 흐름, Enum 목록, Phase 05~06 호환 가이드, PWA Web Push 페이로드 구조, 로컬 Proxy 설정) 파악
+3. **[API_SPEC.md](API_SPEC.md)**: 백엔드 반영 완료된 39개 REST API 엔드포인트(Auth·Profile·Drug/DUR·Medication·Schedule·IntakeLog·Statistics·Notification 전체)의 URI, HTTP Method, Request/Response JSON 스키마 및 23개 표준 `ErrorCode` 상세 계약 확인

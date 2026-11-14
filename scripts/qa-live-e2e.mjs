@@ -1,0 +1,734 @@
+/**
+ * 로컬 백엔드(http://localhost:8080) 및 Vite 프록시(/api) 실연동 E2E API·예외 시나리오 검증 스크립트.
+ * 실행 전 Vite 개발 서버(http://localhost:5173)와 로컬 백엔드(http://localhost:8080)가 기동되어 있어야 한다.
+ */
+
+const BASE_URL = process.env.QA_API_BASE_URL || 'http://localhost:5173/api';
+
+const results = [];
+
+function record(name, passed, details) {
+  results.push({ name, passed, details });
+  const tag = passed ? 'PASS' : 'FAIL';
+  console.log(`[${tag}] ${name} -> ${JSON.stringify(details)}`);
+}
+
+function extractCookieValue(headers, cookieName) {
+  const rawCookies = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [];
+  for (const raw of rawCookies) {
+    const [pair] = raw.split(';');
+    const eqIndex = pair.indexOf('=');
+    if (eqIndex > 0 && pair.slice(0, eqIndex).trim() === cookieName) {
+      return {
+        value: pair.slice(eqIndex + 1).trim(),
+        raw,
+      };
+    }
+  }
+  return null;
+}
+
+async function requestApi(method, path, { token, cookie, body } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  if (cookie) {
+    headers.Cookie = cookie;
+  }
+
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const text = await response.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = { raw: text };
+  }
+
+  return {
+    status: response.status,
+    json,
+    refreshCookie: extractCookieValue(response.headers, 'refresh_token'),
+  };
+}
+
+function getKstTodayString() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+}
+
+async function main() {
+  const ts = Date.now();
+  const today = getKstTodayString();
+  const password = 'Password123!';
+  const ownerEmail = `qa_live_owner_${ts}@phillog.com`;
+  const editorEmail = `qa_live_editor_${ts}@phillog.com`;
+  const viewerEmail = `qa_live_viewer_${ts}@phillog.com`;
+
+  // 1. 프록시 경유 헬스체크
+  const health = await requestApi('GET', '/health');
+  record(
+    '01. 프록시 경유 헬스체크 (GET /api/health)',
+    health.status === 200 && health.json?.data?.status === 'UP',
+    { status: health.status, data: health.json?.data },
+  );
+
+  // 2. 회원가입 및 HttpOnly Refresh 쿠키 발급
+  const ownerSignup = await requestApi('POST', '/v1/auth/signup', {
+    body: {
+      email: ownerEmail,
+      password,
+      name: 'QA소유자',
+      birthDate: '1990-05-15',
+      gender: 'MALE',
+    },
+  });
+  let ownerToken = ownerSignup.json?.data?.accessToken;
+  let ownerCookie = ownerSignup.refreshCookie?.value;
+  const ownerSelfProfileId = ownerSignup.json?.data?.defaultProfileId;
+  record(
+    '02. 회원가입 + 기본 SELF 프로필 + HttpOnly 쿠키 발급',
+    ownerSignup.status === 201 &&
+      Boolean(ownerToken) &&
+      Boolean(ownerCookie) &&
+      Boolean(ownerSelfProfileId),
+    {
+      status: ownerSignup.status,
+      defaultProfileId: ownerSelfProfileId,
+      hasRefreshCookie: Boolean(ownerCookie),
+    },
+  );
+
+  // 3. 중복 이메일 회원가입 및 잘못된 로그인 예외
+  const dupSignup = await requestApi('POST', '/v1/auth/signup', {
+    body: { email: ownerEmail, password, name: '중복가입' },
+  });
+  record(
+    '03. 중복 이메일 회원가입 차단 (USER_EMAIL_DUPLICATED)',
+    dupSignup.status === 409 && dupSignup.json?.code === 'USER_EMAIL_DUPLICATED',
+    { status: dupSignup.status, code: dupSignup.json?.code },
+  );
+
+  const badLogin = await requestApi('POST', '/v1/auth/login', {
+    body: { email: ownerEmail, password: 'WrongPassword!' },
+  });
+  record(
+    '04. 비밀번호 오류 로그인 차단 (AUTH_INVALID_CREDENTIALS)',
+    badLogin.status === 401 && badLogin.json?.code === 'AUTH_INVALID_CREDENTIALS',
+    { status: badLogin.status, code: badLogin.json?.code },
+  );
+
+  // 4. 만료/무효 AccessToken 401 -> refresh 재발급 -> 원 요청 재시도 검증
+  const expiredProfilesCall = await requestApi('GET', '/v1/profiles', {
+    token: 'expired.invalid.jwt.token',
+  });
+  const rotatedRefresh = await requestApi('POST', '/v1/auth/refresh', {
+    token: 'expired.invalid.jwt.token',
+    cookie: `refresh_token=${ownerCookie}`,
+  });
+  const nextOwnerToken = rotatedRefresh.json?.data?.accessToken;
+  const nextOwnerCookie = rotatedRefresh.refreshCookie?.value || ownerCookie;
+  const retriedProfilesCall = await requestApi('GET', '/v1/profiles', {
+    token: nextOwnerToken,
+  });
+  record(
+    '05. AccessToken 만료(401) -> Refresh 쿠키 재발급(200) -> 재시도(200)',
+    expiredProfilesCall.status === 401 &&
+      expiredProfilesCall.json?.code === 'AUTH_UNAUTHORIZED' &&
+      rotatedRefresh.status === 200 &&
+      Boolean(nextOwnerToken) &&
+      retriedProfilesCall.status === 200,
+    {
+      expiredStatus: expiredProfilesCall.status,
+      expiredCode: expiredProfilesCall.json?.code,
+      refreshStatus: rotatedRefresh.status,
+      retriedStatus: retriedProfilesCall.status,
+    },
+  );
+
+  // 회전된 이전 쿠키 재사용 차단 검증
+  if (nextOwnerCookie !== ownerCookie) {
+    const reuseRotated = await requestApi('POST', '/v1/auth/refresh', {
+      cookie: `refresh_token=${ownerCookie}`,
+    });
+    record(
+      '06. 회전 완료된 이전 Refresh 쿠키 재사용 차단 (AUTH_REFRESH_TOKEN_EXPIRED)',
+      reuseRotated.status === 401 && reuseRotated.json?.code === 'AUTH_REFRESH_TOKEN_EXPIRED',
+      { status: reuseRotated.status, code: reuseRotated.json?.code },
+    );
+  }
+  ownerToken = nextOwnerToken;
+  ownerCookie = nextOwnerCookie;
+
+  // 5. 내 정보 조회/수정 및 SELF 프로필 삭제 금지
+  const updateMe = await requestApi('PATCH', '/v1/users/me', {
+    token: ownerToken,
+    body: { name: 'QA소유자수정', pushEnabled: true, timezone: 'Asia/Seoul' },
+  });
+  const deleteSelf = await requestApi('DELETE', `/v1/profiles/${ownerSelfProfileId}`, {
+    token: ownerToken,
+  });
+  record(
+    '07. 내 정보 수정 및 기본 SELF 프로필 삭제 차단 (PROFILE_SELF_DELETE_FORBIDDEN)',
+    updateMe.status === 200 &&
+      updateMe.json?.data?.name === 'QA소유자수정' &&
+      deleteSelf.status === 400 &&
+      deleteSelf.json?.code === 'PROFILE_SELF_DELETE_FORBIDDEN',
+    {
+      updateMeStatus: updateMe.status,
+      deleteSelfStatus: deleteSelf.status,
+      deleteSelfCode: deleteSelf.json?.code,
+    },
+  );
+
+  // 6. 고령자 프로필 생성 + e약은요 검색/상세 경고 + 약물 등록
+  const seniorProfile = await requestApi('POST', '/v1/profiles', {
+    token: ownerToken,
+    body: {
+      name: '어머니QA',
+      relationship: 'PARENT',
+      birthDate: '1950-03-10',
+      gender: 'FEMALE',
+      allergyMemo: '아세트아미노펜, 페니실린',
+      morningSlotTime: '08:00',
+      lunchSlotTime: '12:30',
+      dinnerSlotTime: '18:30',
+      bedtimeSlotTime: '22:30',
+      missedThresholdMinutes: 120,
+    },
+  });
+  const seniorProfileId = seniorProfile.json?.data?.profileId;
+
+  const drugSearch = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('타이레놀')}&page=0&size=5`,
+    { token: ownerToken },
+  );
+  const firstItemSeq = drugSearch.json?.data?.content?.[0]?.itemSeq ?? null;
+  let warningCount = 0;
+  if (firstItemSeq) {
+    const drugDetail = await requestApi(
+      'GET',
+      `/v1/drugs/${firstItemSeq}?profileId=${seniorProfileId}`,
+      { token: ownerToken },
+    );
+    warningCount = drugDetail.json?.data?.warnings?.length ?? 0;
+  }
+
+  const createMed = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      itemSeq: firstItemSeq,
+      displayName: 'QA테스트해열진통제',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 4,
+      remainingQuantity: 4,
+      instructionsMemo: '식후 복용',
+    },
+  });
+  const medId = createMed.json?.data?.medicationId;
+  record(
+    '08. 고령자 프로필·e약은요 검색·맞춤 주의 배지·약물 등록',
+    seniorProfile.status === 201 &&
+      seniorProfile.json?.data?.ageGroupWarningTarget === 'SENIOR' &&
+      drugSearch.status === 200 &&
+      createMed.status === 201 &&
+      createMed.json?.data?.lowStockWarning === false,
+    {
+      profileId: seniorProfileId,
+      drugTotal: drugSearch.json?.data?.totalElements,
+      warningCount,
+      medicationId: medId,
+    },
+  );
+
+  // 7. 하이브리드 스케줄 검증 (잘못된 설정 차단 + TIME_SLOT + EXACT_TIME)
+  const invalidSched = await requestApi('POST', `/v1/profiles/${seniorProfileId}/schedules`, {
+    token: ownerToken,
+    body: {
+      medicationId: medId,
+      scheduleType: 'TIME_SLOT',
+      timeSlot: null,
+      mealTiming: 'AFTER_MEAL',
+      daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+      startDate: today,
+      alarmEnabled: true,
+    },
+  });
+  const schedSlot = await requestApi('POST', `/v1/profiles/${seniorProfileId}/schedules`, {
+    token: ownerToken,
+    body: {
+      medicationId: medId,
+      scheduleType: 'TIME_SLOT',
+      timeSlot: 'MORNING',
+      mealTiming: 'AFTER_MEAL',
+      daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+      startDate: today,
+      alarmEnabled: true,
+    },
+  });
+  const schedExact = await requestApi('POST', `/v1/profiles/${seniorProfileId}/schedules`, {
+    token: ownerToken,
+    body: {
+      medicationId: medId,
+      scheduleType: 'EXACT_TIME',
+      customPlannedTime: '23:50',
+      mealTiming: 'ANYTIME',
+      daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+      startDate: today,
+      alarmEnabled: true,
+    },
+  });
+  record(
+    '09. 하이브리드 스케줄 생성 및 SCHEDULE_INVALID_CONFIG 차단',
+    invalidSched.status === 400 &&
+      invalidSched.json?.code === 'SCHEDULE_INVALID_CONFIG' &&
+      schedSlot.status === 201 &&
+      schedExact.status === 201,
+    {
+      invalidCode: invalidSched.json?.code,
+      slotPlannedTime: schedSlot.json?.data?.plannedTime,
+      exactPlannedTime: schedExact.json?.data?.plannedTime,
+    },
+  );
+
+  // 8. 일일 복약 체크(TAKEN 차감/lowStockWarning, PENDING 롤백 복원, Snooze 3회 초과 차단)
+  const checklist = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs?date=${today}`,
+    { token: ownerToken },
+  );
+  const logs = checklist.json?.data?.logs ?? [];
+  const slotLog = logs.find((item) => item.scheduleId === schedSlot.json?.data?.scheduleId);
+  const exactLog = logs.find((item) => item.scheduleId === schedExact.json?.data?.scheduleId);
+
+  const takenRes = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${slotLog.logId}/status`,
+    { token: ownerToken, body: { status: 'TAKEN', note: 'QA 복용 확인' } },
+  );
+  const snoozeTakenRes = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${slotLog.logId}/snooze`,
+    { token: ownerToken, body: { snoozeMinutes: 10 } },
+  );
+  const rollbackRes = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${slotLog.logId}/status`,
+    { token: ownerToken, body: { status: 'PENDING' } },
+  );
+  record(
+    '10. 복약 체크(잔여 수량 차감·부족 경고), TAKEN Snooze 차단, PENDING 롤백 복원',
+    takenRes.status === 200 &&
+      Number(takenRes.json?.data?.medicationRemainingQuantity) === 3 &&
+      takenRes.json?.data?.lowStockWarning === true &&
+      snoozeTakenRes.status === 400 &&
+      snoozeTakenRes.json?.code === 'INTAKE_INVALID_STATUS_TRANSITION' &&
+      rollbackRes.status === 200 &&
+      Number(rollbackRes.json?.data?.medicationRemainingQuantity) === 4 &&
+      rollbackRes.json?.data?.lowStockWarning === false,
+    {
+      takenRemaining: takenRes.json?.data?.medicationRemainingQuantity,
+      takenLowStock: takenRes.json?.data?.lowStockWarning,
+      snoozeTakenCode: snoozeTakenRes.json?.code,
+      restoredRemaining: rollbackRes.json?.data?.medicationRemainingQuantity,
+    },
+  );
+
+  const snoozeStatuses = [];
+  for (let i = 1; i <= 4; i += 1) {
+    const res = await requestApi(
+      'POST',
+      `/v1/profiles/${seniorProfileId}/intake-logs/${exactLog.logId}/snooze`,
+      { token: ownerToken, body: { snoozeMinutes: i % 2 === 1 ? 10 : 30 } },
+    );
+    snoozeStatuses.push({
+      attempt: i,
+      status: res.status,
+      code: res.json?.code,
+      snoozeCount: res.json?.data?.snoozeCount ?? null,
+    });
+  }
+  record(
+    '11. 다시 알림(Snooze) 3회 성공 및 4회째 차단 (INTAKE_SNOOZE_LIMIT_EXCEEDED)',
+    snoozeStatuses[0].status === 200 &&
+      snoozeStatuses[1].status === 200 &&
+      snoozeStatuses[2].status === 200 &&
+      snoozeStatuses[3].status === 400 &&
+      snoozeStatuses[3].code === 'INTAKE_SNOOZE_LIMIT_EXCEEDED',
+    snoozeStatuses,
+  );
+
+  // 9. 보호자 공유 초대, 취소 코드 차단, 중복 수락 차단, CAREGIVER_EDITOR·VIEWER 권한 검증
+  const editorSignup = await requestApi('POST', '/v1/auth/signup', {
+    body: { email: editorEmail, password, name: 'QA공동관리자' },
+  });
+  const editorToken = editorSignup.json?.data?.accessToken;
+
+  const viewerSignup = await requestApi('POST', '/v1/auth/signup', {
+    body: { email: viewerEmail, password, name: 'QA열람자' },
+  });
+  const viewerToken = viewerSignup.json?.data?.accessToken;
+
+  const cancelledInvite = await requestApi('POST', `/v1/profiles/${seniorProfileId}/shares/invite`, {
+    token: ownerToken,
+    body: { shareRole: 'VIEWER', receiveMissedAlert: true, validHours: 24 },
+  });
+  await requestApi(
+    'DELETE',
+    `/v1/profiles/${seniorProfileId}/shares/${cancelledInvite.json?.data?.shareId}`,
+    { token: ownerToken },
+  );
+
+  const editorInvite = await requestApi('POST', `/v1/profiles/${seniorProfileId}/shares/invite`, {
+    token: ownerToken,
+    body: { shareRole: 'CAREGIVER_EDITOR', receiveMissedAlert: true, validHours: 24 },
+  });
+  const viewerInvite = await requestApi('POST', `/v1/profiles/${seniorProfileId}/shares/invite`, {
+    token: ownerToken,
+    body: { shareRole: 'VIEWER', receiveMissedAlert: true, validHours: 24 },
+  });
+
+  const acceptCancelled = await requestApi('POST', '/v1/profiles/shares/accept', {
+    token: viewerToken,
+    body: { inviteCode: cancelledInvite.json?.data?.inviteCode },
+  });
+  const acceptNonExistent = await requestApi('POST', '/v1/profiles/shares/accept', {
+    token: viewerToken,
+    body: { inviteCode: 'PL-0000-0000' },
+  });
+  const ownerSelfAccept = await requestApi('POST', '/v1/profiles/shares/accept', {
+    token: ownerToken,
+    body: { inviteCode: editorInvite.json?.data?.inviteCode },
+  });
+  record(
+    '12. 무효/취소 초대 코드(SHARE_INVITE_INVALID) 및 소유자 중복 수락(SHARE_ALREADY_MEMBER) 차단',
+    acceptCancelled.status === 400 &&
+      acceptCancelled.json?.code === 'SHARE_INVITE_INVALID' &&
+      acceptNonExistent.status === 400 &&
+      acceptNonExistent.json?.code === 'SHARE_INVITE_INVALID' &&
+      ownerSelfAccept.status === 409 &&
+      ownerSelfAccept.json?.code === 'SHARE_ALREADY_MEMBER',
+    {
+      cancelledCode: acceptCancelled.json?.code,
+      nonExistentCode: acceptNonExistent.json?.code,
+      ownerSelfCode: ownerSelfAccept.json?.code,
+    },
+  );
+
+  const editorAccept = await requestApi('POST', '/v1/profiles/shares/accept', {
+    token: editorToken,
+    body: { inviteCode: editorInvite.json?.data?.inviteCode },
+  });
+  const viewerAccept = await requestApi('POST', '/v1/profiles/shares/accept', {
+    token: viewerToken,
+    body: { inviteCode: viewerInvite.json?.data?.inviteCode },
+  });
+
+  const editorCheck = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${slotLog.logId}/status`,
+    { token: editorToken, body: { status: 'TAKEN', note: '공동 간병 체크' } },
+  );
+  const editorOwnerOnlyFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/shares/invite`,
+    { token: editorToken, body: { shareRole: 'VIEWER', receiveMissedAlert: true } },
+  );
+
+  const viewerWriteStatusFail = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${slotLog.logId}/status`,
+    { token: viewerToken, body: { status: 'PENDING' } },
+  );
+  const viewerWriteSnoozeFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/intake-logs/${exactLog.logId}/snooze`,
+    { token: viewerToken, body: { snoozeMinutes: 10 } },
+  );
+  const viewerWriteMedFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/medications`,
+    { token: viewerToken, body: { displayName: '차단약물', dosageAmount: 1, dosageUnit: 'TABLET' } },
+  );
+  const viewerPatchProfileFail = await requestApi('PATCH', `/v1/profiles/${seniorProfileId}`, {
+    token: viewerToken,
+    body: { name: '차단수정' },
+  });
+
+  record(
+    '13. CAREGIVER_EDITOR 공동 체크·OWNER 전용 차단 및 VIEWER 쓰기 차단(403)',
+    editorAccept.status === 200 &&
+      viewerAccept.status === 200 &&
+      editorCheck.status === 200 &&
+      editorCheck.json?.data?.checkedByUserName === 'QA공동관리자' &&
+      editorOwnerOnlyFail.status === 403 &&
+      editorOwnerOnlyFail.json?.code === 'PROFILE_OWNER_ONLY' &&
+      viewerWriteStatusFail.status === 403 &&
+      viewerWriteStatusFail.json?.code === 'PROFILE_ACCESS_DENIED' &&
+      viewerWriteSnoozeFail.status === 403 &&
+      viewerWriteMedFail.status === 403 &&
+      viewerPatchProfileFail.status === 403,
+    {
+      checkedBy: editorCheck.json?.data?.checkedByUserName,
+      editorOwnerOnlyCode: editorOwnerOnlyFail.json?.code,
+      viewerStatusCode: viewerWriteStatusFail.json?.code,
+      viewerSnoozeCode: viewerWriteSnoozeFail.json?.code,
+      viewerMedCode: viewerWriteMedFail.json?.code,
+      viewerProfileCode: viewerPatchProfileFail.json?.code,
+    },
+  );
+
+  // 10. [Phase 05] pregnantOrNursing 생성·토글 및 임부금기(DANGER)·3단계 심각도 경보 검증
+  const pregnantProfileCreate = await requestApi('POST', '/v1/profiles', {
+    token: ownerToken,
+    body: {
+      name: '가임기QA',
+      relationship: 'SPOUSE',
+      birthDate: '1993-06-20',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      morningSlotTime: '08:00',
+      lunchSlotTime: '12:30',
+      dinnerSlotTime: '18:30',
+      bedtimeSlotTime: '22:30',
+      missedThresholdMinutes: 60,
+    },
+  });
+  const pregnantProfileId = pregnantProfileCreate.json?.data?.profileId;
+  const pregnantToggleOn = await requestApi('PATCH', `/v1/profiles/${pregnantProfileId}`, {
+    token: ownerToken,
+    body: { pregnantOrNursing: true },
+  });
+  const ibuDetail = await requestApi(
+    'GET',
+    `/v1/drugs/197700120?profileId=${pregnantProfileId}`,
+    { token: ownerToken },
+  );
+  const aspDetail = await requestApi(
+    'GET',
+    `/v1/drugs/199001012?profileId=${pregnantProfileId}`,
+    { token: ownerToken },
+  );
+  const ibuWarnings = ibuDetail.json?.data?.warnings ?? [];
+  const aspWarnings = aspDetail.json?.data?.warnings ?? [];
+  const hasPregDanger = ibuWarnings.some(
+    (w) => w.type === 'PREGNANCY_CONTRAINDICATION' && w.severity === 'DANGER' && w.source === 'DUR',
+  );
+  const hasDosageInfo = ibuWarnings.some(
+    (w) => w.type === 'DOSAGE_LIMIT' && w.severity === 'INFO',
+  );
+  const hasSplitWarning = aspWarnings.some(
+    (w) => w.type === 'SPLIT_CAUTION' && w.severity === 'WARNING',
+  );
+  record(
+    '14. pregnantOrNursing 토글 및 임부금기(DANGER)·3단계 경고(DANGER/WARNING/INFO) 검증',
+    pregnantProfileCreate.status === 201 &&
+      pregnantProfileCreate.json?.data?.pregnantOrNursing === false &&
+      pregnantToggleOn.status === 200 &&
+      pregnantToggleOn.json?.data?.pregnantOrNursing === true &&
+      ibuDetail.status === 200 &&
+      aspDetail.status === 200 &&
+      hasPregDanger &&
+      hasDosageInfo &&
+      hasSplitWarning,
+    {
+      pregnantProfileId,
+      initialFlag: pregnantProfileCreate.json?.data?.pregnantOrNursing,
+      updatedFlag: pregnantToggleOn.json?.data?.pregnantOrNursing,
+      ibuWarnings: ibuWarnings.map((w) => `${w.type}:${w.severity}:${w.source}`),
+      aspWarnings: aspWarnings.map((w) => `${w.type}:${w.severity}:${w.source}`),
+    },
+  );
+
+  // 11. [Phase 05] etcOtc(ALL/ETC/OTC)·includeCanceled 검색 및 durSummary·consultationNotice 상세 검증
+  const searchAll = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('타이레놀')}&etcOtc=ALL&includeCanceled=false&page=0&size=10`,
+    { token: ownerToken },
+  );
+  const searchEtc = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('리피토')}&etcOtc=ETC&includeCanceled=false&page=0&size=10`,
+    { token: ownerToken },
+  );
+  const searchOtc = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('이부프로펜')}&etcOtc=OTC&includeCanceled=false&page=0&size=10`,
+    { token: ownerToken },
+  );
+  const searchWithCanceled = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('타이레놀')}&etcOtc=ALL&includeCanceled=true&page=0&size=10`,
+    { token: ownerToken },
+  );
+  const etcFirst = searchEtc.json?.data?.content?.[0];
+  const otcFirst = searchOtc.json?.data?.content?.[0];
+  record(
+    '15. etcOtc(ALL/ETC/OTC)·includeCanceled 검색 및 durSummary·consultationNotice 상세 검증',
+    searchAll.status === 200 &&
+      searchEtc.status === 200 &&
+      searchOtc.status === 200 &&
+      searchWithCanceled.status === 200 &&
+      etcFirst?.etcOtcName === '전문의약품' &&
+      otcFirst?.etcOtcName === '일반의약품' &&
+      Boolean(ibuDetail.json?.data?.durSummary?.hasPregnancyTaboo) &&
+      Boolean(ibuDetail.json?.data?.durSummary?.hasElderlyCaution) &&
+      Boolean(ibuDetail.json?.data?.consultationNotice),
+    {
+      allTotal: searchAll.json?.data?.totalElements,
+      withCanceledTotal: searchWithCanceled.json?.data?.totalElements,
+      etcFirst: { itemSeq: etcFirst?.itemSeq, etcOtcName: etcFirst?.etcOtcName, dataSource: etcFirst?.dataSource },
+      otcFirst: { itemSeq: otcFirst?.itemSeq, etcOtcName: otcFirst?.etcOtcName, dataSource: otcFirst?.dataSource },
+      hasConsultationNotice: Boolean(ibuDetail.json?.data?.consultationNotice),
+    },
+  );
+
+  // 12. [Phase 05] 다건 처방전 DUR 일괄 사전 체크(교차 충돌·VIEWER 허용·유효성 에러) 검증
+  // 기존 활성 약물로 리피토(200410090) 등록 후 크레스토(200210097)와 기존 약물 교차 충돌 확인
+  const lipitorMed = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      itemSeq: '200410090',
+      displayName: '리피토정10밀리그램',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 30,
+      remainingQuantity: 30,
+    },
+  });
+  const durCheckPair = await requestApi('POST', `/v1/profiles/${pregnantProfileId}/medications/dur-check`, {
+    token: ownerToken,
+    body: {
+      itemSeqs: ['200410090', '200210097'],
+      includeActiveMedications: false,
+    },
+  });
+  const durCheckViewerExisting = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/medications/dur-check`,
+    {
+      token: viewerToken,
+      body: {
+        itemSeqs: ['200210097'],
+        includeActiveMedications: true,
+      },
+    },
+  );
+  const durCheckEmptyFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/medications/dur-check`,
+    {
+      token: ownerToken,
+      body: { itemSeqs: [], includeActiveMedications: true },
+    },
+  );
+  const over21Seqs = Array.from({ length: 21 }, (_, idx) => String(202000001 + idx));
+  const durCheckOverLimitFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/medications/dur-check`,
+    {
+      token: ownerToken,
+      body: { itemSeqs: over21Seqs, includeActiveMedications: false },
+    },
+  );
+  const pairConflicts = durCheckPair.json?.data?.conflicts ?? [];
+  const existingConflicts = durCheckViewerExisting.json?.data?.conflicts ?? [];
+  record(
+    '16. dur-check 교차 충돌(동시/기존 약물)·VIEWER 허용·유효성 에러(0건/21건) 검증',
+    lipitorMed.status === 201 &&
+      durCheckPair.status === 200 &&
+      pairConflicts.some((c) => c.type === 'EFFICACY_DUPLICATION' && c.existingMedication === false) &&
+      durCheckViewerExisting.status === 200 &&
+      existingConflicts.some(
+        (c) => c.type === 'EFFICACY_DUPLICATION' && c.existingMedication === true && Boolean(c.targetMedicationId),
+      ) &&
+      durCheckEmptyFail.status === 400 &&
+      durCheckOverLimitFail.status === 400,
+    {
+      pairConflictTypes: pairConflicts.map((c) => `${c.type}:${c.existingMedication}`),
+      viewerStatus: durCheckViewerExisting.status,
+      existingConflictTypes: existingConflicts.map((c) => `${c.type}:${c.existingMedication}`),
+      emptyStatus: durCheckEmptyFail.status,
+      emptyCode: durCheckEmptyFail.json?.code,
+      over21Status: durCheckOverLimitFail.status,
+      over21Code: durCheckOverLimitFail.json?.code,
+    },
+  );
+
+  // 13. 캘린더·통계 조회 및 Web Push 구독 등록/해제 + 로그아웃 세션 폐기
+  const [year, month] = today.split('-').map(Number);
+  const calendarRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs/calendar?year=${year}&month=${month}`,
+    { token: viewerToken },
+  );
+  const statsRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/statistics/adherence?startDate=${today}&endDate=${today}`,
+    { token: viewerToken },
+  );
+
+  const fakeEndpoint = `https://fcm.googleapis.com/fcm/send/qa-live-${ts}`;
+  const subCreate = await requestApi('POST', '/v1/notifications/subscriptions', {
+    token: ownerToken,
+    body: {
+      endpoint: fakeEndpoint,
+      p256dh: 'BIPUL12DLfytvTajnryr2PRdQALive',
+      auth: 'FPssNDTKnInHVndQALive',
+      userAgent: 'QA-Live-E2E/1.0',
+    },
+  });
+  const subDelete = await requestApi('DELETE', '/v1/notifications/subscriptions', {
+    token: ownerToken,
+    body: { endpoint: fakeEndpoint },
+  });
+
+  const logoutRes = await requestApi('POST', '/v1/auth/logout', {
+    token: ownerToken,
+    cookie: `refresh_token=${ownerCookie}`,
+  });
+  const refreshAfterLogout = await requestApi('POST', '/v1/auth/refresh', {
+    cookie: `refresh_token=${ownerCookie}`,
+  });
+
+  record(
+    '17. 캘린더·순응도 통계, Web Push 구독 API 및 로그아웃 후 Refresh 차단',
+    calendarRes.status === 200 &&
+      Array.isArray(calendarRes.json?.data?.days) &&
+      statsRes.status === 200 &&
+      typeof statsRes.json?.data?.overallAdherenceRate === 'number' &&
+      (subCreate.status === 201 || subCreate.status === 200) &&
+      subDelete.status === 200 &&
+      logoutRes.status === 200 &&
+      refreshAfterLogout.status === 401 &&
+      refreshAfterLogout.json?.code === 'AUTH_REFRESH_TOKEN_EXPIRED',
+    {
+      calendarToday: calendarRes.json?.data?.days?.find((d) => d.date === today),
+      adherenceRate: statsRes.json?.data?.overallAdherenceRate,
+      pushCreateStatus: subCreate.status,
+      pushDeleteStatus: subDelete.status,
+      logoutStatus: logoutRes.status,
+      refreshAfterLogoutCode: refreshAfterLogout.json?.code,
+    },
+  );
+
+  const passedCount = results.filter((item) => item.passed).length;
+  const failedCount = results.filter((item) => !item.passed).length;
+  console.log(`\n=== QA LIVE E2E SUMMARY: ${passedCount} passed, ${failedCount} failed (total ${results.length}) ===`);
+
+  if (failedCount > 0) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -93,3 +93,32 @@
   - 정적·테스트·빌드: `npm run lint` (0w/0e on 83 files), `npm test` (23 files, 63 passed), `npm run build` 통과(`dist/assets/index-BHHquMrG.js` 687.47 kB).
   - 실백엔드 API 스모크(`POST /api/v1/profiles/{id}/medications/dur-check`) 및 `npm run qa:live` (14/14 통과), Chromium 데스크톱(1280×800)·모바일(375×812) 라이트/다크 라이브 검증(콘솔/페이지/5xx 에러 0건) 완료.
 - **미실행 및 제한 사항**: `TASK-P05-QA-01`(Phase 05 통합 테스트/QA 검증)은 QA 담당 미착수 상태로 남아 있음. 모바일 375px 폭 모달의 후보 검색 리스트 카드 내 배지 밀집 영역은 기능 차단 없는 시각 참고 사항으로 추후 다듬기 가능.
+
+---
+
+### [QA / DevOps]
+
+#### [x] `TASK-P05-QA-01` [P1] Phase 05 다중 식약처 API·DUR 안전 경보·사전 체크 실연동 E2E 및 UI QA
+- **Phase**: 05
+- **담당**: QA / DevOps
+- **선행 조건**: `TASK-P05-DEV-01`, `TASK-P05-DEV-02`, `TASK-P05-DEV-03`, `TASK-P05-DEV-04`
+- **완료일**: 2026-11-14
+- **커밋 리비전**: `4b9668e` (QA 스크립트 [`scripts/qa-live-e2e.mjs`](../../../scripts/qa-live-e2e.mjs) 확장 포함)
+- **목표**: 로컬 백엔드(`http://localhost:8080`) 연동 상태에서 Phase 05 신규 기능과 기존 핵심 플로우 회귀, 라이트/다크 테마·반응형 UI를 종합 검증한다.
+- **완료 기준 (DoD)**:
+  - `scripts/qa-live-e2e.mjs` 확장 또는 브라우저/실연동 시나리오로 `pregnantOrNursing` 토글 및 임부금기 경보, `etcOtc`(`ALL`/`ETC`/`OTC`)·`includeCanceled` 검색, `durSummary`/`warnings` 3단계 배지, `POST .../medications/dur-check`(교차 충돌·`VIEWER` 허용·유효성 에러) 검증 완료.
+  - 라이트·다크 모드에서 `DANGER`/`WARNING`/`INFO` 배지 가독성 및 모바일(375px)·데스크톱(1280px+) 레이아웃 깨짐 없음 확인.
+  - `npm run lint`, `npm test`, `npm run build` 및 실연동 QA 결과 기록 완료.
+- **실행 범위 및 결과**:
+  - **실백엔드 API E2E (`npm run qa:live` — [`scripts/qa-live-e2e.mjs`](../../../scripts/qa-live-e2e.mjs))**: 17개 시나리오 **17/17 PASS** (0 failed).
+    - 기존 01~13 + 17 회귀(헬스체크, 회원가입/쿠키, 중복/오류 차단, 401→Refresh 회전→재시도, 고령자 프로필·스케줄·복약 체크·Snooze 3회/4회 차단, `CAREGIVER_EDITOR`/`VIEWER` 권한, 캘린더·통계·Push 구독·로그아웃 차단) 전수 통과.
+    - `14.` `pregnantOrNursing` 생성(`false`)·수정(`true`) 토글 및 `197700120`(부루펜정200mg) `PREGNANCY_CONTRAINDICATION:DANGER:DUR` + `DOSAGE_LIMIT:INFO:DUR`, `199001012`(보령아스트릭스캡슐100mg) `SPLIT_CAUTION:WARNING:DUR` 3단계 심각도 검증 통과.
+    - `15.` `etcOtc`(`ALL`/`ETC`/`OTC`)·`includeCanceled` 통합 검색 및 `durSummary`(`hasPregnancyTaboo`/`hasElderlyCaution`)·`consultationNotice` 상세 검증 통과.
+    - `16.` `POST .../medications/dur-check` 동시 점검 효능군 중복(`EFFICACY_DUPLICATION`, `200410090`+`200210097`, `existingMedication: false`), 기존 활성 약물 교차 충돌(`existingMedication: true`), `VIEWER` 호출(`200 OK`), 0건/21건 초과(`400 COMMON_INVALID_INPUT`) 검증 통과.
+  - **실브라우저(Chromium) 라이트/다크·반응형·역할 UI QA**: `http://localhost:5173` 실연동 환경에서 데스크톱(`1280x900`) 및 모바일(`375x812`) 전 항목 **PASS** (콘솔 에러·미처리 예외·5xx 응답 각 0건).
+    - `OWNER`: `/profiles` `임신·수유 중` 토글 및 배지 즉시 반영 확인, `/medications` 통합 검색(`OTC`·`취소·취하 품목 포함`), `DANGER`/`WARNING`/`INFO` 배지·`ConsultationNoticeBanner` 라이트/다크 가독성 확인, `PrescriptionDurCheckModal`에서 `리피토정10밀리그램`·`크레스토정10밀리그램` `EFFICACY_DUPLICATION` 교차 충돌 카드 확인.
+    - `VIEWER`: `/medications`에서 등록 버튼 미노출·안내 배너 확인, `처방전 DUR 사전 점검` 버튼 활성화 및 `dur-check` 실행 후 결과(교차 충돌·품목 경고) 조회 전용 렌더링(`전체 일괄 등록`/`상세 등록` 버튼 0개) 확인.
+    - 반응형(`375x812` 라이트/다크): `/`, `/medications`, `/profiles`, `/calendar`, `/settings`, `DrugSearchModal`, `PrescriptionDurCheckModal` 가로 넘침 없음(`scrollWidth <= innerWidth`).
+- **미실행 및 제한 사항**:
+  - `TASK-P04-QA-01`/`02`에서 이미 명시한 비가용 외부 연동(실 OAuth2 소셜 로그인 왕복, 실 `VITE_VAPID_PUBLIC_KEY` Push 수신, `axe-core` 자동 스캔)은 본 Phase 05 회귀 범위에서 제외.
+  - 발견된 신규 기능·UI 결함 없음 (`[DEV]` 백로그 추가 등록 불필요).
