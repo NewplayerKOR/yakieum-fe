@@ -18,6 +18,7 @@ const sampleMedication: Medication = {
     itemImageUrl: null,
   },
   displayName: '해열진통제 (타이레놀 500mg)',
+  groupName: null,
   dosageAmount: 1,
   dosageUnit: 'TABLET',
   totalQuantity: 30,

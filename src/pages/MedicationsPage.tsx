@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
 import {
@@ -33,6 +33,9 @@ import { RELATIONSHIP_LABELS } from '@/services/profile.service';
 import { WarningSeverity } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
+const ALL_GROUP_FILTER = '__ALL__';
+const UNGROUPED_FILTER = '';
+
 export function MedicationsPage() {
   const queryClient = useQueryClient();
   const { selectedProfile, selectedProfileId } = useProfileContext();
@@ -44,19 +47,67 @@ export function MedicationsPage() {
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
   const [detailTarget, setDetailTarget] = useState<DrugDetail | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Medication | null>(null);
+  const [filterSelection, setFilterSelection] = useState<{
+    profileId: number | null;
+    group: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
 
-  const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
+  const groupFilter =
+    filterSelection && filterSelection.profileId === selectedProfileId
+      ? filterSelection.group
+      : ALL_GROUP_FILTER;
+  const setGroupFilter = (nextGroup: string) => {
+    setFilterSelection({ profileId: selectedProfileId, group: nextGroup });
+  };
 
-  const medicationsQuery = useQuery({
+  const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
+  const isGroupFiltered = groupFilter !== ALL_GROUP_FILTER;
+
+  const allMedicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId],
     queryFn: () => medicationService.getMedications(selectedProfileId!, true),
     enabled: selectedProfileId !== null,
   });
 
-  const allMedicationWarnings = medicationsQuery.data?.flatMap((m) => m.warnings) ?? [];
+  const groupsQuery = useQuery({
+    queryKey: ['medications', selectedProfileId, 'groups'],
+    queryFn: () => medicationService.getMedicationGroups(selectedProfileId!, true),
+    enabled: selectedProfileId !== null,
+  });
+
+  const filteredMedicationsQuery = useQuery({
+    queryKey: ['medications', selectedProfileId, 'list', groupFilter],
+    queryFn: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
+    enabled: selectedProfileId !== null && isGroupFiltered,
+  });
+
+  const displayedMedications = isGroupFiltered
+    ? (filteredMedicationsQuery.data ?? [])
+    : (allMedicationsQuery.data ?? []);
+
+  const availableGroups = useMemo(() => {
+    const fromApi = groupsQuery.data ?? [];
+    const fromMeds = (allMedicationsQuery.data ?? [])
+      .map((m) => m.groupName?.trim())
+      .filter((g): g is string => Boolean(g));
+    return Array.from(new Set([...fromApi, ...fromMeds]));
+  }, [groupsQuery.data, allMedicationsQuery.data]);
+
+  const invalidateMedicationDependents = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['schedules', selectedProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['intake-logs', selectedProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['statistics', selectedProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+    ]);
+  };
+
+  // 필터 적용 상태에서도 전체 활성 약물 기준 교차 warnings 및 ConsultationNoticeBanner 유지
+  const allMedicationWarnings = allMedicationsQuery.data?.flatMap((m) => m.warnings) ?? [];
   const hasMedicationDanger = allMedicationWarnings.some(
     (w) => resolveWarningSeverity(w) === WarningSeverity.DANGER,
   );
@@ -66,10 +117,7 @@ export function MedicationsPage() {
     mutationFn: (medicationId: number) =>
       medicationService.deleteMedication(selectedProfileId!, medicationId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] });
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] });
-      await queryClient.invalidateQueries({ queryKey: ['schedules', selectedProfileId] });
-      await queryClient.invalidateQueries({ queryKey: ['intake-logs', selectedProfileId] });
+      await invalidateMedicationDependents();
       setDeleteTarget(null);
       setFeedback({ type: 'success', text: '복용 약물을 비활성화했습니다.' });
     },
@@ -117,8 +165,7 @@ export function MedicationsPage() {
   };
 
   const handleSaved = async (saved: Medication, isNew: boolean) => {
-    await queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] });
-    await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    await invalidateMedicationDependents();
     setFeedback({
       type: 'success',
       text: isNew
@@ -128,8 +175,7 @@ export function MedicationsPage() {
   };
 
   const handleBatchRegistered = async (createdCount: number, failedNames: string[]) => {
-    await queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] });
-    await queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    await invalidateMedicationDependents();
     if (failedNames.length > 0) {
       setFeedback({
         type: 'error',
@@ -202,13 +248,13 @@ export function MedicationsPage() {
         </div>
       )}
 
-      {medicationsQuery.isLoading ? (
+      {allMedicationsQuery.isLoading ? (
         <Card>
           <CardContent className="py-8">
             <p className="text-sm text-muted-foreground">복용 약물 목록을 불러오는 중...</p>
           </CardContent>
         </Card>
-      ) : medicationsQuery.data && medicationsQuery.data.length === 0 ? (
+      ) : !allMedicationsQuery.data || allMedicationsQuery.data.length === 0 ? (
         <Card>
           <CardHeader>
             <CardTitle>등록된 복용 약물이 없습니다</CardTitle>
@@ -226,93 +272,165 @@ export function MedicationsPage() {
               hasWarning
             />
           )}
-          <div className="grid grid-cols-1 gap-4">
-            {medicationsQuery.data?.map((med) => (
-              <Card key={med.medicationId}>
-                <CardHeader className="space-y-3">
-                  <WarningBadges
-                    warnings={med.warnings}
-                    lowStockWarning={med.lowStockWarning}
-                    showDetails
-                  />
 
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      {med.drugInfo?.itemImageUrl ? (
-                        <img
-                          src={med.drugInfo.itemImageUrl}
-                          alt={med.drugInfo.itemName}
-                          className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
-                          <Pill className="h-6 w-6" aria-hidden="true" />
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle className="min-w-0 break-words">{med.displayName}</CardTitle>
-                          {med.drugInfo?.etcOtcName && (
-                            <Badge variant="outline">{med.drugInfo.etcOtcName}</Badge>
-                          )}
-                          <Badge variant="outline">
-                            1회 {med.dosageAmount}
-                            {DOSAGE_UNIT_LABELS[med.dosageUnit]}
-                          </Badge>
-                        </div>
-                      <CardDescription className="break-words">
-                        {med.drugInfo ? med.drugInfo.itemName : '수기 등록 약물/영양제'}
-                        {med.remainingQuantity !== null &&
-                          ` · 잔여 ${med.remainingQuantity}${DOSAGE_UNIT_LABELS[med.dosageUnit]}`}
-                      </CardDescription>
-                      {med.instructionsMemo && (
-                        <p className="text-sm text-foreground break-words">
-                          {med.instructionsMemo}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {med.drugInfo?.itemSeq && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleViewDrugDetail(med.drugInfo!.itemSeq)}
-                      >
-                        약품 정보
-                      </Button>
-                    )}
-                    {canEdit && (
-                      <>
-                        <Button variant="outline" size="sm" onClick={() => handleOpenEdit(med)}>
-                          <Edit3 className="h-4 w-4" aria-hidden="true" />
-                          수정
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => setDeleteTarget(med)}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          비활성화
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-            </Card>
-          ))}
+          <div
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-subtle p-3"
+            role="group"
+            aria-label="복용 약물 그룹 필터"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={groupFilter === ALL_GROUP_FILTER ? 'default' : 'outline'}
+              aria-pressed={groupFilter === ALL_GROUP_FILTER}
+              onClick={() => setGroupFilter(ALL_GROUP_FILTER)}
+            >
+              전체 ({allMedicationsQuery.data.length})
+            </Button>
+            {availableGroups.map((group) => (
+              <Button
+                key={group}
+                type="button"
+                size="sm"
+                variant={groupFilter === group ? 'default' : 'outline'}
+                aria-pressed={groupFilter === group}
+                onClick={() => setGroupFilter(group)}
+              >
+                {group}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant={groupFilter === UNGROUPED_FILTER ? 'default' : 'outline'}
+              aria-pressed={groupFilter === UNGROUPED_FILTER}
+              onClick={() => setGroupFilter(UNGROUPED_FILTER)}
+            >
+              미분류
+            </Button>
           </div>
+
+          {isGroupFiltered && filteredMedicationsQuery.isLoading ? (
+            <Card>
+              <CardContent className="py-8">
+                <p className="text-sm text-muted-foreground">
+                  선택한 그룹 약물 목록을 불러오는 중...
+                </p>
+              </CardContent>
+            </Card>
+          ) : displayedMedications.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {groupFilter === UNGROUPED_FILTER
+                    ? '미분류 약물이 없습니다'
+                    : `'${groupFilter}' 그룹에 등록된 약물이 없습니다`}
+                </CardTitle>
+                <CardDescription>
+                  다른 그룹을 선택하거나 전체 약물 목록을 확인하세요.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setGroupFilter(ALL_GROUP_FILTER)}
+                >
+                  전체 약물 보기
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {displayedMedications.map((med) => (
+                <Card key={med.medicationId}>
+                  <CardHeader className="space-y-3">
+                    <WarningBadges
+                      warnings={med.warnings}
+                      lowStockWarning={med.lowStockWarning}
+                      showDetails
+                    />
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        {med.drugInfo?.itemImageUrl ? (
+                          <img
+                            src={med.drugInfo.itemImageUrl}
+                            alt={med.drugInfo.itemName}
+                            className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
+                            <Pill className="h-6 w-6" aria-hidden="true" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <CardTitle className="min-w-0 break-words">{med.displayName}</CardTitle>
+                            {med.groupName && <Badge variant="default">{med.groupName}</Badge>}
+                            {med.drugInfo?.etcOtcName && (
+                              <Badge variant="outline">{med.drugInfo.etcOtcName}</Badge>
+                            )}
+                            <Badge variant="outline">
+                              1회 {med.dosageAmount}
+                              {DOSAGE_UNIT_LABELS[med.dosageUnit]}
+                            </Badge>
+                          </div>
+                          <CardDescription className="break-words">
+                            {med.drugInfo ? med.drugInfo.itemName : '수기 등록 약물/영양제'}
+                            {med.remainingQuantity !== null &&
+                              ` · 잔여 ${med.remainingQuantity}${DOSAGE_UNIT_LABELS[med.dosageUnit]}`}
+                          </CardDescription>
+                          {med.instructionsMemo && (
+                            <p className="text-sm text-foreground break-words">
+                              {med.instructionsMemo}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {med.drugInfo?.itemSeq && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleViewDrugDetail(med.drugInfo!.itemSeq)}
+                          >
+                            약품 정보
+                          </Button>
+                        )}
+                        {canEdit && (
+                          <>
+                            <Button variant="outline" size="sm" onClick={() => handleOpenEdit(med)}>
+                              <Edit3 className="h-4 w-4" aria-hidden="true" />
+                              수정
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setDeleteTarget(med)}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              비활성화
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {selectedProfileId !== null && (
         <ScheduleSection
           profileId={selectedProfileId}
-          medications={medicationsQuery.data ?? []}
+          medications={allMedicationsQuery.data ?? []}
           canEdit={canEdit}
           onFeedback={setFeedback}
         />

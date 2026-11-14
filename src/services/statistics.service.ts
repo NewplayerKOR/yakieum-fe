@@ -22,6 +22,7 @@ export interface MonthlyCalendarResponse {
 export interface MedicationAdherenceItem {
   medicationId: number;
   displayName: string;
+  groupName: string | null;
   totalCount: number;
   takenCount: number;
   missedCount: number;
