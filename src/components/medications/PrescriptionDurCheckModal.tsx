@@ -11,11 +11,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail, DrugSearchItem } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import {
   MAX_DUR_CHECK_ITEMS,
+  MAX_GROUP_NAME_LENGTH,
   type DurCheckDrugItem,
   type DurCheckResponse,
 } from '@/services/medication.service';
@@ -49,9 +52,11 @@ export function PrescriptionDurCheckModal({
   onBatchRegistered,
 }: PrescriptionDurCheckModalProps) {
   const includeActiveCheckboxId = useId();
+  const groupInputId = useId();
 
   const [candidates, setCandidates] = useState<DrugSearchItem[]>([]);
   const [includeActiveMedications, setIncludeActiveMedications] = useState(true);
+  const [prescriptionGroupName, setPrescriptionGroupName] = useState('');
   const [result, setResult] = useState<DurCheckResponse | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -91,11 +96,12 @@ export function PrescriptionDurCheckModal({
     },
   });
 
-  const handleClose = (nextOpen: boolean) => {
+    const handleClose = (nextOpen: boolean) => {
     if (!nextOpen) {
       setLimitError(null);
       setActionError(null);
       setDangerConfirmTarget(null);
+      setPrescriptionGroupName('');
     }
     onOpenChange(nextOpen);
   };
@@ -157,6 +163,7 @@ export function PrescriptionDurCheckModal({
     setDangerConfirmTarget(null);
     setBatchSubmitting(true);
 
+    const trimmedGroupName = prescriptionGroupName.trim();
     const succeeded: string[] = [];
     const failedNames: string[] = [];
 
@@ -165,6 +172,7 @@ export function PrescriptionDurCheckModal({
         await medicationService.createMedication(profileId, {
           itemSeq: item.itemSeq,
           displayName: item.itemName,
+          ...(trimmedGroupName ? { groupName: trimmedGroupName } : {}),
           dosageAmount: 1,
           dosageUnit: DosageUnit.TABLET,
         });
@@ -520,6 +528,19 @@ export function PrescriptionDurCheckModal({
                     위험 인지 후 등록 계속
                   </Button>
                 </div>
+              </div>
+            )}
+
+            {canEdit && unregisteredItems.length > 0 && (
+              <div className="space-y-1.5 border-t border-border-subtle pt-3">
+                <Label htmlFor={groupInputId}>처방 그룹명 (선택)</Label>
+                <Input
+                  id={groupInputId}
+                  maxLength={MAX_GROUP_NAME_LENGTH}
+                  value={prescriptionGroupName}
+                  onChange={(event) => setPrescriptionGroupName(event.target.value)}
+                  placeholder="예: 감기약 처방, 비염약 (일괄 등록 약물에 공통 적용, 최대 50자)"
+                />
               </div>
             )}
 

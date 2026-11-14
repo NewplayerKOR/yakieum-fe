@@ -142,6 +142,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
         {
           medicationId: 201,
           displayName: '해열진통제 (타이레놀 500mg)',
+          groupName: '상비약',
           totalCount: 9,
           takenCount: 9,
           missedCount: 0,
@@ -211,6 +212,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
       expect(intakeSpy).toHaveBeenCalledWith(12, '2026-11-02');
     });
     expect(screen.getAllByText('해열진통제 (타이레놀 500mg)').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('상비약')).toBeInTheDocument();
     expect(screen.getByText('92.5%')).toBeInTheDocument();
     expect(screen.getByText('100.0%')).toBeInTheDocument();
 

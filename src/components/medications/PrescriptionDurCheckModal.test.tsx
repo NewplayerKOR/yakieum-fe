@@ -246,6 +246,7 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
         itemImageUrl: null,
       },
       displayName: '리피토정10밀리그램',
+      groupName: null,
       dosageAmount: 1,
       dosageUnit: 'TABLET',
       totalQuantity: null,
@@ -369,6 +370,85 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
     await waitFor(() => {
       expect(detailSpy).toHaveBeenCalledWith('202106092', 12);
       expect(onSelectDrugForRegistration).toHaveBeenCalledWith(mockDetail);
+    });
+  });
+
+  it('처방 그룹명 입력 후 일괄 등록 시 모든 생성 요청에 groupName을 함께 전달한다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          entpName: '(주)한국얀센',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: '흰색 정제',
+          efcyQesitm: '해열·진통',
+          itemImageUrl: null,
+          dataSource: 'HYBRID',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValueOnce({
+      profileId: 12,
+      checkedCount: 1,
+      activeMedicationCount: 0,
+      hasDangerWarning: false,
+      hasWarning: false,
+      consultationNotice: '본 의약품 및 DUR 안전 정보는 참고용입니다.',
+      conflicts: [],
+      items: [
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    const createSpy = vi.spyOn(medicationService, 'createMedication').mockResolvedValueOnce({
+      medicationId: 309,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '타이레놀정500밀리그람',
+      groupName: '감기약 처방',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: null,
+      remainingQuantity: null,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    });
+
+    renderDurCheckModal({ canEdit: true });
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '타이레놀' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '담기' }));
+    fireEvent.click(screen.getByRole('button', { name: 'DUR 안전 점검 실행' }));
+
+    const groupInput = await screen.findByLabelText('처방 그룹명 (선택)');
+    fireEvent.change(groupInput, { target: { value: '  감기약 처방  ' } });
+    fireEvent.click(screen.getByRole('button', { name: '미등록 1개 약물 일괄 등록' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(12, {
+        itemSeq: '202106092',
+        displayName: '타이레놀정500밀리그람',
+        groupName: '감기약 처방',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+      });
     });
   });
 });

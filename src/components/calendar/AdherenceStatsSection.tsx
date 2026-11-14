@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -303,7 +304,10 @@ export function AdherenceStatsSection({
                                 scope="row"
                                 className="px-4 py-3 text-left font-bold text-foreground"
                               >
-                                {med.displayName}
+                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                  <span className="min-w-0 break-words">{med.displayName}</span>
+                                  {med.groupName && <Badge variant="default">{med.groupName}</Badge>}
+                                </div>
                               </th>
                               <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                                 {med.takenCount} / {med.totalCount}회
