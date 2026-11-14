@@ -106,10 +106,10 @@ export function AdherenceStatsSection({
     <section className="space-y-4" aria-label="복약 순응도 통계 리포트">
       <Card>
         <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" />
+                <BarChart3 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                 <CardTitle>기간별 복약 순응도 리포트</CardTitle>
               </div>
               <CardDescription>
@@ -315,7 +315,7 @@ export function AdherenceStatsSection({
                                 <div className="flex items-center justify-end gap-2">
                                   <div
                                     aria-hidden="true"
-                                    className="h-2.5 w-24 overflow-hidden rounded-full bg-subtle"
+                                    className="h-2.5 w-20 shrink-0 overflow-hidden rounded-full bg-subtle sm:w-24"
                                   >
                                     <div
                                       className={`h-full rounded-full ${getAdherenceBarColor(rate)}`}

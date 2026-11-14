@@ -91,7 +91,7 @@ export function SelectedDateLogsCard({
             ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span>{feedback.text}</span>
+            <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
           </div>
         )}
 
@@ -121,7 +121,7 @@ export function SelectedDateLogsCard({
                   key={log.logId}
                   className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
                         <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -146,20 +146,22 @@ export function SelectedDateLogsCard({
                     </p>
 
                     {log.checkedByUserName && (
-                      <p className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
+                      <p className="inline-flex min-w-0 flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
+                        <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-words">
                           체크: {log.checkedByUserName}
                           {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
                         </span>
                       </p>
                     )}
 
-                    {log.note && <p className="text-xs text-caption">메모: {log.note}</p>}
+                    {log.note && (
+                      <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                    )}
                   </div>
 
                   {canEdit && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {canMark && (
                         <>
                           <Button

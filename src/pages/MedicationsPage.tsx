@@ -145,10 +145,10 @@ export function MedicationsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
+      <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 약물</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground break-words">
             {selectedProfile
               ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 복용 약물 및 안전 주의사항`
               : '복용 중인 약물을 등록하고 관리합니다.'}
@@ -198,7 +198,7 @@ export function MedicationsPage() {
           ) : (
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <span>{feedback.text}</span>
+          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
         </div>
       )}
 
@@ -236,8 +236,8 @@ export function MedicationsPage() {
                     showDetails
                   />
 
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       {med.drugInfo?.itemImageUrl ? (
                         <img
                           src={med.drugInfo.itemImageUrl}
@@ -250,9 +250,9 @@ export function MedicationsPage() {
                         </div>
                       )}
 
-                      <div className="space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle>{med.displayName}</CardTitle>
+                          <CardTitle className="min-w-0 break-words">{med.displayName}</CardTitle>
                           {med.drugInfo?.etcOtcName && (
                             <Badge variant="outline">{med.drugInfo.etcOtcName}</Badge>
                           )}
@@ -261,18 +261,20 @@ export function MedicationsPage() {
                             {DOSAGE_UNIT_LABELS[med.dosageUnit]}
                           </Badge>
                         </div>
-                      <CardDescription>
+                      <CardDescription className="break-words">
                         {med.drugInfo ? med.drugInfo.itemName : '수기 등록 약물/영양제'}
                         {med.remainingQuantity !== null &&
                           ` · 잔여 ${med.remainingQuantity}${DOSAGE_UNIT_LABELS[med.dosageUnit]}`}
                       </CardDescription>
                       {med.instructionsMemo && (
-                        <p className="text-sm text-foreground">{med.instructionsMemo}</p>
+                        <p className="text-sm text-foreground break-words">
+                          {med.instructionsMemo}
+                        </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {med.drugInfo?.itemSeq && (
                       <Button
                         variant="outline"

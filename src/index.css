@@ -126,7 +126,8 @@
     color: var(--text-primary);
     font-size: 16px;
     line-height: 1.6;
-    overflow-wrap: anywhere;
+    word-break: keep-all;
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -218,8 +219,8 @@ dialog::backdrop {
   }
 
   .responsive-adherence-table tbody th {
-    position: sticky;
-    inset-block-start: 0;
+    position: static;
+    inset-block-start: auto;
     inset-inline-start: auto;
     padding: 0 0 0.5rem;
     margin-block-end: 0.5rem;

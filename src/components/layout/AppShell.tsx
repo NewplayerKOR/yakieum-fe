@@ -19,13 +19,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-canvas text-foreground">
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex min-h-16 max-w-4xl items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6">
+          <div className="flex shrink-0 items-center gap-4">
             <NavLink
               to="/"
               className="flex min-h-11 shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-primary"
             >
-              <Pill className="h-6 w-6" aria-hidden="true" />
+              <Pill className="h-6 w-6 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">필로그</span>
             </NavLink>
 
@@ -44,14 +44,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )
                   }
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{label}</span>
                 </NavLink>
               ))}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
             <ProfileSwitcher />
             <ThemeToggle compact />
           </div>
