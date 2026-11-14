@@ -37,6 +37,40 @@ const SUPPORTS_POPOVER =
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+let dismissedByOutsidePointer = false;
+
+function markDatePickerDismissedInPointerGesture() {
+  dismissedByOutsidePointer = true;
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const resetFlag = () => {
+    window.setTimeout(() => {
+      dismissedByOutsidePointer = false;
+    }, 0);
+  };
+  window.addEventListener('pointerup', resetFlag, { once: true, capture: true });
+  window.addEventListener('pointercancel', resetFlag, { once: true, capture: true });
+}
+
+/**
+ * Dialog 외부 클릭 핸들러가 열린 DatePicker 팝오버를 닫는 단일 포인터 제스처까지
+ * 부모 모달 닫힘으로 이어지지 않도록 현재 제스처 상태를 판별한다.
+ */
+export function shouldIgnoreDialogBackdropDismiss(): boolean {
+  if (dismissedByOutsidePointer) {
+    return true;
+  }
+  if (typeof document === 'undefined') {
+    return false;
+  }
+  return Boolean(
+    document.querySelector(
+      '[data-datepicker-popover]:popover-open, [data-datepicker-popover][data-open="true"]',
+    ),
+  );
+}
+
 /**
  * `"YYYY-MM-DD"` 문자열을 UTC 자정 오차 없는 로컬 Date 객체로 파싱한다.
  * 4자리 연도(`1900`~`2100`) 범위와 달력 유효성을 함께 검증한다.
@@ -125,6 +159,7 @@ export function DatePicker({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const closingFromTriggerRef = useRef(false);
+  const pendingBlurRef = useRef(false);
   const popoverId = useId();
 
   const bounds = useMemo(() => {
@@ -164,6 +199,14 @@ export function DatePicker({
     return matchers;
   }, [bounds]);
 
+  const notifyBlurOnce = useCallback(() => {
+    if (!pendingBlurRef.current) {
+      return;
+    }
+    pendingBlurRef.current = false;
+    onBlur?.();
+  }, [onBlur]);
+
   const closePopover = useCallback(
     (restoreFocus = false) => {
       const popoverEl = popoverRef.current;
@@ -176,13 +219,14 @@ export function DatePicker({
           // jsdom 등 미지원 환경 폴백
         }
       }
+      closingFromTriggerRef.current = false;
       setOpen(false);
-      onBlur?.();
+      notifyBlurOnce();
       if (restoreFocus) {
         triggerRef.current?.focus();
       }
     },
-    [onBlur],
+    [notifyBlurOnce],
   );
 
   const updateFloatingPosition = useCallback(() => {
@@ -198,9 +242,16 @@ export function DatePicker({
     const estimatedWidth = Math.min(340, Math.max(280, viewportW - margin * 2));
     const estimatedHeight = presets && presets.length > 0 ? 410 : 350;
 
+    // showPopover() 이후 실제 렌더링된 팝오버 크기를 측정해 위쪽 배치 시 공백이 생기지 않게 한다.
+    const popoverRect = popoverRef.current?.getBoundingClientRect();
+    const popoverWidth =
+      popoverRect && popoverRect.width > 0 ? popoverRect.width : estimatedWidth;
+    const popoverHeight =
+      popoverRect && popoverRect.height > 0 ? popoverRect.height : estimatedHeight;
+
     let left = rect.left;
-    if (left + estimatedWidth > viewportW - margin) {
-      left = Math.max(margin, viewportW - estimatedWidth - margin);
+    if (left + popoverWidth > viewportW - margin) {
+      left = Math.max(margin, viewportW - popoverWidth - margin);
     }
     if (left < margin) {
       left = margin;
@@ -209,23 +260,21 @@ export function DatePicker({
     const spaceBelow = viewportH - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
     let top = rect.bottom + 6;
-    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
-      top = Math.max(margin, rect.top - Math.min(estimatedHeight, spaceAbove) - 6);
+    if (spaceBelow < popoverHeight && spaceAbove > spaceBelow) {
+      top = Math.max(margin, rect.top - Math.min(popoverHeight, spaceAbove) - 6);
     }
-    if (top + estimatedHeight > viewportH - margin && spaceBelow >= spaceAbove) {
-      top = Math.max(margin, viewportH - estimatedHeight - margin);
+    if (top + popoverHeight > viewportH - margin && spaceBelow >= spaceAbove) {
+      top = Math.max(margin, viewportH - popoverHeight - margin);
     }
 
     setPosition({ top, left });
   }, [presets]);
 
-  // 팝오버 오픈 시 Top-Layer 승격 및 위치 계산
+  // 팝오버 오픈 시 Top-Layer 승격 후 실제 크기를 측정해 위치 보정
   useLayoutEffect(() => {
     if (!open) {
       return;
     }
-
-    updateFloatingPosition();
 
     const popoverEl = popoverRef.current;
     if (popoverEl && typeof popoverEl.showPopover === 'function') {
@@ -237,9 +286,11 @@ export function DatePicker({
         // jsdom 또는 Top-Layer 미지원 환경에서는 fixed 레이아웃 폴백 사용
       }
     }
-  }, [open, updateFloatingPosition]);
 
-  // 스크롤/리사이즈 시 위치 보정, Popover API 미지원 환경 Esc/외부 클릭 닫기 폴백
+    updateFloatingPosition();
+  }, [open, displayMonth, updateFloatingPosition]);
+
+  // 스크롤/리사이즈/크기 변동 시 위치 보정 및 Esc/외부 클릭 닫기
   useEffect(() => {
     if (!open) {
       return;
@@ -257,6 +308,7 @@ export function DatePicker({
       if (containerRef.current?.contains(target) || popoverRef.current?.contains(target)) {
         return;
       }
+      markDatePickerDismissedInPointerGesture();
       closePopover(false);
     };
 
@@ -268,12 +320,21 @@ export function DatePicker({
       }
     };
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && popoverRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        updateFloatingPosition();
+      });
+      resizeObserver.observe(popoverRef.current);
+    }
+
     window.addEventListener('resize', handleWindowReposition);
     window.addEventListener('scroll', handleWindowReposition, true);
     document.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('keydown', handleKeyDown, true);
 
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', handleWindowReposition);
       window.removeEventListener('scroll', handleWindowReposition, true);
       document.removeEventListener('pointerdown', handlePointerDown, true);
@@ -293,6 +354,7 @@ export function DatePicker({
       closePopover(false);
       return;
     }
+    pendingBlurRef.current = true;
     setDisplayMonth(clampDate(selectedDate ?? new Date(), bounds.min, bounds.max));
     setOpen(true);
   };
@@ -335,6 +397,21 @@ export function DatePicker({
         onPointerDown={() => {
           if (open) {
             closingFromTriggerRef.current = true;
+            if (typeof window !== 'undefined') {
+              const clearClosingFlag = () => {
+                window.setTimeout(() => {
+                  closingFromTriggerRef.current = false;
+                }, 0);
+              };
+              window.addEventListener('pointerup', clearClosingFlag, {
+                once: true,
+                capture: true,
+              });
+              window.addEventListener('pointercancel', clearClosingFlag, {
+                once: true,
+                capture: true,
+              });
+            }
           }
         }}
         onClick={handleToggleTrigger}
@@ -366,13 +443,15 @@ export function DatePicker({
           id={popoverId}
           {...(SUPPORTS_POPOVER ? { popover: 'auto' as const } : {})}
           data-datepicker-popover="true"
+          data-open={open ? 'true' : 'false'}
           role="dialog"
           aria-label={ariaLabel ? `${ariaLabel} 달력` : '날짜 선택 달력'}
           onToggle={(event) => {
             const toggleEvent = event as unknown as { newState?: string };
             if (toggleEvent.newState === 'closed') {
+              closingFromTriggerRef.current = false;
               setOpen(false);
-              onBlur?.();
+              notifyBlurOnce();
             }
           }}
           style={{

@@ -130,4 +130,58 @@ describe('DatePicker 컴포넌트 및 날짜 경계 유틸', () => {
     expect(screen.getByTestId('date-output')).toHaveTextContent('2026-11-20');
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it('열린 트리거에서 pointerDown 후 바깥에서 pointerUp 되어도 다음 클릭으로 팝오버가 정상 재오픈된다', async () => {
+    render(<ControlledDatePicker initial="2026-11-10" />);
+
+    const trigger = screen.getByLabelText('테스트 날짜');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: '날짜 선택 달력' })).toBeInTheDocument();
+
+    // 열린 상태에서 트리거에 pointerDown 후 바깥에서 pointerUp (드래그 취소)
+    fireEvent.pointerDown(trigger);
+    fireEvent.pointerUp(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 팝오버가 남아 있다면 닫고, 다음 클릭에 막히지 않고 즉시 다시 열려야 한다
+    if (screen.queryByRole('dialog', { name: '날짜 선택 달력' })) {
+      fireEvent.click(trigger);
+      expect(screen.queryByRole('dialog', { name: '날짜 선택 달력' })).not.toBeInTheDocument();
+    }
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: '날짜 선택 달력' })).toBeInTheDocument();
+  });
+
+  it('Dialog 내부에서 DatePicker 팝오버가 열린 상태로 배경을 클릭하면 팝오버만 닫히고 부모 Dialog는 유지된다', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Dialog open onOpenChange={onOpenChange} title="배경 클릭 보호 모달">
+        <ControlledDatePicker initial="2026-11-10" />
+      </Dialog>,
+    );
+
+    const modalDialog = screen.getByRole('dialog', { name: '배경 클릭 보호 모달' }) as HTMLDialogElement;
+    modalDialog.getBoundingClientRect = () =>
+      ({ left: 100, right: 500, top: 100, bottom: 500, width: 400, height: 400 }) as DOMRect;
+    modalDialog.close = vi.fn(() => {
+      onOpenChange(false);
+    });
+
+    fireEvent.click(screen.getByLabelText('테스트 날짜'));
+    expect(screen.getByRole('dialog', { name: '날짜 선택 달력' })).toBeInTheDocument();
+
+    // DatePicker가 열린 상태에서 Dialog 바깥(10, 10) 클릭 -> 팝오버만 닫히고 Dialog.close는 호출되지 않아야 함
+    fireEvent.pointerDown(document.body, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(modalDialog, { clientX: 10, clientY: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(screen.queryByRole('dialog', { name: '날짜 선택 달력' })).not.toBeInTheDocument();
+    expect(modalDialog.close).not.toHaveBeenCalled();
+
+    // 팝오버가 닫힌 뒤 두 번째 배경 클릭은 부모 Dialog를 닫아야 함
+    fireEvent.pointerDown(modalDialog, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(modalDialog, { clientX: 10, clientY: 10 });
+    expect(modalDialog.close).toHaveBeenCalledTimes(1);
+  });
 });

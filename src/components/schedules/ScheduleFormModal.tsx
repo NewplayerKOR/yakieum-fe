@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
@@ -230,6 +230,7 @@ export function ScheduleFormModal({
     control,
     handleSubmit,
     reset,
+    getValues,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ScheduleFormInput, unknown, ScheduleFormValues>({
@@ -286,7 +287,32 @@ export function ScheduleFormModal({
     { label: '종료일 없음', value: '' },
   ];
 
+  const prevOpenRef = useRef(false);
+  const prevEditingScheduleIdRef = useRef<number | null>(null);
+
   useEffect(() => {
+    const currentEditingId = editingSchedule?.scheduleId ?? null;
+    const justOpened = open && !prevOpenRef.current;
+    const editingTargetChanged = open && prevEditingScheduleIdRef.current !== currentEditingId;
+
+    prevOpenRef.current = open;
+    prevEditingScheduleIdRef.current = currentEditingId;
+
+    if (!open) {
+      return;
+    }
+
+    // 모달이 열린 뒤 medications 백그라운드 재조회가 일어나도 사용자 입력값을 초기화하지 않는다.
+    if (!justOpened && !editingTargetChanged) {
+      if (!editingSchedule && getValues('medicationId') === 0) {
+        const fallbackMedicationId = defaultMedicationId ?? medications[0]?.medicationId ?? 0;
+        if (fallbackMedicationId > 0) {
+          setValue('medicationId', fallbackMedicationId);
+        }
+      }
+      return;
+    }
+
     if (editingSchedule) {
       reset({
         mode: 'edit',
@@ -325,7 +351,7 @@ export function ScheduleFormModal({
         alarmEnabled: true,
       });
     }
-  }, [defaultMedicationId, editingSchedule, medications, open, reset]);
+  }, [defaultMedicationId, editingSchedule, getValues, medications, open, reset, setValue]);
 
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -430,7 +431,7 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
       warnings: [],
     });
 
-    renderDurCheckModal({ canEdit: true });
+    const { onOpenChange } = renderDurCheckModal({ canEdit: true });
 
     fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '타이레놀' } });
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
@@ -450,5 +451,112 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
         dosageUnit: 'TABLET',
       });
     });
+
+    // 일괄 등록 완료 후 닫힘 시 handleClose(false)를 거쳐 onOpenChange(false)를 호출해야 한다
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('일괄 등록으로 닫힌 뒤 다시 모달을 열어도 이전 처방 그룹명 입력값이 남아 있지 않다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValue({
+      content: [
+        {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          entpName: '(주)한국얀센',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: '흰색 정제',
+          efcyQesitm: '해열·진통',
+          itemImageUrl: null,
+          dataSource: 'HYBRID',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValue({
+      profileId: 12,
+      checkedCount: 1,
+      activeMedicationCount: 0,
+      hasDangerWarning: false,
+      hasWarning: false,
+      consultationNotice: '본 의약품 및 DUR 안전 정보는 참고용입니다.',
+      conflicts: [],
+      items: [
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    vi.spyOn(medicationService, 'createMedication').mockResolvedValueOnce({
+      medicationId: 309,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '타이레놀정500밀리그람',
+      groupName: '감기약 처방',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: null,
+      remainingQuantity: null,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    });
+
+    function ControlledWrapper() {
+      const [open, setOpen] = useState(true);
+      const [queryClient] = useState(
+        () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      );
+      return (
+        <QueryClientProvider client={queryClient}>
+          <button type="button" onClick={() => setOpen(true)}>
+            모달 다시 열기
+          </button>
+          <PrescriptionDurCheckModal
+            open={open}
+            onOpenChange={setOpen}
+            profileId={12}
+            canEdit
+            onSelectDrugForRegistration={vi.fn()}
+            onBatchRegistered={vi.fn()}
+          />
+        </QueryClientProvider>
+      );
+    }
+
+    render(<ControlledWrapper />);
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '타이레놀' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '담기' }));
+    fireEvent.click(screen.getByRole('button', { name: 'DUR 안전 점검 실행' }));
+
+    fireEvent.change(await screen.findByLabelText('처방 그룹명 (선택)'), {
+      target: { value: '감기약 처방' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '미등록 1개 약물 일괄 등록' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '처방 다건 DUR 안전 점검' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '모달 다시 열기' }));
+    expect(await screen.findByText('1. 점검 대상 의약품 선택 (1 / 20)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'DUR 안전 점검 실행' }));
+
+    expect(((await screen.findByLabelText('처방 그룹명 (선택)')) as HTMLInputElement).value).toBe('');
   });
 });

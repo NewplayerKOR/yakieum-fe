@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
@@ -141,7 +141,10 @@ function HomePage({
 function ProfileIntakeRoutePage() {
   const { profileId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { selectedProfileId, selectProfile } = useProfileContext();
+  const syncedRouteProfileIdRef = useRef<number | null>(null);
+  const hasMatchedRouteProfileRef = useRef(false);
 
   const parsedProfileId = Number(profileId);
   const validProfileId =
@@ -152,16 +155,34 @@ function ProfileIntakeRoutePage() {
   const highlightGroupName = searchParams.get('groupName')?.trim() || null;
 
   useEffect(() => {
-    if (validProfileId !== null && validProfileId !== selectedProfileId) {
-      void selectProfile(validProfileId);
+    if (validProfileId === null) {
+      return;
     }
-  }, [selectProfile, selectedProfileId, validProfileId]);
+    if (syncedRouteProfileIdRef.current !== validProfileId) {
+      syncedRouteProfileIdRef.current = validProfileId;
+      hasMatchedRouteProfileRef.current = selectedProfileId === validProfileId;
+      if (selectedProfileId !== validProfileId) {
+        void selectProfile(validProfileId);
+      }
+      return;
+    }
+    if (selectedProfileId === validProfileId) {
+      hasMatchedRouteProfileRef.current = true;
+      return;
+    }
+    // 딥링크 진입 이후 헤더 ProfileSwitcher로 다른 프로필을 선택한 경우 홈으로 전환해 되돌림을 방지한다.
+    if (hasMatchedRouteProfileRef.current && selectedProfileId !== null) {
+      void navigate('/', { replace: true });
+    }
+  }, [navigate, selectProfile, selectedProfileId, validProfileId]);
+
+  const isRouteProfileActive = validProfileId === null || selectedProfileId === validProfileId;
 
   return (
     <HomePage
-      highlightLogId={highlightLogId}
-      highlightLogIds={highlightLogIds}
-      highlightGroupName={highlightGroupName}
+      highlightLogId={isRouteProfileActive ? highlightLogId : null}
+      highlightLogIds={isRouteProfileActive ? highlightLogIds : []}
+      highlightGroupName={isRouteProfileActive ? highlightGroupName : null}
     />
   );
 }

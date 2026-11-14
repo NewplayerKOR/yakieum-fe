@@ -568,4 +568,54 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(await screen.findByText('코감기약')).toBeInTheDocument();
     expect(screen.getByText('비염약')).toBeInTheDocument();
   });
+
+  it('모달이 열린 상태에서 medications 목록이 백그라운드 재조회되어도 작성 중인 스케줄 입력값을 초기화하지 않는다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const initialMeds: Medication[] = [sampleMedication];
+    const refetchedMeds: Medication[] = [
+      { ...sampleMedication, remainingQuantity: 23 },
+      { ...sampleMedication, medicationId: 202, displayName: '추가 약물' },
+    ];
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ScheduleFormModal
+          open
+          onOpenChange={vi.fn()}
+          profileId={12}
+          medications={initialMeds}
+          onSaved={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText('스케줄 유형'), { target: { value: 'EXACT_TIME' } });
+    fireEvent.click(screen.getByRole('button', { name: '복용 시각 추가' }));
+    const mondayBtn = screen.getByRole('button', { name: '월' });
+    fireEvent.click(mondayBtn);
+    await waitFor(() => {
+      expect(mondayBtn).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(screen.getByLabelText('복용 시각 2 (HH:mm)')).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ScheduleFormModal
+          open
+          onOpenChange={vi.fn()}
+          profileId={12}
+          medications={refetchedMeds}
+          onSaved={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect((screen.getByLabelText('스케줄 유형') as HTMLSelectElement).value).toBe('EXACT_TIME');
+      expect(screen.getByRole('button', { name: '월' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByLabelText('복용 시각 2 (HH:mm)')).toBeInTheDocument();
+    });
+  });
 });

@@ -96,7 +96,7 @@ export function PrescriptionDurCheckModal({
     },
   });
 
-    const handleClose = (nextOpen: boolean) => {
+  const handleClose = (nextOpen: boolean) => {
     if (!nextOpen) {
       setLimitError(null);
       setActionError(null);
@@ -141,7 +141,7 @@ export function PrescriptionDurCheckModal({
     setLoadingDetailSeq(itemSeq);
     try {
       const detail = await drugService.getDrugDetail(itemSeq, profileId);
-      onOpenChange(false);
+      handleClose(false);
       onSelectDrugForRegistration(detail);
     } catch (error) {
       setActionError(getErrorMessage(error, '등록할 의약품 상세 정보를 불러오지 못했습니다.'));
@@ -192,7 +192,7 @@ export function PrescriptionDurCheckModal({
     if (failedNames.length > 0) {
       setActionError(`일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`);
     } else if (succeeded.length > 0) {
-      onOpenChange(false);
+      handleClose(false);
     }
   };
 
