@@ -725,4 +725,59 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       /'신규 비염약' 복약 스케줄 2건 일괄 등록 완료\./,
     );
   });
+
+  it('그룹 필터 조회 또는 전체 약물 조회 실패 시 빈 상태 대신 오류 안내와 재시도 버튼을 표시한다', async () => {
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValueOnce(['비염약']);
+    const getMedSpy = vi
+      .spyOn(medicationService, 'getMedications')
+      .mockResolvedValueOnce([
+        {
+          medicationId: 201,
+          profileId: 12,
+          drugInfo: null,
+          displayName: '코싹정',
+          groupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          totalQuantity: 30,
+          remainingQuantity: 20,
+          lowStockWarning: false,
+          instructionsMemo: null,
+          active: true,
+          warnings: [],
+        },
+      ])
+      .mockRejectedValueOnce(new Error('그룹 약물 조회 실패'));
+
+    renderMedicationsPage();
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '비염약' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('그룹 약물 조회 실패');
+    expect(screen.queryByText("'비염약' 그룹에 등록된 약물이 없습니다")).not.toBeInTheDocument();
+
+    getMedSpy.mockResolvedValueOnce([
+      {
+        medicationId: 201,
+        profileId: 12,
+        drugInfo: null,
+        displayName: '코싹정',
+        groupName: '비염약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 20,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
+  });
 });

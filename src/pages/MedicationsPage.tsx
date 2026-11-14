@@ -311,6 +311,28 @@ export function MedicationsPage() {
             <p className="text-sm text-muted-foreground">복용 약물 목록을 불러오는 중...</p>
           </CardContent>
         </Card>
+      ) : allMedicationsQuery.isError ? (
+        <Card>
+          <CardContent className="space-y-3 py-8">
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 break-words">
+                {getErrorMessage(allMedicationsQuery.error, '복용 약물 목록을 불러오지 못했습니다.')}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void allMedicationsQuery.refetch()}
+            >
+              다시 시도
+            </Button>
+          </CardContent>
+        </Card>
       ) : !allMedicationsQuery.data || allMedicationsQuery.data.length === 0 ? (
         <Card>
           <CardHeader>
@@ -373,6 +395,31 @@ export function MedicationsPage() {
                 <p className="text-sm text-muted-foreground">
                   선택한 그룹 약물 목록을 불러오는 중...
                 </p>
+              </CardContent>
+            </Card>
+          ) : isGroupFiltered && filteredMedicationsQuery.isError ? (
+            <Card>
+              <CardContent className="space-y-3 py-8">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 break-words">
+                    {getErrorMessage(
+                      filteredMedicationsQuery.error,
+                      '선택한 그룹 약물 목록을 불러오지 못했습니다.',
+                    )}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void filteredMedicationsQuery.refetch()}
+                >
+                  다시 시도
+                </Button>
               </CardContent>
             </Card>
           ) : displayedMedications.length === 0 ? (
