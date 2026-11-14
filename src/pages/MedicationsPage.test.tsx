@@ -606,4 +606,123 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
     });
     expect(await screen.findByRole('heading', { name: '고혈압정' })).toBeInTheDocument();
   });
+
+  it('약물 등록 직후 "이 약물 스케줄 바로 등록"을 누르면 해당 약물이 자동 선택되고 다건 일괄 등록 피드백을 표시한다', async () => {
+    const existingMed: medicationService.Medication = {
+      medicationId: 201,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '기존 혈압약',
+      groupName: '고혈압약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 30,
+      remainingQuantity: 20,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    };
+    const newlyCreatedMed: medicationService.Medication = {
+      medicationId: 299,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '신규 비염약',
+      groupName: '비염약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 14,
+      remainingQuantity: 14,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    };
+
+    let currentMeds = [existingMed];
+    vi.spyOn(medicationService, 'getMedications').mockImplementation(async () => currentMeds);
+    vi.spyOn(medicationService, 'createMedication').mockImplementationOnce(async () => {
+      currentMeds = [existingMed, newlyCreatedMed];
+      return newlyCreatedMed;
+    });
+    const batchSpy = vi.spyOn(scheduleService, 'createSchedulesBatch').mockResolvedValueOnce({
+      createdCount: 2,
+      schedules: [
+        {
+          scheduleId: 401,
+          profileId: 12,
+          medicationId: 299,
+          medicationDisplayName: '신규 비염약',
+          medicationGroupName: '비염약',
+          scheduleType: 'TIME_SLOT',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          plannedTime: '08:30:00',
+          intervalHours: null,
+          daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+          startDate: '2026-11-14',
+          endDate: null,
+          alarmEnabled: true,
+          active: true,
+        },
+        {
+          scheduleId: 402,
+          profileId: 12,
+          medicationId: 299,
+          medicationDisplayName: '신규 비염약',
+          medicationGroupName: '비염약',
+          scheduleType: 'TIME_SLOT',
+          timeSlot: 'DINNER',
+          mealTiming: 'AFTER_MEAL',
+          plannedTime: '19:00:00',
+          intervalHours: null,
+          daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+          startDate: '2026-11-14',
+          endDate: null,
+          alarmEnabled: true,
+          active: true,
+        },
+      ],
+    });
+
+    renderMedicationsPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '직접(수기) 등록' }));
+    fireEvent.change(screen.getByLabelText('약물 표시명'), {
+      target: { value: '신규 비염약' },
+    });
+    fireEvent.change(screen.getByLabelText('복용 그룹명 (선택)'), {
+      target: { value: '비염약' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '약물 등록' }));
+
+    const quickScheduleBtn = await screen.findByRole('button', {
+      name: '이 약물 스케줄 바로 등록',
+    });
+    fireEvent.click(quickScheduleBtn);
+
+    const medSelect = (await screen.findByLabelText('복용 약물')) as HTMLSelectElement;
+    expect(medSelect.value).toBe('299');
+    expect(screen.getByRole('option', { name: '[비염약] 신규 비염약' })).toBeInTheDocument();
+
+    const slotGroup = screen.getByLabelText('생활 슬롯');
+    fireEvent.click(within(slotGroup).getByLabelText('저녁'));
+    fireEvent.click(screen.getByRole('button', { name: '스케줄 2건 일괄 등록' }));
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({
+          schedules: expect.arrayContaining([
+            expect.objectContaining({ medicationId: 299, timeSlot: 'MORNING' }),
+            expect.objectContaining({ medicationId: 299, timeSlot: 'DINNER' }),
+          ]),
+        }),
+      );
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /'신규 비염약' 복약 스케줄 2건 일괄 등록 완료\./,
+    );
+  });
 });

@@ -51,9 +51,26 @@ export function MedicationsPage() {
     profileId: number | null;
     group: string;
   } | null>(null);
+  const [recentCreatedState, setRecentCreatedState] = useState<{
+    profileId: number | null;
+    medication: Medication;
+  } | null>(null);
+  const [pendingScheduleState, setPendingScheduleState] = useState<{
+    profileId: number | null;
+    medicationId: number;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
+
+  const recentCreatedMedication =
+    recentCreatedState && recentCreatedState.profileId === selectedProfileId
+      ? recentCreatedState.medication
+      : null;
+  const pendingScheduleMedicationId =
+    pendingScheduleState && pendingScheduleState.profileId === selectedProfileId
+      ? pendingScheduleState.medicationId
+      : null;
 
   const groupFilter =
     filterSelection && filterSelection.profileId === selectedProfileId
@@ -96,6 +113,17 @@ export function MedicationsPage() {
     return Array.from(new Set([...fromApi, ...fromMeds]));
   }, [groupsQuery.data, allMedicationsQuery.data]);
 
+  const scheduleMedications = useMemo(() => {
+    const base = allMedicationsQuery.data ?? [];
+    if (
+      recentCreatedMedication &&
+      !base.some((med) => med.medicationId === recentCreatedMedication.medicationId)
+    ) {
+      return [...base, recentCreatedMedication];
+    }
+    return base;
+  }, [allMedicationsQuery.data, recentCreatedMedication]);
+
   const invalidateMedicationDependents = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['medications', selectedProfileId] }),
@@ -119,6 +147,7 @@ export function MedicationsPage() {
     onSuccess: async () => {
       await invalidateMedicationDependents();
       setDeleteTarget(null);
+      setRecentCreatedState(null);
       setFeedback({ type: 'success', text: '복용 약물을 비활성화했습니다.' });
     },
     onError: (error) => {
@@ -132,6 +161,7 @@ export function MedicationsPage() {
 
   const handleOpenManualCreate = () => {
     setFeedback(null);
+    setRecentCreatedState(null);
     setSelectedDrug(null);
     setEditingMedication(null);
     setFormOpen(true);
@@ -139,6 +169,7 @@ export function MedicationsPage() {
 
   const handleSelectDrugFromSearch = (drug: DrugDetail) => {
     setFeedback(null);
+    setRecentCreatedState(null);
     setSelectedDrug(drug);
     setEditingMedication(null);
     setFormOpen(true);
@@ -146,6 +177,7 @@ export function MedicationsPage() {
 
   const handleOpenEdit = (med: Medication) => {
     setFeedback(null);
+    setRecentCreatedState(null);
     setSelectedDrug(null);
     setEditingMedication(med);
     setFormOpen(true);
@@ -166,6 +198,7 @@ export function MedicationsPage() {
 
   const handleSaved = async (saved: Medication, isNew: boolean) => {
     await invalidateMedicationDependents();
+    setRecentCreatedState(isNew ? { profileId: selectedProfileId, medication: saved } : null);
     setFeedback({
       type: 'success',
       text: isNew
@@ -176,6 +209,7 @@ export function MedicationsPage() {
 
   const handleBatchRegistered = async (createdCount: number, failedNames: string[]) => {
     await invalidateMedicationDependents();
+    setRecentCreatedState(null);
     if (failedNames.length > 0) {
       setFeedback({
         type: 'error',
@@ -187,6 +221,11 @@ export function MedicationsPage() {
         text: `처방전 점검 약물 ${createdCount}개를 일괄 등록했습니다.`,
       });
     }
+  };
+
+  const handleScheduleFeedback = (nextFeedback: { type: 'success' | 'error'; text: string }) => {
+    setRecentCreatedState(null);
+    setFeedback(nextFeedback);
   };
 
   return (
@@ -235,16 +274,34 @@ export function MedicationsPage() {
           role={feedback.type === 'error' ? 'alert' : 'status'}
           className={
             feedback.type === 'success'
-              ? 'flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+              ? 'flex flex-col gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg sm:flex-row sm:items-center sm:justify-between'
               : 'flex items-center gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
           }
         >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
+          </div>
+          {feedback.type === 'success' && canEdit && recentCreatedMedication && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shrink-0 self-start sm:self-auto"
+              onClick={() => {
+                setPendingScheduleState({
+                  profileId: selectedProfileId,
+                  medicationId: recentCreatedMedication.medicationId,
+                });
+              }}
+            >
+              이 약물 스케줄 바로 등록
+            </Button>
           )}
-          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
         </div>
       )}
 
@@ -430,9 +487,11 @@ export function MedicationsPage() {
       {selectedProfileId !== null && (
         <ScheduleSection
           profileId={selectedProfileId}
-          medications={allMedicationsQuery.data ?? []}
+          medications={scheduleMedications}
           canEdit={canEdit}
-          onFeedback={setFeedback}
+          pendingScheduleMedicationId={pendingScheduleMedicationId}
+          onPendingScheduleHandled={() => setPendingScheduleState(null)}
+          onFeedback={handleScheduleFeedback}
         />
       )}
 
