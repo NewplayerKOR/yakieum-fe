@@ -71,6 +71,9 @@ export function Dialog({
     }
 
     const isOutside = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest?.('[data-datepicker-popover]')) {
+        return false;
+      }
       const rect = dialog.getBoundingClientRect();
       return (
         event.clientX < rect.left ||

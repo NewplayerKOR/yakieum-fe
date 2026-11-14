@@ -109,19 +109,17 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     fireEvent.click(screen.getByRole('button', { name: '스케줄 등록' }));
     expect(await screen.findByText('정확한 복용 시각(HH:mm)을 입력해 주세요.')).toBeInTheDocument();
 
-    // 2) INTERVAL_HOURS 선택 후 초회 시각/간격 미입력 + 요일 전부 해제
+    // 2) INTERVAL_HOURS 선택 후 초회 시각/간격 미입력 + 요일 전부 해제 + 종료일 < 시작일
     fireEvent.change(screen.getByLabelText('스케줄 유형'), {
       target: { value: 'INTERVAL_HOURS' },
     });
     for (const dayLabel of ['월', '화', '수', '목', '금', '토', '일']) {
       fireEvent.click(screen.getByRole('button', { name: dayLabel }));
     }
-    fireEvent.change(screen.getByLabelText('시작일'), {
-      target: { value: '2026-11-15' },
-    });
-    fireEvent.change(screen.getByLabelText('종료일 (선택)'), {
-      target: { value: '2026-11-10' },
-    });
+    fireEvent.click(screen.getByLabelText('시작일'));
+    fireEvent.click(screen.getByRole('button', { name: '+1주' }));
+    fireEvent.click(screen.getByLabelText('종료일 (선택)'));
+    fireEvent.click(screen.getByRole('button', { name: '오늘' }));
 
     fireEvent.click(screen.getByRole('button', { name: '스케줄 등록' }));
 
@@ -161,7 +159,13 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
       target: { value: 'INTERVAL_HOURS' },
     });
     fireEvent.change(screen.getByLabelText('초회 복용 시각 (HH:mm)'), {
-      target: { value: '08:00' },
+      target: { value: 'AM' },
+    });
+    fireEvent.change(screen.getByLabelText('초회 복용 시'), {
+      target: { value: '8' },
+    });
+    fireEvent.change(screen.getByLabelText('초회 복용 분'), {
+      target: { value: '00' },
     });
     fireEvent.change(screen.getByLabelText('복용 간격 (시간)'), {
       target: { value: '8' },
@@ -206,7 +210,8 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
 
     expect(localSpy).toHaveBeenCalled();
     expect(utcSpy).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('시작일')).toHaveValue('2026-11-13');
+    expect(screen.getByLabelText('시작일')).toHaveAttribute('data-value', '2026-11-13');
+    expect(screen.getByLabelText('시작일')).toHaveTextContent('2026-11-13');
   });
 
   it('TIME_SLOT 스케줄을 INTERVAL_HOURS로 수정할 때 mealTiming을 ANYTIME으로 정규화하고 ScheduleSection에 식후 라벨을 노출하지 않는다', async () => {
@@ -246,7 +251,13 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
       target: { value: 'INTERVAL_HOURS' },
     });
     fireEvent.change(screen.getByLabelText('초회 복용 시각 (HH:mm)'), {
-      target: { value: '09:00' },
+      target: { value: 'AM' },
+    });
+    fireEvent.change(screen.getByLabelText('초회 복용 시'), {
+      target: { value: '9' },
+    });
+    fireEvent.change(screen.getByLabelText('초회 복용 분'), {
+      target: { value: '00' },
     });
     fireEvent.change(screen.getByLabelText('복용 간격 (시간)'), {
       target: { value: '8' },

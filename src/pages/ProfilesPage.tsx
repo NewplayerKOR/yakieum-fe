@@ -2,17 +2,20 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Edit3, KeyRound, Plus, Share2, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ProfileShareModal } from '@/components/shares/ProfileShareModal';
 import { ShareAcceptModal } from '@/components/shares/ShareAcceptModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TimePicker } from '@/components/ui/time-picker';
 import { useProfileContext } from '@/lib/profile';
+import { getLocalDateString } from '@/services/intake.service';
 import * as profileService from '@/services/profile.service';
 import {
   AGE_GROUP_LABELS,
@@ -88,6 +91,7 @@ function ProfileFormModal({
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
@@ -218,11 +222,21 @@ function ProfileFormModal({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="profile-birthdate">생년월일</Label>
-            <Input
-              id="profile-birthdate"
-              type="date"
-              disabled={readOnly}
-              {...register('birthDate')}
+            <Controller
+              control={control}
+              name="birthDate"
+              render={({ field }) => (
+                <DatePicker
+                  id="profile-birthdate"
+                  value={field.value ?? ''}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  disabled={readOnly}
+                  maxDate={getLocalDateString()}
+                  allowClear
+                  placeholder="생년월일 선택"
+                />
+              )}
             />
           </div>
 
@@ -279,38 +293,70 @@ function ProfileFormModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="slot-morning">아침</Label>
-              <Input
-                id="slot-morning"
-                type="time"
-                disabled={readOnly}
-                {...register('morningSlotTime')}
+              <Controller
+                control={control}
+                name="morningSlotTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="slot-morning"
+                    labelPrefix="아침"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    disabled={readOnly}
+                  />
+                )}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor="slot-lunch">점심</Label>
-              <Input
-                id="slot-lunch"
-                type="time"
-                disabled={readOnly}
-                {...register('lunchSlotTime')}
+              <Controller
+                control={control}
+                name="lunchSlotTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="slot-lunch"
+                    labelPrefix="점심"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    disabled={readOnly}
+                  />
+                )}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor="slot-dinner">저녁</Label>
-              <Input
-                id="slot-dinner"
-                type="time"
-                disabled={readOnly}
-                {...register('dinnerSlotTime')}
+              <Controller
+                control={control}
+                name="dinnerSlotTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="slot-dinner"
+                    labelPrefix="저녁"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    disabled={readOnly}
+                  />
+                )}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor="slot-bedtime">취침 전</Label>
-              <Input
-                id="slot-bedtime"
-                type="time"
-                disabled={readOnly}
-                {...register('bedtimeSlotTime')}
+              <Controller
+                control={control}
+                name="bedtimeSlotTime"
+                render={({ field }) => (
+                  <TimePicker
+                    id="slot-bedtime"
+                    labelPrefix="취침 전"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    disabled={readOnly}
+                  />
+                )}
               />
             </div>
           </div>

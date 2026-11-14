@@ -3,7 +3,7 @@ import { BarChart3 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import * as statisticsService from '@/services/statistics.service';
 import { addDaysToDateKey, getMonthDateRange } from '@/services/statistics.service';
@@ -151,30 +151,30 @@ export function AdherenceStatsSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="stats-start-date">시작일</Label>
-              <Input
+              <DatePicker
                 id="stats-start-date"
-                type="date"
                 value={resolvedRange.startDate}
-                onChange={(event) => {
-                  const nextStart = event.target.value;
+                presets={[{ label: '오늘', value: todayKey }]}
+                onChange={(nextStart) => {
+                  if (!nextStart) {
+                    return;
+                  }
                   setPreset('custom');
                   setCustomStartDate(nextStart);
-                  if (nextStart > resolvedRange.endDate) {
-                    setCustomEndDate(resolvedRange.endDate);
-                  } else {
-                    setCustomEndDate(resolvedRange.endDate);
-                  }
+                  setCustomEndDate(resolvedRange.endDate);
                 }}
               />
             </div>
             <div className="space-y-1">
               <Label htmlFor="stats-end-date">종료일</Label>
-              <Input
+              <DatePicker
                 id="stats-end-date"
-                type="date"
                 value={resolvedRange.endDate}
-                onChange={(event) => {
-                  const nextEnd = event.target.value;
+                presets={[{ label: '오늘', value: todayKey }]}
+                onChange={(nextEnd) => {
+                  if (!nextEnd) {
+                    return;
+                  }
                   setPreset('custom');
                   setCustomStartDate(resolvedRange.startDate);
                   setCustomEndDate(nextEnd);

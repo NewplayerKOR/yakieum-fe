@@ -1,14 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Eye, EyeOff, Pill } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
+import { getLocalDateString } from '@/services/intake.service';
 import { Gender } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -41,6 +43,7 @@ export function SignupPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
@@ -198,7 +201,21 @@ export function SignupPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-birthdate">생년월일 (선택)</Label>
-                  <Input id="signup-birthdate" type="date" {...register('birthDate')} />
+                  <Controller
+                    control={control}
+                    name="birthDate"
+                    render={({ field }) => (
+                      <DatePicker
+                        id="signup-birthdate"
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        maxDate={getLocalDateString()}
+                        allowClear
+                        placeholder="생년월일 선택"
+                      />
+                    )}
+                  />
                 </div>
 
                 <div className="space-y-1.5">

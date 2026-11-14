@@ -72,7 +72,7 @@
 - 한 줄 요약: 복약 알림, 원터치 복약 체크, 다중 프로필 및 보호자 공동 관리를 제공하는 PWA 기반 반응형 웹 클라이언트
 - 핵심 기술 스택:
   - Language / Runtime: TypeScript (^7.0.2), Node.js (v26.13.0) / npm (v11.20.0)
-  - Framework / Library: React (^19.3.1), Vite (^8.3.8), Tailwind CSS (^4.3.5), shadcn/ui (shadcn ^4.23.0), React Router (^8.5.1), TanStack Query (^5.107.1), Axios, React Hook Form + Zod, Vitest (^5.1.0), oxlint (^1.93.0)
+  - Framework / Library: React (^19.3.1), Vite (^8.3.8), Tailwind CSS (^4.3.5), shadcn/ui (shadcn ^4.23.0), React Router (^8.5.1), TanStack Query (^5.107.1), Axios, React Hook Form + Zod, react-day-picker (^10.0.2), date-fns (^4.4.0), Vitest (^5.1.0), oxlint (^1.93.0)
   - Backend / Infrastructure: phill-log-back (http://localhost:8080, 로컬 개발 시 Vite `/api` Proxy 연동), PWA Service Worker (`sw.js` Web Push)
 - 디자인 시스템 원칙:
   - 딥 틸(Deep Teal) / 세이지 그린(Sage Green) 기반 라이트·다크 테마 전환 지원
