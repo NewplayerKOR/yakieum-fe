@@ -35,7 +35,7 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             필로그 (phill-log)
           </h1>

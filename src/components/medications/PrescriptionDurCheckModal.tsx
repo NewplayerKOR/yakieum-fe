@@ -289,9 +289,9 @@ export function PrescriptionDurCheckModal({
                 {candidates.map((candidate) => (
                   <li
                     key={candidate.itemSeq}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
                   >
-                    <span className="max-w-52 truncate">{candidate.itemName}</span>
+                    <span className="min-w-0 max-w-52 truncate">{candidate.itemName}</span>
                     <button
                       type="button"
                       aria-label={`${candidate.itemName} 목록에서 제거`}
@@ -306,10 +306,10 @@ export function PrescriptionDurCheckModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+          <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <label
               htmlFor={includeActiveCheckboxId}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
+              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
             >
               <input
                 id={includeActiveCheckboxId}
@@ -341,7 +341,7 @@ export function PrescriptionDurCheckModal({
             className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm font-medium text-danger-fg"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{actionError}</span>
+            <span className="min-w-0 flex-1 break-words">{actionError}</span>
           </div>
         )}
 
@@ -434,8 +434,8 @@ export function PrescriptionDurCheckModal({
                       key={item.itemSeq}
                       className="space-y-2.5 rounded-xl border border-border-subtle bg-surface p-3.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           {candidate?.itemImageUrl ? (
                             <img
                               src={candidate.itemImageUrl}
@@ -447,7 +447,7 @@ export function PrescriptionDurCheckModal({
                               <Pill className="h-5 w-5" aria-hidden="true" />
                             </div>
                           )}
-                          <div className="space-y-1">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-bold text-foreground">{item.itemName}</p>
                               {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
@@ -488,7 +488,7 @@ export function PrescriptionDurCheckModal({
               >
                 <div className="flex items-start gap-2 font-bold">
                   <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>
+                  <span className="min-w-0 flex-1 break-words">
                     금기(DANGER) 경고가 포함된 의약품이 있습니다.{' '}
                     {dangerConfirmTarget.mode === 'batch'
                       ? '미등록 처방 약물 일괄 등록을'
@@ -523,14 +523,14 @@ export function PrescriptionDurCheckModal({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+            <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               {!canEdit ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
                   열람 전용(VIEWER) 권한에서는 사전 점검만 가능하며, 약물 등록은 편집 권한이 있는
                   보호자만 진행할 수 있습니다.
                 </p>
               ) : (
-                <span className="text-xs text-muted-foreground">
+                <span className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
                   일괄 등록 시 기본 1회 1정으로 등록되며, 이후 수정 화면에서 복용량·수량을 변경할 수
                   있습니다.
                 </span>

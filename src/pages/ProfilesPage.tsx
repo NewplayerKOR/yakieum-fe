@@ -253,14 +253,14 @@ function ProfileFormModal({
         </div>
 
         <div className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle px-4 py-3">
-          <div className="space-y-0.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <Label
               htmlFor="profile-pregnant-or-nursing"
               className={readOnly ? 'block text-sm font-semibold' : 'block cursor-pointer text-sm font-semibold'}
             >
               임신 또는 수유 중
             </Label>
-            <p id="profile-pregnant-desc" className="text-xs text-muted-foreground">
+            <p id="profile-pregnant-desc" className="text-xs text-muted-foreground break-words">
               활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
             </p>
           </div>
@@ -276,7 +276,7 @@ function ProfileFormModal({
 
         <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle p-4">
           <p className="text-sm font-semibold text-foreground">생활 시간대 슬롯</p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="slot-morning">아침</Label>
               <Input
@@ -440,10 +440,10 @@ export function ProfilesPage() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
+      <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 대상 프로필</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground break-words">
             본인, 부모님, 자녀의 복약 슬롯과 주의사항, 보호자 공유 권한을 관리합니다.
           </p>
         </div>
@@ -479,7 +479,7 @@ export function ProfilesPage() {
           ) : (
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <span>{feedback.text}</span>
+          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
         </div>
       )}
 
@@ -502,8 +502,8 @@ export function ProfilesPage() {
                 className={isSelected ? 'border-primary ring-1 ring-primary' : undefined}
               >
                 <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle>{profile.name}</CardTitle>
                         <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
@@ -517,14 +517,14 @@ export function ProfilesPage() {
                         )}
                         {isSelected && <Badge variant="taken">현재 선택</Badge>}
                       </div>
-                      <CardDescription>
+                      <CardDescription className="break-words">
                         {AGE_GROUP_LABELS[profile.ageGroupWarningTarget]} · 등록 약물{' '}
                         {profile.activeMedicationCount}개 · 권한{' '}
                         {PROFILE_ROLE_LABELS[profile.myRole]}
                       </CardDescription>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {!isSelected && (
                         <Button
                           variant="secondary"

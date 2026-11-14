@@ -156,14 +156,14 @@ export function TodayIntakeSection({
     <section className="space-y-4" aria-label="오늘의 복약 체크리스트">
       <Card>
         <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
               <CardTitle>오늘의 복약 체크리스트</CardTitle>
               <CardDescription>
                 예정 시각 순으로 복약 여부를 원터치로 기록합니다.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="date"
                 aria-label="조회 날짜"
@@ -235,7 +235,7 @@ export function TodayIntakeSection({
           ) : (
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <span>{feedback.text}</span>
+          <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
         </div>
       )}
 
@@ -295,7 +295,7 @@ export function TodayIntakeSection({
                 className={cn(isHighlighted && 'border-primary ring-2 ring-primary')}
               >
                 <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-2">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-lg font-bold tabular-nums text-foreground">
                         {formatIsoTime(log.scheduledDateTime)}
@@ -333,20 +333,22 @@ export function TodayIntakeSection({
                     )}
 
                     {log.checkedByUserName && (
-                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
+                      <p className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-words">
                           체크: {log.checkedByUserName}
                           {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
                         </span>
                       </p>
                     )}
 
-                    {log.note && <p className="text-xs text-caption">메모: {log.note}</p>}
+                    {log.note && (
+                      <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                    )}
                   </div>
 
                   {canEdit && (
-                    <div className="flex flex-col gap-2 sm:items-end">
+                    <div className="flex shrink-0 flex-col gap-2 sm:items-end">
                       {isActionablePending && (
                         <>
                           <Button

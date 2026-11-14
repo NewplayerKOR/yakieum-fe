@@ -106,12 +106,12 @@ export function Dialog({
       aria-describedby={description ? descriptionId : undefined}
       {...({ closedby: 'any' } as Record<string, string>)}
       className={cn(
-        'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border-subtle bg-surface p-6 text-foreground shadow-lg',
+        'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border-subtle bg-surface p-4 text-foreground shadow-lg sm:p-6',
         className,
       )}
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <h2 id={titleId} className="text-xl font-bold text-foreground">
             {title}
           </h2>

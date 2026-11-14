@@ -232,7 +232,7 @@ export function MedicationFormModal({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="med-dosage-amount">1회 복용량</Label>
             <Input
@@ -264,7 +264,7 @@ export function MedicationFormModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="med-total-qty">총 처방/보유 수량 (선택)</Label>
             <Input

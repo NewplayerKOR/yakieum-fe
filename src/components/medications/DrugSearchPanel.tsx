@@ -98,7 +98,9 @@ export function DrugSearchPanel({
       )}
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <p className="truncate font-semibold text-foreground">{item.itemName}</p>
+          <p className="min-w-0 break-words font-semibold text-foreground sm:truncate">
+            {item.itemName}
+          </p>
           {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
           <Badge variant="default">
             {DRUG_DATA_SOURCE_LABELS[item.dataSource] ?? item.dataSource}
@@ -120,7 +122,7 @@ export function DrugSearchPanel({
     <div className="space-y-3">
       <div role="search" aria-label="의약품 통합 검색">
         <form onSubmit={handleSearch} className="space-y-3">
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               aria-label="의약품 검색어"
               placeholder="약품명 2자 이상 입력 (예: 타이레놀, 리피토)"
@@ -219,10 +221,14 @@ export function DrugSearchPanel({
           ) : (
             <div
               key={item.itemSeq}
-              className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-3"
+              className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">{renderItemBody(item)}</div>
-              {renderItemAction?.(item)}
+              {renderItemAction && (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {renderItemAction(item)}
+                </div>
+              )}
             </div>
           ),
         )}
