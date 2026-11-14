@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
+import * as medicationService from '@/services/medication.service';
 import * as profileService from '@/services/profile.service';
 import * as statisticsService from '@/services/statistics.service';
 import * as userService from '@/services/user.service';
@@ -31,6 +32,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     vi.restoreAllMocks();
     localStorage.clear();
     localStorage.setItem('phill-log-active-profile-id', '12');
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
 
     vi.spyOn(statisticsService, 'getLocalCalendarAnchor').mockReturnValue({
       year: 2026,
@@ -173,6 +175,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
                   scheduleId: 301,
                   medicationId: 201,
                   medicationDisplayName: '해열진통제 (타이레놀 500mg)',
+                  medicationGroupName: null,
                   dosageAmount: 1,
                   dosageUnit: 'TABLET',
                   timeSlot: 'MORNING',
@@ -265,5 +268,92 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     await waitFor(() => {
       expect(statsSpy).toHaveBeenCalledWith(12, '2026-11-07', '2026-11-13');
     });
+  });
+
+  it('SelectedDateLogsCard에서 medicationGroupName 배지·복용 목적·품목구분·낱알 이미지를 표시한다', async () => {
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([
+      {
+        medicationId: 211,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '코싹정',
+          etcOtcName: '전문의약품',
+          itemImageUrl: 'https://nedrug.mfds.go.kr/img/pill-cossak.jpg',
+        },
+        displayName: '코싹정',
+        groupName: '비염약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 30,
+        remainingQuantity: 20,
+        lowStockWarning: false,
+        instructionsMemo: '콧물 심할 때 복용',
+        active: true,
+        warnings: [],
+      },
+    ]);
+    vi.spyOn(statisticsService, 'getMonthlyCalendar').mockResolvedValue({
+      profileId: 12,
+      year: 2026,
+      month: 11,
+      days: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceStatistics').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      overallAdherenceRate: 100,
+      totalScheduledCount: 1,
+      takenCount: 1,
+      missedCount: 0,
+      skippedCount: 0,
+      byMedication: [],
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 1,
+        takenCount: 1,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 2011,
+          scheduleId: 311,
+          medicationId: 211,
+          medicationDisplayName: '코싹정',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:30:00+09:00',
+          status: 'TAKEN',
+          actualTakenAt: '2026-11-13T08:35:00+09:00',
+          checkedByUserName: '홍길동',
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+
+    renderCalendarPage();
+
+    expect(await screen.findByText('코싹정')).toBeInTheDocument();
+    expect(screen.getByText('비염약')).toBeInTheDocument();
+    expect(screen.getByText('전문의약품')).toBeInTheDocument();
+    expect(screen.getByText('복용 목적: 콧물 심할 때 복용')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '코싹정' })).toHaveAttribute(
+      'src',
+      'https://nedrug.mfds.go.kr/img/pill-cossak.jpg',
+    );
   });
 });

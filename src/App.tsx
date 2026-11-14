@@ -22,7 +22,31 @@ import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { RELATIONSHIP_LABELS, formatTimeForInput } from '@/services/profile.service';
 
-function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } = {}) {
+function parsePositiveIntList(raw: string | null): number[] {
+  if (!raw) {
+    return [];
+  }
+  const seen = new Set<number>();
+  const result: number[] = [];
+  for (const part of raw.split(',')) {
+    const parsed = Number(part.trim());
+    if (Number.isInteger(parsed) && parsed > 0 && !seen.has(parsed)) {
+      seen.add(parsed);
+      result.push(parsed);
+    }
+  }
+  return result;
+}
+
+function HomePage({
+  highlightLogId = null,
+  highlightLogIds = [],
+  highlightGroupName = null,
+}: {
+  highlightLogId?: number | null;
+  highlightLogIds?: number[];
+  highlightGroupName?: string | null;
+} = {}) {
   const { user } = useAuth();
   const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
   const [searchParams] = useSearchParams();
@@ -31,6 +55,16 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
   const queryLogId = Number(searchParams.get('intakeLogId'));
   const resolvedHighlightLogId =
     highlightLogId ?? (Number.isInteger(queryLogId) && queryLogId > 0 ? queryLogId : null);
+  const queryLogIds = parsePositiveIntList(searchParams.get('intakeLogIds'));
+  const resolvedHighlightLogIds = Array.from(
+    new Set([
+      ...(resolvedHighlightLogId ? [resolvedHighlightLogId] : []),
+      ...highlightLogIds,
+      ...queryLogIds,
+    ]),
+  );
+  const queryGroupName = searchParams.get('groupName')?.trim() || null;
+  const resolvedHighlightGroupName = highlightGroupName ?? queryGroupName;
 
   return (
     <div className="space-y-6">
@@ -59,6 +93,8 @@ function HomePage({ highlightLogId = null }: { highlightLogId?: number | null } 
           profileId={selectedProfileId}
           canEdit={canEdit}
           highlightLogId={resolvedHighlightLogId}
+          highlightLogIds={resolvedHighlightLogIds}
+          highlightGroupName={resolvedHighlightGroupName}
         />
       )}
 
@@ -112,6 +148,8 @@ function ProfileIntakeRoutePage() {
     Number.isInteger(parsedProfileId) && parsedProfileId > 0 ? parsedProfileId : null;
   const rawLogId = Number(searchParams.get('intakeLogId'));
   const highlightLogId = Number.isInteger(rawLogId) && rawLogId > 0 ? rawLogId : null;
+  const highlightLogIds = parsePositiveIntList(searchParams.get('intakeLogIds'));
+  const highlightGroupName = searchParams.get('groupName')?.trim() || null;
 
   useEffect(() => {
     if (validProfileId !== null && validProfileId !== selectedProfileId) {
@@ -119,7 +157,13 @@ function ProfileIntakeRoutePage() {
     }
   }, [selectProfile, selectedProfileId, validProfileId]);
 
-  return <HomePage highlightLogId={highlightLogId} />;
+  return (
+    <HomePage
+      highlightLogId={highlightLogId}
+      highlightLogIds={highlightLogIds}
+      highlightGroupName={highlightGroupName}
+    />
+  );
 }
 
 function ProtectedShellLayout() {
