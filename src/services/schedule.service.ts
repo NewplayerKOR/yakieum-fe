@@ -41,6 +41,7 @@ export interface IntakeSchedule {
   profileId: number;
   medicationId: number;
   medicationDisplayName: string;
+  medicationGroupName: string | null;
   scheduleType: ScheduleType;
   timeSlot: TimeSlot | null;
   mealTiming: MealTiming | null;
@@ -53,6 +54,8 @@ export interface IntakeSchedule {
   active: boolean;
 }
 
+export const MAX_BATCH_SCHEDULES = 30;
+
 export interface CreateScheduleRequest {
   medicationId: number;
   scheduleType: ScheduleType;
@@ -64,6 +67,15 @@ export interface CreateScheduleRequest {
   startDate: string;
   endDate?: string | null;
   alarmEnabled: boolean;
+}
+
+export interface BatchCreateSchedulesRequest {
+  schedules: CreateScheduleRequest[];
+}
+
+export interface BatchCreateSchedulesResponse {
+  createdCount: number;
+  schedules: IntakeSchedule[];
 }
 
 export type UpdateScheduleRequest = Partial<Omit<CreateScheduleRequest, 'medicationId'>> & {
@@ -88,6 +100,21 @@ export function createSchedule(
 ): Promise<IntakeSchedule> {
   return apiPost<IntakeSchedule, CreateScheduleRequest>(
     `/v1/profiles/${profileId}/schedules`,
+    payload,
+  );
+}
+
+export function createSchedulesBatch(
+  profileId: number,
+  payload: BatchCreateSchedulesRequest,
+): Promise<BatchCreateSchedulesResponse> {
+  if (payload.schedules.length < 1 || payload.schedules.length > MAX_BATCH_SCHEDULES) {
+    return Promise.reject(
+      new Error(`일괄 스케줄 등록은 1건 이상 최대 ${MAX_BATCH_SCHEDULES}건까지 요청할 수 있습니다.`),
+    );
+  }
+  return apiPost<BatchCreateSchedulesResponse, BatchCreateSchedulesRequest>(
+    `/v1/profiles/${profileId}/schedules/batch`,
     payload,
   );
 }

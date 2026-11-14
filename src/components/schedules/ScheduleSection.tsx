@@ -22,6 +22,8 @@ interface ScheduleSectionProps {
   profileId: number;
   medications: Medication[];
   canEdit: boolean;
+  pendingScheduleMedicationId?: number | null;
+  onPendingScheduleHandled?: () => void;
   onFeedback: (feedback: { type: 'success' | 'error'; text: string }) => void;
 }
 
@@ -29,12 +31,25 @@ export function ScheduleSection({
   profileId,
   medications,
   canEdit,
+  pendingScheduleMedicationId = null,
+  onPendingScheduleHandled,
   onFeedback,
 }: ScheduleSectionProps) {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<IntakeSchedule | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<IntakeSchedule | null>(null);
+
+  const isPendingScheduleTrigger = canEdit && pendingScheduleMedicationId != null;
+  const isModalOpen = modalOpen || isPendingScheduleTrigger;
+  const effectiveEditingSchedule = isPendingScheduleTrigger ? null : editingSchedule;
+
+  const handleModalOpenChange = (nextOpen: boolean) => {
+    setModalOpen(nextOpen);
+    if (!nextOpen) {
+      onPendingScheduleHandled?.();
+    }
+  };
 
   const schedulesQuery = useQuery({
     queryKey: ['schedules', profileId],
@@ -72,6 +87,7 @@ export function ScheduleSection({
           <Button
             variant="secondary"
             onClick={() => {
+              onPendingScheduleHandled?.();
               setEditingSchedule(null);
               setModalOpen(true);
             }}
@@ -107,7 +123,12 @@ export function ScheduleSection({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CardTitle>{schedule.medicationDisplayName}</CardTitle>
+                      <CardTitle className="min-w-0 break-words">
+                        {schedule.medicationDisplayName}
+                      </CardTitle>
+                      {schedule.medicationGroupName && (
+                        <Badge variant="default">{schedule.medicationGroupName}</Badge>
+                      )}
                       <Badge>{SCHEDULE_TYPE_LABELS[schedule.scheduleType]}</Badge>
                       <Badge variant="outline">
                         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -168,12 +189,21 @@ export function ScheduleSection({
       )}
 
       <ScheduleFormModal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
+        open={isModalOpen}
+        onOpenChange={handleModalOpenChange}
         profileId={profileId}
         medications={medications}
-        editingSchedule={editingSchedule}
+        defaultMedicationId={pendingScheduleMedicationId}
+        editingSchedule={effectiveEditingSchedule}
         onSaved={(saved, isNew) => {
+          if (Array.isArray(saved)) {
+            const firstName = saved[0]?.medicationDisplayName ?? '선택한 약물';
+            onFeedback({
+              type: 'success',
+              text: `'${firstName}' 복약 스케줄 ${saved.length}건 일괄 등록 완료.`,
+            });
+            return;
+          }
           onFeedback({
             type: 'success',
             text: isNew

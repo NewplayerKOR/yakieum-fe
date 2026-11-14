@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -22,9 +22,11 @@ import * as scheduleService from '@/services/schedule.service';
 import {
   ALL_DAYS_OF_WEEK,
   DAY_OF_WEEK_LABELS,
+  MAX_BATCH_SCHEDULES,
   MEAL_TIMING_LABELS,
   SCHEDULE_TYPE_LABELS,
   TIME_SLOT_LABELS,
+  type CreateScheduleRequest,
   type DayOfWeek,
   type IntakeSchedule,
 } from '@/services/schedule.service';
@@ -32,21 +34,32 @@ import { MealTiming, ScheduleType, TimeSlot } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
 const dayEnum = z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
+const timeSlotEnum = z.enum([
+  TimeSlot.MORNING,
+  TimeSlot.LUNCH,
+  TimeSlot.DINNER,
+  TimeSlot.BEDTIME,
+]);
+
+const ALL_TIME_SLOTS: readonly TimeSlot[] = [
+  TimeSlot.MORNING,
+  TimeSlot.LUNCH,
+  TimeSlot.DINNER,
+  TimeSlot.BEDTIME,
+];
 
 const scheduleSchema = z
   .object({
+    mode: z.enum(['create', 'edit']),
     medicationId: z.coerce.number().int().positive('복용 약물을 선택해 주세요.'),
     scheduleType: z.enum([
       ScheduleType.TIME_SLOT,
       ScheduleType.EXACT_TIME,
       ScheduleType.INTERVAL_HOURS,
     ]),
-    timeSlot: z
-      .union([
-        z.enum([TimeSlot.MORNING, TimeSlot.LUNCH, TimeSlot.DINNER, TimeSlot.BEDTIME]),
-        z.literal(''),
-      ])
-      .optional(),
+    timeSlot: z.union([timeSlotEnum, z.literal('')]).optional(),
+    timeSlots: z.array(timeSlotEnum).optional(),
+    slotCustomTimes: z.record(z.string(), z.string()).optional(),
     mealTiming: z
       .union([
         z.enum([
@@ -60,6 +73,7 @@ const scheduleSchema = z
       ])
       .optional(),
     customPlannedTime: z.string().optional(),
+    exactTimes: z.array(z.string()).optional(),
     intervalHours: z.preprocess((value) => {
       if (value === '' || value === null || value === undefined) {
         return undefined;
@@ -72,23 +86,91 @@ const scheduleSchema = z
     alarmEnabled: z.boolean(),
   })
   .superRefine((data, ctx) => {
-    if (data.scheduleType === ScheduleType.TIME_SLOT && !data.timeSlot) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['timeSlot'],
-        message: '생활 슬롯을 선택해 주세요.',
-      });
+    if (data.scheduleType === ScheduleType.TIME_SLOT) {
+      if (data.mode === 'edit') {
+        if (!data.timeSlot) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timeSlot'],
+            message: '생활 슬롯을 선택해 주세요.',
+          });
+        }
+      } else {
+        const slots = data.timeSlots ?? [];
+        if (slots.length === 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timeSlots'],
+            message: '최소 1개 이상의 생활 슬롯을 선택해 주세요.',
+          });
+        } else if (slots.length > MAX_BATCH_SCHEDULES) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timeSlots'],
+            message: `최대 ${MAX_BATCH_SCHEDULES}건까지 일괄 등록할 수 있습니다.`,
+          });
+        }
+
+        for (const slot of slots) {
+          const customTime = data.slotCustomTimes?.[slot]?.trim();
+          if (customTime && !/^\d{2}:\d{2}$/.test(customTime)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['slotCustomTimes', slot],
+              message: '정확한 시각(HH:mm)을 입력해 주세요.',
+            });
+          }
+        }
+      }
     }
 
-    if (
-      data.scheduleType === ScheduleType.EXACT_TIME &&
-      (!data.customPlannedTime || !/^\d{2}:\d{2}$/.test(data.customPlannedTime))
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['customPlannedTime'],
-        message: '정확한 복용 시각(HH:mm)을 입력해 주세요.',
-      });
+    if (data.scheduleType === ScheduleType.EXACT_TIME) {
+      if (data.mode === 'edit') {
+        if (!data.customPlannedTime || !/^\d{2}:\d{2}$/.test(data.customPlannedTime)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['customPlannedTime'],
+            message: '정확한 복용 시각(HH:mm)을 입력해 주세요.',
+          });
+        }
+      } else {
+        const times = data.exactTimes ?? [];
+        if (times.length === 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['exactTimes'],
+            message: '정확한 복용 시각(HH:mm)을 입력해 주세요.',
+          });
+        } else if (times.length > MAX_BATCH_SCHEDULES) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['exactTimes'],
+            message: `최대 ${MAX_BATCH_SCHEDULES}건까지 일괄 등록할 수 있습니다.`,
+          });
+        }
+
+        const seen = new Set<string>();
+        times.forEach((raw, index) => {
+          const trimmed = raw.trim();
+          if (!trimmed || !/^\d{2}:\d{2}$/.test(trimmed)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['exactTimes', index],
+              message: '정확한 복용 시각(HH:mm)을 입력해 주세요.',
+            });
+            return;
+          }
+          if (seen.has(trimmed)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['exactTimes', index],
+              message: '중복된 복용 시각은 함께 등록할 수 없습니다.',
+            });
+            return;
+          }
+          seen.add(trimmed);
+        });
+      }
     }
 
     if (data.scheduleType === ScheduleType.INTERVAL_HOURS) {
@@ -127,7 +209,7 @@ interface ScheduleFormModalProps {
   medications: Medication[];
   defaultMedicationId?: number | null;
   editingSchedule?: IntakeSchedule | null;
-  onSaved: (schedule: IntakeSchedule, isNew: boolean) => void;
+  onSaved: (schedule: IntakeSchedule | IntakeSchedule[], isNew: boolean) => void;
 }
 
 export function ScheduleFormModal({
@@ -141,6 +223,7 @@ export function ScheduleFormModal({
 }: ScheduleFormModalProps) {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
+  const isEditMode = Boolean(editingSchedule);
 
   const {
     register,
@@ -153,11 +236,15 @@ export function ScheduleFormModal({
     resolver: zodResolver(scheduleSchema),
     mode: 'onTouched',
     defaultValues: {
+      mode: isEditMode ? 'edit' : 'create',
       medicationId: defaultMedicationId ?? medications[0]?.medicationId ?? 0,
       scheduleType: ScheduleType.TIME_SLOT,
       timeSlot: TimeSlot.MORNING,
+      timeSlots: [TimeSlot.MORNING],
+      slotCustomTimes: {},
       mealTiming: MealTiming.AFTER_MEAL,
       customPlannedTime: '',
+      exactTimes: [''],
       intervalHours: '',
       daysOfWeek: [...ALL_DAYS_OF_WEEK],
       startDate: getLocalDateString(),
@@ -168,7 +255,20 @@ export function ScheduleFormModal({
 
   const scheduleType = useWatch({ control, name: 'scheduleType' });
   const selectedDays = useWatch({ control, name: 'daysOfWeek' }) ?? [];
+  const selectedTimeSlots = useWatch({ control, name: 'timeSlots' }) ?? [];
+  const slotCustomTimes = useWatch({ control, name: 'slotCustomTimes' }) ?? {};
+  const exactTimes = useWatch({ control, name: 'exactTimes' }) ?? [''];
   const watchedStartDate = useWatch({ control, name: 'startDate' });
+
+  const selectedSlotsOrdered = ALL_TIME_SLOTS.filter((slot) => selectedTimeSlots.includes(slot));
+  const batchScheduleCount =
+    isEditMode
+      ? 1
+      : scheduleType === ScheduleType.TIME_SLOT
+        ? selectedSlotsOrdered.length
+        : scheduleType === ScheduleType.EXACT_TIME
+          ? exactTimes.length
+          : 1;
 
   const todayKey = getLocalDateString();
   const startDatePresets: DatePickerPreset[] = [
@@ -189,14 +289,18 @@ export function ScheduleFormModal({
   useEffect(() => {
     if (editingSchedule) {
       reset({
+        mode: 'edit',
         medicationId: editingSchedule.medicationId,
         scheduleType: editingSchedule.scheduleType,
         timeSlot: editingSchedule.timeSlot ?? TimeSlot.MORNING,
+        timeSlots: [editingSchedule.timeSlot ?? TimeSlot.MORNING],
+        slotCustomTimes: {},
         mealTiming: editingSchedule.mealTiming ?? MealTiming.AFTER_MEAL,
         customPlannedTime:
           editingSchedule.scheduleType === ScheduleType.TIME_SLOT
             ? ''
             : formatTimeForInput(editingSchedule.plannedTime, '08:00'),
+        exactTimes: [''],
         intervalHours: editingSchedule.intervalHours ?? '',
         daysOfWeek: editingSchedule.daysOfWeek,
         startDate: editingSchedule.startDate,
@@ -205,11 +309,15 @@ export function ScheduleFormModal({
       });
     } else {
       reset({
+        mode: 'create',
         medicationId: defaultMedicationId ?? medications[0]?.medicationId ?? 0,
         scheduleType: ScheduleType.TIME_SLOT,
         timeSlot: TimeSlot.MORNING,
+        timeSlots: [TimeSlot.MORNING],
+        slotCustomTimes: {},
         mealTiming: MealTiming.AFTER_MEAL,
         customPlannedTime: '',
+        exactTimes: [''],
         intervalHours: '',
         daysOfWeek: [...ALL_DAYS_OF_WEEK],
         startDate: getLocalDateString(),
@@ -232,49 +340,165 @@ export function ScheduleFormModal({
     setValue('daysOfWeek', next, { shouldValidate: true, shouldDirty: true });
   };
 
+  const toggleTimeSlot = (slot: TimeSlot) => {
+    const exists = selectedTimeSlots.includes(slot);
+    const next = exists
+      ? selectedTimeSlots.filter((item) => item !== slot)
+      : ALL_TIME_SLOTS.filter((item) => item === slot || selectedTimeSlots.includes(item));
+    setValue('timeSlots', next, { shouldValidate: true, shouldDirty: true });
+  };
+
+  const updateSlotCustomTime = (slot: TimeSlot, value: string) => {
+    setValue(
+      'slotCustomTimes',
+      { ...slotCustomTimes, [slot]: value },
+      { shouldValidate: true, shouldDirty: true },
+    );
+  };
+
+  const updateExactTime = (index: number, value: string) => {
+    const next = exactTimes.map((item, idx) => (idx === index ? value : item));
+    setValue('exactTimes', next, { shouldValidate: true, shouldDirty: true });
+  };
+
+  const addExactTime = () => {
+    if (exactTimes.length >= MAX_BATCH_SCHEDULES) {
+      return;
+    }
+    setValue('exactTimes', [...exactTimes, ''], { shouldDirty: true });
+  };
+
+  const removeExactTime = (index: number) => {
+    if (exactTimes.length <= 1) {
+      return;
+    }
+    const next = exactTimes.filter((_, idx) => idx !== index);
+    setValue('exactTimes', next, { shouldValidate: true, shouldDirty: true });
+  };
+
+  const invalidateScheduleDependents = async () => {
+    // 스케줄 변경 시 스케줄 목록과 당일 복약 체크리스트(intake-logs) 캐시 즉시 무효화
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
+      queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+    ]);
+  };
+
   const onSubmit = async (values: ScheduleFormValues) => {
     setServerError(null);
-    const isTimeSlot = values.scheduleType === ScheduleType.TIME_SLOT;
-    const isInterval = values.scheduleType === ScheduleType.INTERVAL_HOURS;
 
-    const payload = {
-      medicationId: values.medicationId,
-      scheduleType: values.scheduleType,
-      timeSlot: isTimeSlot && values.timeSlot ? values.timeSlot : null,
-      mealTiming: isInterval ? MealTiming.ANYTIME : values.mealTiming ? values.mealTiming : null,
-      customPlannedTime: values.customPlannedTime?.trim() ? values.customPlannedTime.trim() : null,
-      intervalHours: isInterval ? (values.intervalHours ?? null) : null,
-      daysOfWeek: values.daysOfWeek,
-      startDate: values.startDate,
-      endDate: values.endDate?.trim() ? values.endDate.trim() : null,
-      alarmEnabled: values.alarmEnabled,
-    };
+    if (editingSchedule) {
+      const isTimeSlot = values.scheduleType === ScheduleType.TIME_SLOT;
+      const isInterval = values.scheduleType === ScheduleType.INTERVAL_HOURS;
+      const updatePayload = {
+        scheduleType: values.scheduleType,
+        timeSlot: isTimeSlot && values.timeSlot ? values.timeSlot : null,
+        mealTiming: isInterval ? MealTiming.ANYTIME : values.mealTiming ? values.mealTiming : null,
+        customPlannedTime: values.customPlannedTime?.trim() ? values.customPlannedTime.trim() : null,
+        intervalHours: isInterval ? (values.intervalHours ?? null) : null,
+        daysOfWeek: values.daysOfWeek,
+        startDate: values.startDate,
+        endDate: values.endDate?.trim() ? values.endDate.trim() : null,
+        alarmEnabled: values.alarmEnabled,
+      };
 
-    try {
-      let saved: IntakeSchedule;
-      if (editingSchedule) {
-        const { medicationId: _omitMedId, ...updatePayload } = payload;
-        saved = await scheduleService.updateSchedule(
+      try {
+        const saved = await scheduleService.updateSchedule(
           profileId,
           editingSchedule.scheduleId,
           updatePayload,
         );
-      } else {
-        saved = await scheduleService.createSchedule(profileId, payload);
+        await invalidateScheduleDependents();
+        onSaved(saved, false);
+        handleDialogOpenChange(false);
+      } catch (error) {
+        setServerError(getErrorMessage(error, '스케줄 저장에 실패했습니다.'));
       }
+      return;
+    }
 
-      // 스케줄 변경 시 스케줄 목록과 당일 복약 체크리스트(intake-logs) 캐시 즉시 무효화
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-      ]);
+    const commonEndDate = values.endDate?.trim() ? values.endDate.trim() : null;
+    const mealTiming = values.mealTiming ? values.mealTiming : null;
+    let schedulesToCreate: CreateScheduleRequest[] = [];
 
-      onSaved(saved, !editingSchedule);
+    if (values.scheduleType === ScheduleType.TIME_SLOT) {
+      const slots = ALL_TIME_SLOTS.filter((slot) => (values.timeSlots ?? []).includes(slot));
+      schedulesToCreate = slots.map((slot) => ({
+        medicationId: values.medicationId,
+        scheduleType: ScheduleType.TIME_SLOT,
+        timeSlot: slot,
+        mealTiming,
+        customPlannedTime: values.slotCustomTimes?.[slot]?.trim() || null,
+        intervalHours: null,
+        daysOfWeek: values.daysOfWeek,
+        startDate: values.startDate,
+        endDate: commonEndDate,
+        alarmEnabled: values.alarmEnabled,
+      }));
+    } else if (values.scheduleType === ScheduleType.EXACT_TIME) {
+      schedulesToCreate = (values.exactTimes ?? []).map((time) => ({
+        medicationId: values.medicationId,
+        scheduleType: ScheduleType.EXACT_TIME,
+        timeSlot: null,
+        mealTiming,
+        customPlannedTime: time.trim(),
+        intervalHours: null,
+        daysOfWeek: values.daysOfWeek,
+        startDate: values.startDate,
+        endDate: commonEndDate,
+        alarmEnabled: values.alarmEnabled,
+      }));
+    } else {
+      schedulesToCreate = [
+        {
+          medicationId: values.medicationId,
+          scheduleType: ScheduleType.INTERVAL_HOURS,
+          timeSlot: null,
+          mealTiming: MealTiming.ANYTIME,
+          customPlannedTime: values.customPlannedTime?.trim()
+            ? values.customPlannedTime.trim()
+            : null,
+          intervalHours: values.intervalHours ?? null,
+          daysOfWeek: values.daysOfWeek,
+          startDate: values.startDate,
+          endDate: commonEndDate,
+          alarmEnabled: values.alarmEnabled,
+        },
+      ];
+    }
+
+    if (schedulesToCreate.length > MAX_BATCH_SCHEDULES) {
+      setServerError(`최대 ${MAX_BATCH_SCHEDULES}건까지 일괄 등록할 수 있습니다.`);
+      return;
+    }
+
+    const isBatchRequest = schedulesToCreate.length >= 2;
+    try {
+      if (isBatchRequest) {
+        const result = await scheduleService.createSchedulesBatch(profileId, {
+          schedules: schedulesToCreate,
+        });
+        await invalidateScheduleDependents();
+        onSaved(result.schedules, true);
+      } else {
+        const saved = await scheduleService.createSchedule(profileId, schedulesToCreate[0]);
+        await invalidateScheduleDependents();
+        onSaved(saved, true);
+      }
       handleDialogOpenChange(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, '스케줄 저장에 실패했습니다.'));
+      const baseMessage = getErrorMessage(error, '스케줄 저장에 실패했습니다.');
+      setServerError(
+        isBatchRequest
+          ? `${baseMessage} (원자적 일괄 등록 오류로 전체 항목이 저장되지 않고 롤백되었습니다.)`
+          : baseMessage,
+      );
     }
   };
+
+  const exactErrors = errors.exactTimes as
+    | (Record<number, { message?: string }> & { message?: string })
+    | undefined;
 
   return (
     <Dialog
@@ -291,7 +515,7 @@ export function ScheduleFormModal({
             className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{serverError}</span>
+            <span className="min-w-0 flex-1 break-words">{serverError}</span>
           </div>
         )}
 
@@ -305,7 +529,7 @@ export function ScheduleFormModal({
           >
             {medications.map((med) => (
               <option key={med.medicationId} value={med.medicationId}>
-                {med.displayName}
+                {med.groupName ? `[${med.groupName}] ${med.displayName}` : med.displayName}
               </option>
             ))}
           </select>
@@ -329,105 +553,288 @@ export function ScheduleFormModal({
           </select>
         </div>
 
-        {scheduleType === ScheduleType.TIME_SLOT && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-time-slot">생활 슬롯</Label>
-              <select
-                id="schedule-time-slot"
-                className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                {...register('timeSlot')}
-              >
-                {Object.entries(TIME_SLOT_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              {errors.timeSlot && (
-                <p className="text-sm font-medium text-missed-fg">{errors.timeSlot.message}</p>
-              )}
-            </div>
+        {scheduleType === ScheduleType.TIME_SLOT &&
+          (isEditMode ? (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-time-slot">생활 슬롯</Label>
+                <select
+                  id="schedule-time-slot"
+                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  {...register('timeSlot')}
+                >
+                  {Object.entries(TIME_SLOT_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {errors.timeSlot && (
+                  <p className="text-sm font-medium text-missed-fg">{errors.timeSlot.message}</p>
+                )}
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-meal-timing">식전/식후 오프셋</Label>
-              <select
-                id="schedule-meal-timing"
-                className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                {...register('mealTiming')}
-              >
-                {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-meal-timing">식전/식후 오프셋</Label>
+                <select
+                  id="schedule-meal-timing"
+                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  {...register('mealTiming')}
+                >
+                  {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
-              <Controller
-                control={control}
-                name="customPlannedTime"
-                render={({ field }) => (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                <Controller
+                  control={control}
+                  name="customPlannedTime"
+                  render={({ field }) => (
+                    <TimePicker
+                      id="schedule-custom-time"
+                      labelPrefix="사용자 지정"
+                      allowClear
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
+                <p className="text-xs text-caption">
+                  비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    생활 슬롯 (복수 선택 가능)
+                  </span>
+                  <span className="text-xs text-caption">
+                    {selectedSlotsOrdered.length >= 2
+                      ? `${selectedSlotsOrdered.length}개 슬롯 일괄 등록`
+                      : '여러 시간대를 함께 선택하면 한 번에 등록됩니다'}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="생활 슬롯"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                >
+                  {ALL_TIME_SLOTS.map((slot) => {
+                    const checked = selectedTimeSlots.includes(slot);
+                    return (
+                      <label
+                        key={slot}
+                        className={
+                          checked
+                            ? 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-primary bg-sage px-3 py-2 text-sm font-semibold text-sage-foreground'
+                            : 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-background'
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleTimeSlot(slot)}
+                          className="h-4 w-4 cursor-pointer accent-primary"
+                        />
+                        <span>{TIME_SLOT_LABELS[slot]}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {errors.timeSlots && (
+                  <p className="text-sm font-medium text-missed-fg">{errors.timeSlots.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-meal-timing">식전/식후 오프셋</Label>
+                <select
+                  id="schedule-meal-timing"
+                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  {...register('mealTiming')}
+                >
+                  {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedSlotsOrdered.length <= 1 ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
                   <TimePicker
                     id="schedule-custom-time"
                     labelPrefix="사용자 지정"
                     allowClear
-                    value={field.value ?? ''}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
+                    value={
+                      selectedSlotsOrdered[0]
+                        ? (slotCustomTimes[selectedSlotsOrdered[0]] ?? '')
+                        : ''
+                    }
+                    onChange={(nextValue) => {
+                      const targetSlot = selectedSlotsOrdered[0] ?? TimeSlot.MORNING;
+                      updateSlotCustomTime(targetSlot, nextValue);
+                    }}
                   />
-                )}
-              />
-              <p className="text-xs text-caption">
-                비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {scheduleType === ScheduleType.EXACT_TIME && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-exact-time">복용 시각 (HH:mm)</Label>
-              <Controller
-                control={control}
-                name="customPlannedTime"
-                render={({ field }) => (
-                  <TimePicker
-                    id="schedule-exact-time"
-                    labelPrefix="복용"
-                    ariaInvalid={Boolean(errors.customPlannedTime)}
-                    value={field.value ?? ''}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                  />
-                )}
-              />
-              {errors.customPlannedTime && (
-                <p className="text-sm font-medium text-missed-fg">
-                  {errors.customPlannedTime.message}
-                </p>
+                  <p className="text-xs text-caption">
+                    비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <p className="text-xs font-medium text-caption">
+                    선택한 슬롯별 사용자 지정 시각 (선택 · 비워 두면 프로필 기본 시각 자동 적용)
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {selectedSlotsOrdered.map((slot) => (
+                      <div key={slot} className="space-y-1.5">
+                        <Label htmlFor={`schedule-custom-time-${slot}`}>
+                          {TIME_SLOT_LABELS[slot]} 사용자 지정 시각 (선택)
+                        </Label>
+                        <TimePicker
+                          id={`schedule-custom-time-${slot}`}
+                          labelPrefix={TIME_SLOT_LABELS[slot]}
+                          allowClear
+                          value={slotCustomTimes[slot] ?? ''}
+                          onChange={(nextValue) => updateSlotCustomTime(slot, nextValue)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
+          ))}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-exact-meal">복용 시점 (선택)</Label>
-              <select
-                id="schedule-exact-meal"
-                className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                {...register('mealTiming')}
-              >
-                {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+        {scheduleType === ScheduleType.EXACT_TIME &&
+          (isEditMode ? (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-exact-time">복용 시각 (HH:mm)</Label>
+                <Controller
+                  control={control}
+                  name="customPlannedTime"
+                  render={({ field }) => (
+                    <TimePicker
+                      id="schedule-exact-time"
+                      labelPrefix="복용"
+                      ariaInvalid={Boolean(errors.customPlannedTime)}
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
+                {errors.customPlannedTime && (
+                  <p className="text-sm font-medium text-missed-fg">
+                    {errors.customPlannedTime.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-exact-meal">복용 시점 (선택)</Label>
+                <select
+                  id="schedule-exact-meal"
+                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  {...register('mealTiming')}
+                >
+                  {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-caption">
+                  최대 {MAX_BATCH_SCHEDULES}건까지 일괄 등록할 수 있습니다 ({exactTimes.length}/
+                  {MAX_BATCH_SCHEDULES}건)
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addExactTime}
+                  disabled={exactTimes.length >= MAX_BATCH_SCHEDULES}
+                  className="min-h-11"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  복용 시각 추가
+                </Button>
+              </div>
+
+              <div className="space-y-3">
+                {exactTimes.map((timeValue, index) => {
+                  const rowError =
+                    exactErrors?.[index]?.message ??
+                    (index === 0 ? exactErrors?.message : undefined);
+                  const fieldId =
+                    index === 0 ? 'schedule-exact-time' : `schedule-exact-time-${index}`;
+                  const labelText =
+                    index === 0 ? '복용 시각 (HH:mm)' : `복용 시각 ${index + 1} (HH:mm)`;
+
+                  return (
+                    <div key={fieldId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor={fieldId}>{labelText}</Label>
+                        {exactTimes.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => removeExactTime(index)}
+                            aria-label={`복용 시각 ${index + 1} 삭제`}
+                            className="min-h-11"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            삭제
+                          </Button>
+                        )}
+                      </div>
+                      <TimePicker
+                        id={fieldId}
+                        labelPrefix={index === 0 ? '복용' : `복용 ${index + 1}`}
+                        ariaInvalid={Boolean(rowError)}
+                        value={timeValue}
+                        onChange={(nextValue) => updateExactTime(index, nextValue)}
+                      />
+                      {rowError && <p className="text-sm font-medium text-missed-fg">{rowError}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-exact-meal">복용 시점 (선택)</Label>
+                <select
+                  id="schedule-exact-meal"
+                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  {...register('mealTiming')}
+                >
+                  {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ))}
 
         {scheduleType === ScheduleType.INTERVAL_HOURS && (
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
@@ -565,7 +972,13 @@ export function ScheduleFormModal({
             취소
           </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? '저장 중...' : editingSchedule ? '스케줄 수정' : '스케줄 등록'}
+            {isSubmitting
+              ? '저장 중...'
+              : editingSchedule
+                ? '스케줄 수정'
+                : batchScheduleCount >= 2
+                  ? `스케줄 ${batchScheduleCount}건 일괄 등록`
+                  : '스케줄 등록'}
           </Button>
         </div>
       </form>
