@@ -15,6 +15,7 @@ export interface IntakeLogItem {
   scheduleId: number;
   medicationId: number;
   medicationDisplayName: string;
+  medicationGroupName: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
   timeSlot: TimeSlot | null;

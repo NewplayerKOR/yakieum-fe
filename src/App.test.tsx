@@ -6,6 +6,7 @@ import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
+import * as medicationService from '@/services/medication.service';
 import * as profileService from '@/services/profile.service';
 import * as userService from '@/services/user.service';
 import App from './App';
@@ -36,6 +37,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
   });
 
   it('인증된 사용자가 홈 접근 시 오늘의 복약 대시보드와 생활 시간대 슬롯 요약을 표시하고 개발용 스캐폴딩 카드는 노출하지 않는다', async () => {
@@ -199,6 +201,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
           scheduleId: 301,
           medicationId: 201,
           medicationDisplayName: '타이레놀 500mg',
+          medicationGroupName: null,
           dosageAmount: 1,
           dosageUnit: 'TABLET',
           timeSlot: 'MORNING',
@@ -221,5 +224,134 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     const cardTitle = await screen.findByRole('heading', { name: '타이레놀 500mg' });
     expect(cardTitle.closest('[data-highlighted="true"]')).not.toBeNull();
+  });
+
+  it('묶음 푸시 딥링크(?intakeLogIds=1001,1002&groupName=비염약) 접근 시 해당 복약 카드 전체를 강조하고 묶음 안내 배너를 표시한다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'valid-token',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 3,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValue({
+      profileId: 12,
+      ownerUserId: 1,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-14',
+      summary: {
+        totalCount: 3,
+        takenCount: 0,
+        pendingCount: 3,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 1001,
+          scheduleId: 301,
+          medicationId: 201,
+          medicationDisplayName: '코싹정',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-14T08:30:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+        {
+          logId: 1002,
+          scheduleId: 302,
+          medicationId: 202,
+          medicationDisplayName: '지르텍',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-14T08:30:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+        {
+          logId: 1003,
+          scheduleId: 303,
+          medicationId: 203,
+          medicationDisplayName: '종합비타민',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'LUNCH',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-14T13:00:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+
+    renderApp(['/profiles/12/intake-logs?intakeLogId=1001&intakeLogIds=1001,1002&groupName=%EB%B9%84%EC%97%BC%EC%95%BD']);
+
+    const firstCard = await screen.findByRole('heading', { name: '코싹정' });
+    const secondCard = screen.getByRole('heading', { name: '지르텍' });
+    const thirdCard = screen.getByRole('heading', { name: '종합비타민' });
+
+    expect(firstCard.closest('[data-highlighted="true"]')).not.toBeNull();
+    expect(secondCard.closest('[data-highlighted="true"]')).not.toBeNull();
+    expect(thirdCard.closest('[data-highlighted="true"]')).toBeNull();
+
+    const banner = screen.getByRole('region', { name: '묶음 복약 알림 안내' });
+    expect(banner).toHaveTextContent("'비염약' 그룹 · 2건");
   });
 });
