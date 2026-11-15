@@ -127,8 +127,10 @@ export function TimePicker({
     onChange(formatTime24(safePeriod, nextHour, nextMinute));
   };
 
-  const selectClass =
-    'min-h-10 min-w-0 flex-1 cursor-pointer rounded-lg border border-border-subtle bg-subtle/60 px-2 py-1.5 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed';
+  const baseSelectClass =
+    'min-h-10 cursor-pointer rounded-lg border border-border-subtle bg-subtle/60 px-1.5 py-1.5 text-sm leading-normal font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:px-2';
+  const periodSelectClass = cn(baseSelectClass, 'min-w-[4.75rem] flex-[1.2_1_4.75rem]');
+  const unitSelectClass = cn(baseSelectClass, 'min-w-[4rem] flex-[1_1_4rem] tabular-nums');
 
   return (
     <div
@@ -149,7 +151,7 @@ export function TimePicker({
         aria-describedby={ariaDescribedBy}
         onChange={(event) => handlePeriodChange(event.target.value)}
         onBlur={onBlur}
-        className={selectClass}
+        className={periodSelectClass}
       >
         {!parsed && <option value="">오전/오후</option>}
         <option value="AM">오전</option>
@@ -163,7 +165,7 @@ export function TimePicker({
         aria-invalid={ariaInvalid}
         onChange={(event) => handleHourChange(event.target.value)}
         onBlur={onBlur}
-        className={selectClass}
+        className={unitSelectClass}
       >
         {!parsed && <option value="">--시</option>}
         {HOURS_12.map((h) => (
@@ -180,7 +182,7 @@ export function TimePicker({
         aria-invalid={ariaInvalid}
         onChange={(event) => handleMinuteChange(event.target.value)}
         onBlur={onBlur}
-        className={selectClass}
+        className={unitSelectClass}
       >
         {!parsed && <option value="">--분</option>}
         {MINUTES_60.map((m) => (

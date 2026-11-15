@@ -53,7 +53,7 @@ export function getPushEnvironmentStatus(): PushEnvironmentStatus {
       supported: false,
       issue: 'unsupported-browser',
       permission: 'unsupported',
-      message: '브라우저 환경에서만 Web Push 알림을 설정할 수 있습니다.',
+      message: '브라우저 환경에서만 기기 알림을 설정할 수 있습니다.',
     };
   }
 
@@ -67,7 +67,7 @@ export function getPushEnvironmentStatus(): PushEnvironmentStatus {
       issue: 'unsupported-browser',
       permission: hasNotification ? window.Notification.permission : 'unsupported',
       message:
-        "현재 브라우저는 Web Push 알림을 지원하지 않습니다. iOS Safari에서는 '홈 화면에 추가' 후 설치된 앱에서 활성화할 수 있습니다.",
+        "현재 브라우저는 기기 알림을 지원하지 않습니다. iOS Safari에서는 '홈 화면에 추가' 후 설치된 앱에서 알림을 켤 수 있습니다.",
     };
   }
 
@@ -76,7 +76,7 @@ export function getPushEnvironmentStatus(): PushEnvironmentStatus {
       supported: false,
       issue: 'insecure-context',
       permission: window.Notification.permission,
-      message: 'Web Push 알림은 HTTPS 또는 localhost 보안 환경에서만 사용할 수 있습니다.',
+      message: '기기 알림은 HTTPS 또는 localhost 보안 환경에서만 사용할 수 있습니다.',
     };
   }
 
@@ -85,7 +85,7 @@ export function getPushEnvironmentStatus(): PushEnvironmentStatus {
       supported: false,
       issue: 'missing-vapid-key',
       permission: window.Notification.permission,
-      message: 'Web Push 공개 키(VITE_VAPID_PUBLIC_KEY)가 설정되지 않아 구독을 시작할 수 없습니다.',
+      message: '알림 서버 연결 키(VITE_VAPID_PUBLIC_KEY)가 설정되지 않아 이 기기 알림을 켤 수 없습니다.',
     };
   }
 
@@ -121,7 +121,7 @@ export async function getActivePushSubscription(): Promise<PushSubscription | nu
 export async function subscribeWebPush(): Promise<PushSubscriptionResponse> {
   const status = getPushEnvironmentStatus();
   if (!status.supported) {
-    throw new Error(status.message ?? 'Web Push 알림을 사용할 수 없는 환경입니다.');
+    throw new Error(status.message ?? '기기 알림을 사용할 수 없는 환경입니다.');
   }
 
   let permission = window.Notification.permission;
@@ -151,7 +151,7 @@ export async function subscribeWebPush(): Promise<PushSubscriptionResponse> {
   const auth = json.keys?.auth || arrayBufferToBase64(subscription.getKey?.('auth') ?? null);
 
   if (!subscription.endpoint || !p256dh || !auth) {
-    throw new Error('브라우저 푸시 구독 키 정보를 읽지 못했습니다.');
+    throw new Error('브라우저 알림 연결 정보를 읽지 못했습니다.');
   }
 
   return notificationService.registerPushSubscription({

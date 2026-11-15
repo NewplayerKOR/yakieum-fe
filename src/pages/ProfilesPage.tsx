@@ -175,6 +175,7 @@ function ProfileFormModal({
       onOpenChange={handleDialogOpenChange}
       title={title}
       description="기본 정보와 아침·점심·저녁·취침전 생활 시간대 슬롯을 설정합니다."
+      className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {serverError && (
@@ -272,10 +273,10 @@ function ProfileFormModal({
               htmlFor="profile-pregnant-or-nursing"
               className={readOnly ? 'block text-sm font-semibold' : 'block cursor-pointer text-sm font-semibold'}
             >
-              임신 또는 수유 중
+              임신·수유 중 또는 임신 계획 중
             </Label>
             <p id="profile-pregnant-desc" className="text-xs text-muted-foreground break-words">
-              활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
+              임신·수유 중이거나 임신을 계획(준비) 중인 경우 켜 두세요. 활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
             </p>
           </div>
           <input
@@ -291,7 +292,7 @@ function ProfileFormModal({
         <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle p-4">
           <p className="text-sm font-semibold text-foreground">생활 시간대 슬롯</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-morning">아침</Label>
               <Controller
                 control={control}
@@ -308,7 +309,7 @@ function ProfileFormModal({
                 )}
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-lunch">점심</Label>
               <Controller
                 control={control}
@@ -325,7 +326,7 @@ function ProfileFormModal({
                 )}
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-dinner">저녁</Label>
               <Controller
                 control={control}
@@ -342,7 +343,7 @@ function ProfileFormModal({
                 )}
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-bedtime">취침 전</Label>
               <Controller
                 control={control}
@@ -502,7 +503,7 @@ export function ProfilesPage() {
             }}
           >
             <KeyRound className="h-4 w-4" aria-hidden="true" />
-            초대 코드 수락
+            공유 코드 등록
           </Button>
           <Button onClick={handleOpenCreate}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -554,7 +555,7 @@ export function ProfilesPage() {
                         <CardTitle>{profile.name}</CardTitle>
                         <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
                         {profile.pregnantOrNursing && (
-                          <Badge variant="info">임신·수유 중</Badge>
+                          <Badge variant="info">임신·수유·임신 계획</Badge>
                         )}
                         {profile.isShared && (
                           <Badge variant="outline">

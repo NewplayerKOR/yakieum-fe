@@ -124,7 +124,7 @@ export function SettingsPage() {
           setHasDevicePush(false);
           setPushMessage({
             type: 'success',
-            text: '전체 알림 비활성화에 따라 이 기기의 Web Push 구독도 해제했습니다.',
+            text: '전체 알림 비활성화에 따라 이 기기의 알림 받기도 해제했습니다.',
           });
         }
       }
@@ -152,13 +152,13 @@ export function SettingsPage() {
       setPushEnv(pushNotifications.getPushEnvironmentStatus());
       setPushMessage({
         type: 'success',
-        text: '이 기기에서 복약 알림 및 보호자 케어 푸시 구독을 활성화했습니다.',
+        text: '이 기기에서 복약 알림 및 보호자 케어 알림 받기를 활성화했습니다.',
       });
     } catch (error) {
       setPushEnv(pushNotifications.getPushEnvironmentStatus());
       setPushMessage({
         type: 'error',
-        text: getErrorMessage(error, '이 기기의 Web Push 알림 구독에 실패했습니다.'),
+        text: getErrorMessage(error, '이 기기의 알림 설정에 실패했습니다.'),
       });
     } finally {
       setPushBusy(false);
@@ -173,12 +173,12 @@ export function SettingsPage() {
       setHasDevicePush(false);
       setPushMessage({
         type: 'success',
-        text: '이 기기의 Web Push 알림 구독을 해제했습니다.',
+        text: '이 기기의 알림 받기를 해제했습니다.',
       });
     } catch (error) {
       setPushMessage({
         type: 'error',
-        text: getErrorMessage(error, 'Web Push 구독 해제에 실패했습니다.'),
+        text: getErrorMessage(error, '기기 알림 해제에 실패했습니다.'),
       });
     } finally {
       setPushBusy(false);
@@ -205,7 +205,7 @@ export function SettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               <CardTitle>내 정보 및 전체 알림 설정</CardTitle>
-              <CardDescription>복약 푸시 알림과 기준 시간대를 설정합니다.</CardDescription>
+              <CardDescription>복약 알림 수신과 기준 시간대를 설정합니다.</CardDescription>
             </div>
             {me && <Badge variant="outline">{me.authProvider}</Badge>}
           </div>
@@ -286,7 +286,7 @@ export function SettingsPage() {
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="block text-sm font-semibold text-foreground">
-                    전체 Web Push 알림 수신
+                    전체 복약·케어 알림 수신
                   </span>
                   <span className="block text-xs text-muted-foreground break-words">
                     정시 복약 알림 및 보호자 케어 알림을 받습니다.
@@ -312,7 +312,7 @@ export function SettingsPage() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <CardTitle>이 기기 Web Push 알림 구독</CardTitle>
+              <CardTitle>이 기기에서 알림 받기</CardTitle>
               <CardDescription className="break-words">
                 브라우저를 닫아도 정시 복약 알림, 다시 알림, 보호자 케어 알림을 받을 수 있습니다.
               </CardDescription>
@@ -333,8 +333,8 @@ export function SettingsPage() {
                 : pushEnv.permission === 'denied'
                   ? '권한 차단됨'
                   : hasDevicePush
-                    ? '구독 중'
-                    : '미구독'}
+                    ? '알림 켜짐'
+                    : '알림 꺼짐'}
             </Badge>
           </div>
         </CardHeader>
@@ -378,7 +378,7 @@ export function SettingsPage() {
                   onClick={() => void handleSubscribePush()}
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
-                  {pushBusy ? '등록 중...' : '이 기기 푸시 알림 켜기'}
+                  {pushBusy ? '설정 중...' : '이 기기 알림 켜기'}
                 </Button>
               ) : (
                 <Button
@@ -388,12 +388,12 @@ export function SettingsPage() {
                   onClick={() => void handleUnsubscribePush()}
                 >
                   <BellOff className="h-4 w-4" aria-hidden="true" />
-                  {pushBusy ? '해제 중...' : '이 기기 푸시 알림 끄기'}
+                  {pushBusy ? '해제 중...' : '이 기기 알림 끄기'}
                 </Button>
               )}
               {me?.pushEnabled === false && !hasDevicePush && (
                 <span className="text-xs text-muted-foreground">
-                  상단 &lsquo;전체 Web Push 알림 수신&rsquo;을 켜면 기기 구독을 등록할 수 있습니다.
+                  상단 &lsquo;전체 복약·케어 알림 수신&rsquo;을 켜면 이 기기에서 알림을 켤 수 있습니다.
                 </span>
               )}
             </div>

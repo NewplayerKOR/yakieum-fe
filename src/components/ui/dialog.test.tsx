@@ -50,4 +50,49 @@ describe('Dialog 컴포넌트', () => {
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     expect(dialog).not.toHaveAttribute('open');
   });
+
+  it('dismissible={false} 및 hideCloseButton 설정 시 닫기 버튼이 숨겨지고 cancel(Esc)·배경 클릭 닫힘을 차단한다', () => {
+    const onOpenChange = vi.fn();
+
+    render(
+      <Dialog
+        open
+        onOpenChange={onOpenChange}
+        title="진행 중 안내"
+        description="잠시만 기다려 주세요."
+        dismissible={false}
+        hideCloseButton
+      >
+        <p>차단 콘텐츠</p>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '진행 중 안내' });
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveAttribute('closedby', 'none');
+    expect(screen.queryByRole('button', { name: '닫기' })).not.toBeInTheDocument();
+
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(dialog).toHaveAttribute('open');
+
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 300,
+      top: 100,
+      bottom: 200,
+      width: 200,
+      height: 100,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(dialog, { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(dialog, { clientX: 10, clientY: 10 });
+
+    expect(dialog).toHaveAttribute('open');
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
 });

@@ -88,7 +88,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     ]);
   });
 
-  it('OWNER가 초대 코드를 발급·복사하고 공유 보호자 권한 변경 및 회수를 수행한다', async () => {
+  it('OWNER가 공유 코드를 발급·복사하고 공유 대상자 권한 변경 및 회수를 수행한다', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -107,6 +107,18 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         shareRole: 'CAREGIVER_EDITOR',
         receiveMissedAlert: true,
         status: 'ACCEPTED',
+      },
+      {
+        shareId: 53,
+        profileId: 12,
+        sharedUserId: null,
+        sharedUserName: null,
+        sharedUserEmail: null,
+        inviteCode: 'PL-1111-2222',
+        inviteExpiresAt: '2026-11-16T09:00:00+09:00',
+        shareRole: 'VIEWER',
+        receiveMissedAlert: true,
+        status: 'PENDING',
       },
     ]);
     const inviteSpy = vi.spyOn(shareService, 'createShareInvite').mockResolvedValueOnce({
@@ -130,7 +142,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
       receiveMissedAlert: true,
       status: 'ACCEPTED',
     });
-    const deleteSpy = vi.spyOn(shareService, 'deleteProfileShare').mockResolvedValueOnce(null);
+    const deleteSpy = vi.spyOn(shareService, 'deleteProfileShare').mockResolvedValue(null);
 
     renderModal({
       profileId: 12,
@@ -145,10 +157,14 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     });
 
     await screen.findByText('김보호');
+    expect(screen.getByText('프로필 공유 코드 발급')).toBeInTheDocument();
+    expect(screen.getByText('공유 대상자 및 대기 중인 코드')).toBeInTheDocument();
+    expect(screen.getByText('공유 등록 대기')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '발급 취소' })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('부여할 권한'), { target: { value: 'VIEWER' } });
-    fireEvent.click(screen.getByLabelText('초대 대상자 미복용 케어 알림 기본 수신'));
-    fireEvent.click(screen.getByRole('button', { name: '초대 코드 발급' }));
+    fireEvent.click(screen.getByLabelText('공유 대상자 미복용 케어 알림 기본 수신'));
+    fireEvent.click(screen.getByRole('button', { name: '공유 코드 발급' }));
 
     await waitFor(() => {
       expect(inviteSpy).toHaveBeenCalledWith(12, {
@@ -159,6 +175,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     });
 
     expect(await screen.findByText('PL-9F8A-2C4B')).toBeInTheDocument();
+    expect(screen.getByText(/새로 발급된 공유 코드/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '코드 복사' }));
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith('PL-9F8A-2C4B');
@@ -178,7 +195,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     });
   });
 
-  it('VIEWER 공유 보호자는 초대 발급/타인 권한 변경이 숨겨지고 본인 알림 수신만 수정할 수 있다', async () => {
+  it('VIEWER 공유 보호자는 공유 코드 발급/타인 권한 변경이 숨겨지고 본인 알림 수신만 수정할 수 있다', async () => {
     vi.spyOn(shareService, 'getProfileShares').mockResolvedValue([
       {
         shareId: 50,
@@ -232,7 +249,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     });
 
     await screen.findByText('김보호');
-    expect(screen.queryByRole('button', { name: '초대 코드 발급' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '공유 코드 발급' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('김보호 권한 변경')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '권한 회수' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '공유 나가기' })).toHaveLength(1);

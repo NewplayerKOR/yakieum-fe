@@ -17,11 +17,11 @@ const acceptInviteSchema = z.object({
   inviteCode: z
     .string()
     .trim()
-    .min(1, '초대 코드를 입력해 주세요.')
+    .min(1, '공유 코드를 입력해 주세요.')
     .transform((value) => value.toUpperCase())
     .refine(
       (value) => /^PL-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value),
-      'PL-XXXX-XXXX 형식의 초대 코드를 입력해 주세요.',
+      'PL-XXXX-XXXX 형식의 공유 코드를 입력해 주세요.',
     ),
 });
 
@@ -74,7 +74,7 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
       onAccepted(accepted);
       onOpenChange(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, '초대 코드 수락에 실패했습니다.'));
+      setServerError(getErrorMessage(error, '공유 코드 등록에 실패했습니다.'));
     }
   };
 
@@ -82,8 +82,8 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
     <Dialog
       open={open}
       onOpenChange={handleDialogOpenChange}
-      title="보호자 초대 코드 수락"
-      description="가족이나 간병인에게 전달받은 PL-XXXX-XXXX 형식의 초대 코드를 입력해 프로필을 공유받습니다."
+      title="공유 코드로 프로필 등록"
+      description="가족이나 보호자에게 전달받은 PL-XXXX-XXXX 형식의 공유 코드를 입력하면, 해당 프로필을 함께 확인·관리할 수 있습니다."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {serverError && (
@@ -97,7 +97,7 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="accept-invite-code">초대 코드</Label>
+          <Label htmlFor="accept-invite-code">전달받은 공유 코드</Label>
           <Input
             id="accept-invite-code"
             placeholder="PL-9F8A-2C4B"
@@ -124,7 +124,7 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
             취소
           </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? '확인 중...' : '공유 수락'}
+            {isSubmitting ? '확인 중...' : '프로필 공유받기'}
           </Button>
         </div>
       </form>

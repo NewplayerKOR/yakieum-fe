@@ -1,5 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Pill, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Pill,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
 import { DrugSearchPanel } from '@/components/medications/DrugSearchPanel';
@@ -228,11 +237,35 @@ export function PrescriptionDurCheckModal({
       onOpenChange={handleClose}
       title="처방전 DUR 일괄 사전 점검"
       description="처방받은 약물을 최대 20건까지 담아 상호 충돌과 현재 복용 약물과의 병용금기·효능군중복을 미리 확인하세요."
+      dismissible={!checkMutation.isPending && !batchSubmitting}
       className="max-w-3xl"
     >
       <div className="space-y-5">
         {open && (
           <>
+            <Dialog
+              open={open && checkMutation.isPending}
+              onOpenChange={() => {}}
+              title="DUR 안전 점검 진행 중"
+              description={`선택한 처방 약물 ${candidates.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`}
+              dismissible={false}
+              hideCloseButton
+              className="max-w-sm"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+                  <span className="text-xs font-medium text-muted-foreground">
+                    식약처 DUR 및 프로필 안전 기준을 대조하는 중입니다...
+                  </span>
+                </div>
+                <progress
+                  aria-label="DUR 안전 점검 진행률"
+                  className="h-2 w-full overflow-hidden rounded-full accent-primary"
+                />
+              </div>
+            </Dialog>
+
             <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">

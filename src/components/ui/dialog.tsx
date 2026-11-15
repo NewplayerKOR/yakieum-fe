@@ -10,6 +10,8 @@ interface DialogProps {
   description?: string;
   children: ReactNode;
   className?: string;
+  dismissible?: boolean;
+  hideCloseButton?: boolean;
 }
 
 /**
@@ -23,6 +25,8 @@ export function Dialog({
   description,
   children,
   className,
+  dismissible = true,
+  hideCloseButton = false,
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -64,6 +68,20 @@ export function Dialog({
     return () => dialog.removeEventListener('close', handleClose);
   }, [onOpenChange]);
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || dismissible) {
+      return;
+    }
+
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
+    return () => dialog.removeEventListener('cancel', handleCancel);
+  }, [dismissible]);
+
   // 배경 클릭 닫기는 열린 DatePicker 팝오버가 있을 때 팝오버만 먼저 닫히도록 직접 제어한다.
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -85,7 +103,7 @@ export function Dialog({
     };
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (shouldIgnoreDialogBackdropDismiss()) {
+      if (!dismissible || shouldIgnoreDialogBackdropDismiss()) {
         pressedOutsideRef.current = false;
         return;
       }
@@ -94,6 +112,7 @@ export function Dialog({
 
     const handlePointerUp = (event: PointerEvent) => {
       if (
+        dismissible &&
         pressedOutsideRef.current &&
         !shouldIgnoreDialogBackdropDismiss() &&
         isOutside(event)
@@ -109,14 +128,14 @@ export function Dialog({
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
     };
-  }, []);
+  }, [dismissible]);
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      {...({ closedby: 'closerequest' } as Record<string, string>)}
+      {...({ closedby: dismissible ? 'closerequest' : 'none' } as Record<string, string>)}
       className={cn(
         'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border-subtle bg-surface p-4 text-foreground shadow-lg sm:p-6',
         className,
@@ -133,14 +152,16 @@ export function Dialog({
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close()}
-          aria-label="닫기"
-          className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
+        {!hideCloseButton && dismissible && (
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="닫기"
+            className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="mt-5">{children}</div>

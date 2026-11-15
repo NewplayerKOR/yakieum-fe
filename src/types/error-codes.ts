@@ -44,7 +44,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   PROFILE_ACCESS_DENIED: '이 프로필에 대한 수정 또는 접근 권한이 없습니다.',
   PROFILE_OWNER_ONLY: '프로필 소유자만 수행할 수 있는 작업입니다.',
   PROFILE_SELF_DELETE_FORBIDDEN: '기본 본인 프로필은 삭제할 수 없습니다.',
-  SHARE_INVITE_INVALID: '유효하지 않거나 만료된 초대 코드입니다.',
+  SHARE_INVITE_INVALID: '유효하지 않거나 만료된 공유 코드입니다.',
   SHARE_ALREADY_MEMBER: '이미 해당 프로필을 공유받고 있거나 소유자입니다.',
   DRUG_NOT_FOUND: '의약품 정보를 찾을 수 없습니다.',
   DRUG_EXTERNAL_API_ERROR: '의약품 공공데이터 조회에 실패했습니다. 잠시 후 다시 시도해 주세요.',

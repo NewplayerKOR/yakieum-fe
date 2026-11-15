@@ -84,7 +84,7 @@ export const SHARE_ROLE_LABELS: Record<ShareRole, string> = {
 };
 
 export const SHARE_STATUS_LABELS: Record<ShareStatus, string> = {
-  PENDING: '수락 대기',
+  PENDING: '등록 대기',
   ACCEPTED: '공유 중',
   REVOKED: '권한 회수됨',
 };

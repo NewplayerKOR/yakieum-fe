@@ -559,4 +559,85 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
 
     expect(((await screen.findByLabelText('처방 그룹명 (선택)')) as HTMLInputElement).value).toBe('');
   });
+
+  it('DUR 안전 점검 실행 중(isPending)에는 중앙 차단형 진행 팝업과 progress가 표시되며 Esc/배경 클릭으로 닫히지 않고 완료 시 결과로 전환된다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          entpName: '(주)한국얀센',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: '흰색 정제',
+          efcyQesitm: '해열·진통',
+          itemImageUrl: null,
+          dataSource: 'HYBRID',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    let resolveDurCheck!: (value: medicationService.DurCheckResponse) => void;
+    vi.spyOn(medicationService, 'checkMedicationsDur').mockImplementationOnce(
+      () =>
+        new Promise<medicationService.DurCheckResponse>((resolve) => {
+          resolveDurCheck = resolve;
+        }),
+    );
+
+    const { onOpenChange } = renderDurCheckModal({ canEdit: true });
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '타이레놀' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '담기' }));
+    fireEvent.click(screen.getByRole('button', { name: 'DUR 안전 점검 실행' }));
+
+    const progressDialog = await screen.findByRole('dialog', { name: 'DUR 안전 점검 진행 중' });
+    expect(progressDialog).toHaveAttribute('open');
+    expect(progressDialog).toHaveAttribute('closedby', 'none');
+    expect(
+      screen.getByText(
+        '선택한 처방 약물 1건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'DUR 안전 점검 진행률' })).toBeInTheDocument();
+
+    const parentDialog = screen.getByRole('dialog', { name: '처방전 DUR 일괄 사전 점검' });
+    expect(parentDialog).toHaveAttribute('closedby', 'none');
+
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    progressDialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    resolveDurCheck({
+      profileId: 12,
+      checkedCount: 1,
+      activeMedicationCount: 0,
+      hasDangerWarning: false,
+      hasWarning: false,
+      consultationNotice: '본 의약품 및 DUR 안전 정보는 참고용입니다.',
+      conflicts: [],
+      items: [
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    expect(await screen.findByText('2. 일괄 안전 점검 결과')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(progressDialog).not.toHaveAttribute('open');
+      expect(parentDialog).toHaveAttribute('closedby', 'closerequest');
+    });
+  });
 });

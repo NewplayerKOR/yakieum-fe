@@ -58,11 +58,20 @@ describe('TimePicker 컴포넌트 및 12/24시간 변환', () => {
     expect(screen.getByTestId('time-output')).toHaveTextContent('');
   });
 
-  it('disabled 상태에서는 모든 셀렉트가 비활성화된다', () => {
+  it('disabled 상태에서는 모든 셀렉트가 비활성화되고 비례 폭·tabular-nums 클래스가 적용된다', () => {
     render(<ControlledTimePicker initial="08:00" disabled />);
 
-    expect(screen.getByLabelText('복용 시각')).toBeDisabled();
-    expect(screen.getByLabelText('복용 시')).toBeDisabled();
-    expect(screen.getByLabelText('복용 분')).toBeDisabled();
+    const periodSelect = screen.getByLabelText('복용 시각');
+    const hourSelect = screen.getByLabelText('복용 시');
+    const minuteSelect = screen.getByLabelText('복용 분');
+
+    expect(periodSelect).toBeDisabled();
+    expect(hourSelect).toBeDisabled();
+    expect(minuteSelect).toBeDisabled();
+    expect(periodSelect.className).toContain('min-w-[4.75rem]');
+    expect(hourSelect.className).toContain('min-w-[4rem]');
+    expect(hourSelect.className).toContain('tabular-nums');
+    expect(minuteSelect.className).toContain('min-w-[4rem]');
+    expect(minuteSelect.className).toContain('tabular-nums');
   });
 });

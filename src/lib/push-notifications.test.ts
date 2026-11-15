@@ -49,6 +49,7 @@ describe('Web Push 구독 및 환경 검증 유틸리티', () => {
     const missingKey = getPushEnvironmentStatus();
     expect(missingKey.supported).toBe(false);
     expect(missingKey.issue).toBe('missing-vapid-key');
+    expect(missingKey.message).toContain('알림 서버 연결 키(VITE_VAPID_PUBLIC_KEY)가 설정되지 않아');
 
     vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8');
     const ok = getPushEnvironmentStatus();

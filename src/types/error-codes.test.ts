@@ -20,6 +20,13 @@ describe('표준 ErrorCode 및 에러 메시지 매핑', () => {
     });
 
     expect(getErrorMessage(err)).toBe('다시 알림은 최대 3회까지만 설정할 수 있습니다.');
+
+    const shareErr = new ApiError({
+      status: 400,
+      code: ErrorCode.SHARE_INVITE_INVALID,
+      message: 'expired',
+    });
+    expect(getErrorMessage(shareErr)).toBe('유효하지 않거나 만료된 공유 코드입니다.');
   });
 
   it('매핑되지 않은 에러 코드는 서버 메시지 또는 기본 메시지를 반환한다', () => {

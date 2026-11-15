@@ -89,6 +89,13 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(screen.getByLabelText('생활 슬롯')).toBeInTheDocument();
     expect(screen.getByLabelText('식전/식후 오프셋')).toBeInTheDocument();
     expect(screen.getByLabelText('사용자 지정 시각 (선택)')).toBeInTheDocument();
+    expect(screen.getByText('선택 사항')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('복약 알림 활성화')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('스케줄 유형'), {
       target: { value: 'EXACT_TIME' },

@@ -4,6 +4,7 @@ import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DatePicker,
@@ -532,7 +533,7 @@ export function ScheduleFormModal({
       onOpenChange={handleDialogOpenChange}
       title={editingSchedule ? '복약 스케줄 수정' : '하이브리드 복약 스케줄 등록'}
       description="생활 슬롯, 절대 시각 또는 시간 간격 방식으로 복약 알림을 설정합니다."
-      className="max-w-xl"
+      className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {serverError && (
@@ -615,8 +616,16 @@ export function ScheduleFormModal({
                 </select>
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+              <div className="space-y-2 rounded-xl border border-dashed border-border bg-surface/60 p-3.5 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                  <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                    선택 사항
+                  </Badge>
+                </div>
+                <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                  비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
+                </p>
                 <Controller
                   control={control}
                   name="customPlannedTime"
@@ -625,15 +634,13 @@ export function ScheduleFormModal({
                       id="schedule-custom-time"
                       labelPrefix="사용자 지정"
                       allowClear
+                      ariaDescribedBy="schedule-custom-time-desc"
                       value={field.value ?? ''}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
                     />
                   )}
                 />
-                <p className="text-xs text-caption">
-                  비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
-                </p>
               </div>
             </div>
           ) : (
@@ -697,12 +704,21 @@ export function ScheduleFormModal({
               </div>
 
               {selectedSlotsOrdered.length <= 1 ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                <div className="space-y-2 rounded-xl border border-dashed border-border bg-surface/60 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                    <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                      선택 사항
+                    </Badge>
+                  </div>
+                  <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                    비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
+                  </p>
                   <TimePicker
                     id="schedule-custom-time"
                     labelPrefix="사용자 지정"
                     allowClear
+                    ariaDescribedBy="schedule-custom-time-desc"
                     value={
                       selectedSlotsOrdered[0]
                         ? (slotCustomTimes[selectedSlotsOrdered[0]] ?? '')
@@ -713,18 +729,23 @@ export function ScheduleFormModal({
                       updateSlotCustomTime(targetSlot, nextValue);
                     }}
                   />
-                  <p className="text-xs text-caption">
-                    비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
-                  </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  <p className="text-xs font-medium text-caption">
-                    선택한 슬롯별 사용자 지정 시각 (선택 · 비워 두면 프로필 기본 시각 자동 적용)
+                <div className="space-y-3 rounded-xl border border-dashed border-border bg-surface/60 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      선택한 슬롯별 사용자 지정 시각
+                    </span>
+                    <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                      선택 사항
+                    </Badge>
+                  </div>
+                  <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                    비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {selectedSlotsOrdered.map((slot) => (
-                      <div key={slot} className="space-y-1.5">
+                      <div key={slot} className="min-w-0 space-y-1.5">
                         <Label htmlFor={`schedule-custom-time-${slot}`}>
                           {TIME_SLOT_LABELS[slot]} 사용자 지정 시각 (선택)
                         </Label>
@@ -732,6 +753,7 @@ export function ScheduleFormModal({
                           id={`schedule-custom-time-${slot}`}
                           labelPrefix={TIME_SLOT_LABELS[slot]}
                           allowClear
+                          ariaDescribedBy="schedule-custom-time-desc"
                           value={slotCustomTimes[slot] ?? ''}
                           onChange={(nextValue) => updateSlotCustomTime(slot, nextValue)}
                         />
@@ -984,7 +1006,7 @@ export function ScheduleFormModal({
           htmlFor="schedule-alarm-enabled"
           className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-subtle px-4 py-2.5"
         >
-          <span className="text-sm font-semibold text-foreground">푸시 복약 알림 활성화</span>
+          <span className="text-sm font-semibold text-foreground">복약 알림 활성화</span>
           <input
             id="schedule-alarm-enabled"
             type="checkbox"

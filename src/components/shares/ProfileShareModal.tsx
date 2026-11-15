@@ -178,7 +178,7 @@ export function ProfileShareModal({
       setIssuedInvite(created);
       await queryClient.invalidateQueries({ queryKey: ['shares', profileId] });
     } catch (error) {
-      setModalError(getErrorMessage(error, '초대 코드를 발급하지 못했습니다.'));
+      setModalError(getErrorMessage(error, '공유 코드를 발급하지 못했습니다.'));
     }
   };
 
@@ -202,7 +202,7 @@ export function ProfileShareModal({
       title={profile ? `${profile.name} 프로필 공유 관리` : '프로필 공유 관리'}
       description={
         isOwner
-          ? '초대 코드를 발급하고 공유 중인 보호자의 권한과 미복용 알림 수신 여부를 관리합니다.'
+          ? '공유 코드를 발급하고 이 프로필을 함께 보는 보호자(공유 대상자)의 권한과 미복용 알림 수신 여부를 관리합니다.'
           : '공유 중인 보호자 현황과 본인의 미복용 케어 알림 설정을 확인합니다.'
       }
       className="max-w-2xl"
@@ -222,7 +222,7 @@ export function ProfileShareModal({
           <section className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
-              <h3 className="text-base font-bold text-foreground">보호자 초대 코드 발급</h3>
+              <h3 className="text-base font-bold text-foreground">프로필 공유 코드 발급</h3>
             </div>
 
             <form onSubmit={handleSubmit(onCreateInvite)} noValidate className="space-y-3">
@@ -264,7 +264,7 @@ export function ProfileShareModal({
                 className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5"
               >
                 <span className="text-sm font-medium text-foreground">
-                  초대 대상자 미복용 케어 알림 기본 수신
+                  공유 대상자 미복용 케어 알림 기본 수신
                 </span>
                 <input
                   id="invite-receive-missed"
@@ -275,7 +275,7 @@ export function ProfileShareModal({
               </label>
 
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? '발급 중...' : '초대 코드 발급'}
+                {isSubmitting ? '발급 중...' : '공유 코드 발급'}
               </Button>
             </form>
 
@@ -284,7 +284,7 @@ export function ProfileShareModal({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <span className="block text-xs font-semibold text-sage-foreground">
-                      새로 발급된 초대 코드 ({SHARE_ROLE_LABELS[issuedInvite.shareRole]})
+                      새로 발급된 공유 코드 ({SHARE_ROLE_LABELS[issuedInvite.shareRole]})
                     </span>
                     <span className="font-mono text-lg font-bold tracking-wide text-foreground">
                       {issuedInvite.inviteCode}
@@ -303,7 +303,7 @@ export function ProfileShareModal({
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h3 className="text-base font-bold text-foreground">공유 보호자 및 대기 초대</h3>
+            <h3 className="text-base font-bold text-foreground">공유 대상자 및 대기 중인 코드</h3>
           </div>
 
           {sharesQuery.isLoading ? (
@@ -314,7 +314,7 @@ export function ProfileShareModal({
             </p>
           ) : shares.length === 0 ? (
             <div className="rounded-xl border border-border-subtle bg-subtle px-4 py-5 text-center text-sm text-muted-foreground">
-              아직 공유 중인 보호자나 대기 중인 초대가 없습니다.
+              아직 공유 대상자나 등록 대기 중인 코드가 없습니다.
             </div>
           ) : (
             <ul className="space-y-3">
@@ -333,7 +333,7 @@ export function ProfileShareModal({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="min-w-0 break-words text-sm font-bold text-foreground">
                             {item.status === ShareStatus.PENDING
-                              ? '초대 수락 대기'
+                              ? '공유 등록 대기'
                               : (item.sharedUserName ?? '공유 보호자')}
                           </span>
                           {mine && <Badge variant="taken">내 공유</Badge>}
@@ -382,7 +382,7 @@ export function ProfileShareModal({
                           <UserMinus className="h-4 w-4" aria-hidden="true" />
                           {isOwner
                             ? item.status === ShareStatus.PENDING
-                              ? '초대 취소'
+                              ? '발급 취소'
                               : '권한 회수'
                             : '공유 나가기'}
                         </Button>
