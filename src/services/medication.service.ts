@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
+import { EXTENDED_API_TIMEOUT_MS, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
 import type { DrugWarning } from '@/services/drug.service';
 import type { DosageUnit, DrugWarningType, WarningSeverity } from '@/types/enums';
 
@@ -145,6 +145,7 @@ export function createMedication(
   return apiPost<Medication, CreateMedicationRequest>(
     `/v1/profiles/${profileId}/medications`,
     payload,
+    { timeout: EXTENDED_API_TIMEOUT_MS },
   );
 }
 
@@ -174,5 +175,6 @@ export function checkMedicationsDur(
       itemSeqs,
       includeActiveMedications: payload.includeActiveMedications ?? true,
     },
+    { timeout: EXTENDED_API_TIMEOUT_MS },
   );
 }

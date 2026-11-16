@@ -22,6 +22,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail, DrugSearchItem } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
@@ -32,7 +37,6 @@ import {
   type DurCheckResponse,
 } from '@/services/medication.service';
 import { DosageUnit } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 interface PrescriptionDurCheckModalProps {
   open: boolean;
@@ -89,6 +93,10 @@ export function PrescriptionDurCheckModal({
       if (profileId === null) {
         throw new Error('프로필을 먼저 선택해 주세요.');
       }
+      const offlineMessage = assertOnlineForUnsupportedAction('DUR 안전 점검');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
       return medicationService.checkMedicationsDur(profileId, {
         itemSeqs: candidates.map((c) => c.itemSeq),
         includeActiveMedications,
@@ -101,7 +109,9 @@ export function PrescriptionDurCheckModal({
       setResult(data);
     },
     onError: (error) => {
-      setActionError(getErrorMessage(error, 'DUR 일괄 사전 점검에 실패했습니다.'));
+      setActionError(
+        getOfflineWriteErrorMessage(error, 'DUR 안전 점검', 'DUR 일괄 사전 점검에 실패했습니다.'),
+      );
     },
   });
 
@@ -145,6 +155,12 @@ export function PrescriptionDurCheckModal({
     if (!canEdit || profileId === null) {
       return;
     }
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 상세 조회 및 등록');
+    if (offlineMessage) {
+      setDangerConfirmTarget(null);
+      setActionError(offlineMessage);
+      return;
+    }
     setActionError(null);
     setDangerConfirmTarget(null);
     setLoadingDetailSeq(itemSeq);
@@ -153,7 +169,13 @@ export function PrescriptionDurCheckModal({
       handleClose(false);
       onSelectDrugForRegistration(detail);
     } catch (error) {
-      setActionError(getErrorMessage(error, '등록할 의약품 상세 정보를 불러오지 못했습니다.'));
+      setActionError(
+        getOfflineWriteErrorMessage(
+          error,
+          '의약품 상세 조회',
+          '등록할 의약품 상세 정보를 불러오지 못했습니다.',
+        ),
+      );
     } finally {
       setLoadingDetailSeq(null);
     }
@@ -163,8 +185,15 @@ export function PrescriptionDurCheckModal({
     if (!canEdit || profileId === null || !result) {
       return;
     }
-    const targets = result.items.filter((item) => !registeredSet.has(item.itemSeq));
+    const targets = (result.items ?? []).filter((item) => !registeredSet.has(item.itemSeq));
     if (targets.length === 0) {
+      return;
+    }
+
+    const offlineMessage = assertOnlineForUnsupportedAction('처방 약물 일괄 등록');
+    if (offlineMessage) {
+      setDangerConfirmTarget(null);
+      setActionError(offlineMessage);
       return;
     }
 
@@ -175,6 +204,7 @@ export function PrescriptionDurCheckModal({
     const trimmedGroupName = prescriptionGroupName.trim();
     const succeeded: string[] = [];
     const failedNames: string[] = [];
+    let firstFailureError: unknown = null;
 
     for (const item of targets) {
       try {
@@ -186,7 +216,10 @@ export function PrescriptionDurCheckModal({
           dosageUnit: DosageUnit.TABLET,
         });
         succeeded.push(item.itemSeq);
-      } catch {
+      } catch (error) {
+        if (firstFailureError === null) {
+          firstFailureError = error;
+        }
         failedNames.push(item.itemName);
       }
     }
@@ -199,7 +232,13 @@ export function PrescriptionDurCheckModal({
     }
 
     if (failedNames.length > 0) {
-      setActionError(`일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`);
+      setActionError(
+        getOfflineWriteErrorMessage(
+          firstFailureError,
+          '처방 약물 일괄 등록',
+          `일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`,
+        ),
+      );
     } else if (succeeded.length > 0) {
       handleClose(false);
     }
@@ -228,7 +267,7 @@ export function PrescriptionDurCheckModal({
   };
 
   const unregisteredItems = result
-    ? result.items.filter((item) => !registeredSet.has(item.itemSeq))
+    ? (result.items ?? []).filter((item) => !registeredSet.has(item.itemSeq))
     : [];
 
   return (
@@ -243,6 +282,8 @@ export function PrescriptionDurCheckModal({
       <div className="space-y-5">
         {open && (
           <>
+            <OfflineNotice actionLabel="처방전 DUR 점검 및 일괄 등록" />
+
             <Dialog
               open={open && checkMutation.isPending}
               onOpenChange={() => {}}
@@ -420,16 +461,16 @@ export function PrescriptionDurCheckModal({
 
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                교차 충돌 요약 ({result.conflicts.length}건)
+                교차 충돌 요약 ({(result.conflicts ?? []).length}건)
               </h4>
-              {result.conflicts.length === 0 ? (
+              {(result.conflicts ?? []).length === 0 ? (
                 <div className="flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-3.5 py-2.5 text-xs font-medium text-taken-fg">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>병용금기 또는 효능군 중복 교차 충돌이 감지되지 않았습니다.</span>
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {result.conflicts.map((conflict, idx) => {
+                  {(result.conflicts ?? []).map((conflict, idx) => {
                     const meta = SEVERITY_META[conflict.severity] ?? SEVERITY_META.WARNING;
                     const Icon = meta.Icon;
                     const conflictLabel = WARNING_TYPE_LABELS[conflict.type] ?? conflict.type;
@@ -463,12 +504,13 @@ export function PrescriptionDurCheckModal({
 
             <div className="space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                약품별 상세 경고 ({result.items.length}건)
+                약품별 상세 경고 ({(result.items ?? []).length}건)
               </h4>
               <div className="space-y-2.5">
-                {result.items.map((item) => {
+                {(result.items ?? []).map((item) => {
                   const candidate = candidateBySeq.get(item.itemSeq);
                   const isRegistered = registeredSet.has(item.itemSeq);
+                  const itemWarnings = item.warnings ?? [];
 
                   return (
                     <div
@@ -511,8 +553,8 @@ export function PrescriptionDurCheckModal({
                         )}
                       </div>
 
-                      {item.warnings.length > 0 ? (
-                        <WarningBadges warnings={item.warnings} showDetails />
+                      {itemWarnings.length > 0 ? (
+                        <WarningBadges warnings={itemWarnings} showDetails />
                       ) : (
                         <Badge variant="taken">감지된 DUR·프로필 경고 없음</Badge>
                       )}

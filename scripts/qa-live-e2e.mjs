@@ -66,6 +66,10 @@ function getKstTodayString() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 }
 
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function main() {
   const ts = Date.now();
   const today = getKstTodayString();
@@ -207,6 +211,50 @@ async function main() {
     },
   });
   const seniorProfileId = seniorProfile.json?.data?.profileId;
+
+  // [Phase 08] MISSED -> TAKEN 및 중복 재전송 검증용 당일 경과 시간 스케줄 사전 생성 (1분 주기 스케줄러 대기 최소화)
+  const missedQaProfile = await requestApi('POST', '/v1/profiles', {
+    token: ownerToken,
+    body: {
+      name: '오프라인동기화QA',
+      relationship: 'OTHER',
+      birthDate: '1988-08-08',
+      gender: 'FEMALE',
+      morningSlotTime: '08:00',
+      lunchSlotTime: '12:30',
+      dinnerSlotTime: '18:30',
+      bedtimeSlotTime: '22:30',
+      missedThresholdMinutes: 10,
+    },
+  });
+  const missedQaProfileId = missedQaProfile.json?.data?.profileId;
+  const missedQaMed = await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '오프라인큐테스트약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 5,
+      remainingQuantity: 5,
+    },
+  });
+  const missedQaMedId = missedQaMed.json?.data?.medicationId;
+  const missedQaSched = await requestApi('POST', `/v1/profiles/${missedQaProfileId}/schedules`, {
+    token: ownerToken,
+    body: {
+      medicationId: missedQaMedId,
+      scheduleType: 'EXACT_TIME',
+      customPlannedTime: '00:01',
+      mealTiming: 'ANYTIME',
+      daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+      startDate: today,
+      alarmEnabled: false,
+    },
+  });
+  // 당일(today) On-Demand IntakeLog 보정 생성 유도
+  await requestApi('GET', `/v1/profiles/${missedQaProfileId}/intake-logs?date=${today}`, {
+    token: ownerToken,
+  });
 
   const drugSearch = await requestApi(
     'GET',
@@ -1019,6 +1067,145 @@ async function main() {
     token: ownerToken,
     body: { endpoint: fakeEndpoint },
   });
+
+  // 17. [Phase 08] MISSED -> TAKEN 전이 시 actualTakenAt 보존 및 중복 재전송 400(잔여 수량 중복 미차감) 검증
+  let missedTargetLog = null;
+  for (let attempt = 0; attempt < 33; attempt += 1) {
+    const res = await requestApi(
+      'GET',
+      `/v1/profiles/${missedQaProfileId}/intake-logs?date=${today}`,
+      { token: ownerToken },
+    );
+    const found = (res.json?.data?.logs ?? []).find(
+      (item) => item.scheduleId === missedQaSched.json?.data?.scheduleId,
+    );
+    if (found?.status === 'MISSED') {
+      missedTargetLog = found;
+      break;
+    }
+    await sleep(2000);
+  }
+
+  const clientActualTakenAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  let missedToTakenRes = null;
+  let duplicateTakenRes = null;
+  let medAfterDuplicateRes = null;
+  if (missedTargetLog) {
+    missedToTakenRes = await requestApi(
+      'PATCH',
+      `/v1/profiles/${missedQaProfileId}/intake-logs/${missedTargetLog.logId}/status`,
+      {
+        token: ownerToken,
+        body: {
+          status: 'TAKEN',
+          actualTakenAt: clientActualTakenAt,
+          note: '오프라인 뒤늦은 복용 동기화',
+        },
+      },
+    );
+    duplicateTakenRes = await requestApi(
+      'PATCH',
+      `/v1/profiles/${missedQaProfileId}/intake-logs/${missedTargetLog.logId}/status`,
+      {
+        token: ownerToken,
+        body: {
+          status: 'TAKEN',
+          actualTakenAt: clientActualTakenAt,
+          note: '중복 재전송 방어 검증',
+        },
+      },
+    );
+    medAfterDuplicateRes = await requestApi(
+      'GET',
+      `/v1/profiles/${missedQaProfileId}/medications`,
+      { token: ownerToken },
+    );
+  }
+  const persistedMed = (medAfterDuplicateRes?.json?.data ?? []).find(
+    (m) => m.medicationId === missedQaMedId,
+  );
+  const returnedTakenEpoch = missedToTakenRes?.json?.data?.actualTakenAt
+    ? new Date(missedToTakenRes.json.data.actualTakenAt).getTime()
+    : null;
+  const expectedTakenEpoch = new Date(clientActualTakenAt).getTime();
+
+  record(
+    '21. [Phase 08] MISSED -> TAKEN actualTakenAt 보존 및 중복 재전송 400(remainingQuantity 미차감) 검증',
+    Boolean(missedTargetLog) &&
+      missedToTakenRes?.status === 200 &&
+      missedToTakenRes?.json?.data?.previousStatus === 'MISSED' &&
+      missedToTakenRes?.json?.data?.currentStatus === 'TAKEN' &&
+      returnedTakenEpoch === expectedTakenEpoch &&
+      Number(missedToTakenRes?.json?.data?.medicationRemainingQuantity) === 4 &&
+      duplicateTakenRes?.status === 400 &&
+      duplicateTakenRes?.json?.code === 'INTAKE_INVALID_STATUS_TRANSITION' &&
+      Number(persistedMed?.remainingQuantity) === 4,
+    {
+      missedLogId: missedTargetLog?.logId ?? null,
+      previousStatus: missedToTakenRes?.json?.data?.previousStatus ?? null,
+      currentStatus: missedToTakenRes?.json?.data?.currentStatus ?? null,
+      clientActualTakenAt,
+      returnedActualTakenAt: missedToTakenRes?.json?.data?.actualTakenAt ?? null,
+      duplicateStatus: duplicateTakenRes?.status ?? null,
+      duplicateCode: duplicateTakenRes?.json?.code ?? null,
+      remainingAfterDuplicate: persistedMed?.remainingQuantity ?? null,
+    },
+  );
+
+  // 18. [Phase 08] Tier 1(검색) -> Tier 2(dur-check·약물 등록) -> Tier 3(상세) 선택적 조회 회귀 검증
+  const tier1Search = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('타이레놀')}&etcOtc=ALL&includeCanceled=false&page=0&size=5`,
+    { token: ownerToken },
+  );
+  const tier1First = tier1Search.json?.data?.content?.[0];
+  const tier2DurCheck = tier1First
+    ? await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications/dur-check`, {
+        token: ownerToken,
+        body: { itemSeqs: [tier1First.itemSeq], includeActiveMedications: true },
+      })
+    : null;
+  const tier2CreateMed = tier1First
+    ? await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications`, {
+        token: ownerToken,
+        body: {
+          itemSeq: tier1First.itemSeq,
+          displayName: tier1First.itemName,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+        },
+      })
+    : null;
+  const tier3Detail = tier1First
+    ? await requestApi(
+        'GET',
+        `/v1/drugs/${tier1First.itemSeq}?profileId=${missedQaProfileId}`,
+        { token: ownerToken },
+      )
+    : null;
+
+  record(
+    '22. [Phase 08] Tier 1(drugs/search) -> Tier 2(dur-check·등록) -> Tier 3(drugs/{itemSeq}) 선택적 조회 회귀 검증',
+    tier1Search.status === 200 &&
+      Boolean(tier1First?.itemSeq) &&
+      Boolean(tier1First?.dataSource) &&
+      tier2DurCheck?.status === 200 &&
+      Array.isArray(tier2DurCheck?.json?.data?.items) &&
+      tier2CreateMed?.status === 201 &&
+      Boolean(tier2CreateMed?.json?.data?.medicationId) &&
+      tier3Detail?.status === 200 &&
+      tier3Detail?.json?.data?.itemSeq === tier1First?.itemSeq &&
+      Boolean(tier3Detail?.json?.data?.consultationNotice) &&
+      Array.isArray(tier3Detail?.json?.data?.warnings),
+    {
+      tier1ItemSeq: tier1First?.itemSeq ?? null,
+      tier1DataSource: tier1First?.dataSource ?? null,
+      tier2DurStatus: tier2DurCheck?.status ?? null,
+      tier2MedStatus: tier2CreateMed?.status ?? null,
+      tier3DetailStatus: tier3Detail?.status ?? null,
+      tier3HasConsultationNotice: Boolean(tier3Detail?.json?.data?.consultationNotice),
+    },
+  );
 
   const logoutRes = await requestApi('POST', '/v1/auth/logout', {
     token: ownerToken,

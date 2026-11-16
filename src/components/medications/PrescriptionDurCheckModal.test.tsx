@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrescriptionDurCheckModal } from '@/components/medications/PrescriptionDurCheckModal';
 import * as drugService from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
@@ -639,5 +639,56 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
       expect(progressDialog).not.toHaveAttribute('open');
       expect(parentDialog).toHaveAttribute('closedby', 'closerequest');
     });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+  });
+
+  it('오프라인 상태에서 DUR 점검 실행 시도 시 비차단 안내 메시지를 노출하고 API를 호출하지 않는다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: null,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          entpName: '한국얀센',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: null,
+          efcyQesitm: null,
+          itemImageUrl: null,
+          dataSource: 'PERMIT_INFO',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    const durSpy = vi.spyOn(medicationService, 'checkMedicationsDur');
+
+    renderDurCheckModal();
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '타이레놀' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '담기' }));
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'DUR 안전 점검 실행' }));
+
+    expect(
+      await screen.findByText(
+        '현재 오프라인 상태여서 DUR 안전 점검 작업을 진행할 수 없습니다. 입력 내용은 유지되며, 연결이 복구된 뒤 다시 시도해 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(durSpy).not.toHaveBeenCalled();
   });
 });

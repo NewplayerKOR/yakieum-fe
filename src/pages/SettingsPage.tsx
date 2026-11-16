@@ -19,11 +19,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
 import { useAuth } from '@/lib/auth';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import * as pushNotifications from '@/lib/push-notifications';
 import { usePwaInstall } from '@/lib/pwa';
 import * as userService from '@/services/user.service';
-import { getErrorMessage } from '@/types/error-codes';
 
 const TIMEZONE_OPTIONS = [
   { value: 'Asia/Seoul', label: '한국 표준시 (Asia/Seoul)' },
@@ -109,7 +113,13 @@ export function SettingsPage() {
   }, [me, reset]);
 
   const updateMutation = useMutation({
-    mutationFn: (payload: SettingsFormValues) => userService.updateMyInfo(payload),
+    mutationFn: async (payload: SettingsFormValues) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('내 정보 및 알림 설정 저장');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return userService.updateMyInfo(payload);
+    },
     onSuccess: async (updated) => {
       queryClient.setQueryData(['users', 'me'], updated);
       await refreshUser();
@@ -133,18 +143,27 @@ export function SettingsPage() {
     onError: (error) => {
       setStatusMessage({
         type: 'error',
-        text: getErrorMessage(error, '설정을 저장하지 못했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '내 정보 및 알림 설정 저장',
+          '설정을 저장하지 못했습니다.',
+        ),
       });
     },
   });
 
   const onSubmit = async (values: SettingsFormValues) => {
     setStatusMessage(null);
-    await updateMutation.mutateAsync(values);
+    await updateMutation.mutateAsync(values).catch(() => {});
   };
 
   const handleSubscribePush = async () => {
     setPushMessage(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('기기 알림 받기 설정');
+    if (offlineMessage) {
+      setPushMessage({ type: 'error', text: offlineMessage });
+      return;
+    }
     setPushBusy(true);
     try {
       await pushNotifications.subscribeWebPush();
@@ -158,7 +177,11 @@ export function SettingsPage() {
       setPushEnv(pushNotifications.getPushEnvironmentStatus());
       setPushMessage({
         type: 'error',
-        text: getErrorMessage(error, '이 기기의 알림 설정에 실패했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '기기 알림 받기 설정',
+          '이 기기의 알림 설정에 실패했습니다.',
+        ),
       });
     } finally {
       setPushBusy(false);
@@ -167,6 +190,11 @@ export function SettingsPage() {
 
   const handleUnsubscribePush = async () => {
     setPushMessage(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('기기 알림 받기 해제');
+    if (offlineMessage) {
+      setPushMessage({ type: 'error', text: offlineMessage });
+      return;
+    }
     setPushBusy(true);
     try {
       await pushNotifications.unsubscribeWebPush();
@@ -178,7 +206,11 @@ export function SettingsPage() {
     } catch (error) {
       setPushMessage({
         type: 'error',
-        text: getErrorMessage(error, '기기 알림 해제에 실패했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '기기 알림 받기 해제',
+          '기기 알림 해제에 실패했습니다.',
+        ),
       });
     } finally {
       setPushBusy(false);
@@ -199,6 +231,8 @@ export function SettingsPage() {
           내 계정 정보, 전체 알림 수신 여부 및 화면 테마를 관리합니다.
         </p>
       </section>
+
+      <OfflineNotice actionLabel="내 정보 및 기기 알림 설정 저장" />
 
       <Card>
         <CardHeader>

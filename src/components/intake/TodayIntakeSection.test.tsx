@@ -1,10 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  OFFLINE_QUEUED_BADGE_TEXT,
+  clearOfflineIntakeQueue,
+  readOfflineIntakeQueue,
+} from '@/lib/offline-intake-queue';
 import * as intakeService from '@/services/intake.service';
 import type { IntakeChecklistResponse } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
+import { ApiError, ErrorCode, TransientErrorCode } from '@/types/error-codes';
 import { TodayIntakeSection } from './TodayIntakeSection';
 
 function createChecklist(
@@ -54,7 +60,22 @@ function renderSection(
 describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    clearOfflineIntakeQueue();
+    localStorage.clear();
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
     vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    clearOfflineIntakeQueue();
+    localStorage.clear();
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
   });
 
   it('시간순 복약 카드와 공동 간병 checkedByUserName을 표시하고 원터치 먹었어요(TAKEN)를 처리한다', async () => {
@@ -345,5 +366,144 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
 
     const pillImage = screen.getByRole('img', { name: '코싹정' });
     expect(pillImage).toHaveAttribute('src', 'https://nedrug.mfds.go.kr/img/pill-cossak.jpg');
+  });
+
+  it('오프라인 상태에서 복약 체크 시 임시 큐잉·낙관적 요약/배지 표시 후 [지금 동기화]로 반영한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 1301,
+        scheduleId: 501,
+        medicationId: 231,
+        medicationDisplayName: '저녁 혈압약',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'DINNER',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-13T19:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    const updateSpy = vi
+      .spyOn(intakeService, 'updateIntakeStatus')
+      .mockResolvedValue({
+        logId: 1301,
+        previousStatus: 'PENDING',
+        currentStatus: 'TAKEN',
+        actualTakenAt: '2026-11-13T19:02:00+09:00',
+        checkedByUserId: 1,
+        checkedByUserName: '홍길동',
+        medicationRemainingQuantity: 10,
+        lowStockWarning: false,
+      });
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+
+    const { invalidateSpy } = renderSection(true);
+    expect(await screen.findByText('저녁 혈압약')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '먹었어요' }));
+
+    expect(
+      await screen.findByText(/오프라인 상태에서 복용 완료로 임시 저장했습니다/),
+    ).toBeInTheDocument();
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(OFFLINE_QUEUED_BADGE_TEXT)).toBeInTheDocument();
+    expect(
+      screen.getByText('오프라인 임시 저장 1건 · 연결 복구 시 자동 반영됩니다.'),
+    ).toBeInTheDocument();
+    expect(readOfflineIntakeQueue()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '복용 취소' })).toBeInTheDocument();
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: '지금 동기화' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(12, 1301, {
+        status: 'TAKEN',
+        actualTakenAt: expect.any(String),
+      });
+    });
+    await waitFor(() => {
+      expect(readOfflineIntakeQueue()).toHaveLength(0);
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
+    expect(
+      await screen.findByText('오프라인 복약 기록 1건을 서버에 반영했습니다.'),
+    ).toBeInTheDocument();
+  });
+
+  it('일시 네트워크 오류 시 큐에 저장하고 online 복구 시 400 INTAKE_INVALID_STATUS_TRANSITION도 성공처럼 Dequeue한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 1302,
+        scheduleId: 502,
+        medicationId: 232,
+        medicationDisplayName: '취침 영양제',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'CAPSULE',
+        timeSlot: 'BEDTIME',
+        mealTiming: 'ANYTIME',
+        scheduledDateTime: '2026-11-13T22:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    const updateSpy = vi
+      .spyOn(intakeService, 'updateIntakeStatus')
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 0,
+          code: TransientErrorCode.NETWORK_ERROR,
+          message: 'Network Error',
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 400,
+          code: ErrorCode.INTAKE_INVALID_STATUS_TRANSITION,
+          message: '이미 처리된 상태 전환입니다.',
+        }),
+      );
+
+    const { invalidateSpy } = renderSection(true);
+    expect(await screen.findByText('취침 영양제')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '먹었어요' }));
+
+    expect(await screen.findByText(OFFLINE_QUEUED_BADGE_TEXT)).toBeInTheDocument();
+    expect(readOfflineIntakeQueue()).toHaveLength(1);
+
+    window.dispatchEvent(new Event('online'));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledTimes(2);
+      expect(readOfflineIntakeQueue()).toHaveLength(0);
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
   });
 });

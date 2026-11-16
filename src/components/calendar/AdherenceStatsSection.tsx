@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
+import { useOptionalAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import * as statisticsService from '@/services/statistics.service';
 import { addDaysToDateKey, getMonthDateRange } from '@/services/statistics.service';
 import { getErrorMessage } from '@/types/error-codes';
@@ -35,6 +37,7 @@ export function AdherenceStatsSection({
   calendarMonth,
   todayKey,
 }: AdherenceStatsSectionProps) {
+  const userId = useOptionalAuth()?.user?.userId ?? null;
   const initialRange = getMonthDateRange(calendarYear, calendarMonth);
   const [preset, setPreset] = useState<PeriodPreset>('month');
   const [customStartDate, setCustomStartDate] = useState(initialRange.startDate);
@@ -78,11 +81,20 @@ export function AdherenceStatsSection({
       resolvedRange.endDate,
     ],
     queryFn: () =>
-      statisticsService.getAdherenceStatistics(
-        profileId,
-        resolvedRange.startDate,
-        resolvedRange.endDate,
-      ),
+      fetchWithSnapshotFallback({
+        scope: {
+          userId,
+          profileId,
+          resource: 'adherence',
+          variant: `${resolvedRange.startDate}:${resolvedRange.endDate}`,
+        },
+        fetcher: () =>
+          statisticsService.getAdherenceStatistics(
+            profileId,
+            resolvedRange.startDate,
+            resolvedRange.endDate,
+          ),
+      }),
     enabled: isRangeValid,
   });
 

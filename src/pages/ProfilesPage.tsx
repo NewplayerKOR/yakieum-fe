@@ -13,7 +13,12 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
 import { TimePicker } from '@/components/ui/time-picker';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import { getLocalDateString } from '@/services/intake.service';
 import * as profileService from '@/services/profile.service';
@@ -126,6 +131,12 @@ function ProfileFormModal({
       return;
     }
     setServerError(null);
+    const actionLabel = editingDetail ? '프로필 수정' : '새 프로필 등록';
+    const offlineMessage = assertOnlineForUnsupportedAction(actionLabel);
+    if (offlineMessage) {
+      setServerError(offlineMessage);
+      return;
+    }
     const trimmedAllergyMemo = values.allergyMemo?.trim() ?? '';
     const payload = {
       name: values.name,
@@ -152,7 +163,13 @@ function ProfileFormModal({
       }
       onOpenChange(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, '프로필 저장에 실패했습니다.'));
+      setServerError(
+        getOfflineWriteErrorMessage(
+          error,
+          editingDetail ? '프로필 수정' : '새 프로필 등록',
+          '프로필 저장에 실패했습니다.',
+        ),
+      );
     }
   };
 
@@ -178,6 +195,10 @@ function ProfileFormModal({
       className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {!readOnly && (
+          <OfflineNotice actionLabel={editingDetail ? '프로필 수정' : '새 프로필 등록'} />
+        )}
+
         {serverError && (
           <div
             role="alert"
@@ -462,7 +483,13 @@ export function ProfilesPage() {
   };
 
   const deleteMutation = useMutation({
-    mutationFn: (profileId: number) => profileService.deleteProfile(profileId),
+    mutationFn: async (profileId: number) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('프로필 삭제');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return profileService.deleteProfile(profileId);
+    },
     onSuccess: async (_data, deletedId) => {
       const remaining = profiles.filter((p) => p.profileId !== deletedId);
       await queryClient.invalidateQueries({ queryKey: ['profiles'] });
@@ -480,7 +507,7 @@ export function ProfilesPage() {
       setDeleteTarget(null);
       setFeedback({
         type: 'error',
-        text: getErrorMessage(error, '프로필을 삭제하지 못했습니다.'),
+        text: getOfflineWriteErrorMessage(error, '프로필 삭제', '프로필을 삭제하지 못했습니다.'),
       });
     },
   });

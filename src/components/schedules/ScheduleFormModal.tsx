@@ -16,6 +16,11 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TimePicker } from '@/components/ui/time-picker';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { getLocalDateString } from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
@@ -32,7 +37,6 @@ import {
   type IntakeSchedule,
 } from '@/services/schedule.service';
 import { MealTiming, ScheduleType, TimeSlot } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 const dayEnum = z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
 const timeSlotEnum = z.enum([
@@ -413,6 +417,12 @@ export function ScheduleFormModal({
 
   const onSubmit = async (values: ScheduleFormValues) => {
     setServerError(null);
+    const actionLabel = editingSchedule ? '복약 스케줄 수정' : '복약 스케줄 등록';
+    const offlineMessage = assertOnlineForUnsupportedAction(actionLabel);
+    if (offlineMessage) {
+      setServerError(offlineMessage);
+      return;
+    }
 
     if (editingSchedule) {
       const isTimeSlot = values.scheduleType === ScheduleType.TIME_SLOT;
@@ -439,7 +449,9 @@ export function ScheduleFormModal({
         onSaved(saved, false);
         handleDialogOpenChange(false);
       } catch (error) {
-        setServerError(getErrorMessage(error, '스케줄 저장에 실패했습니다.'));
+        setServerError(
+          getOfflineWriteErrorMessage(error, '복약 스케줄 수정', '스케줄 저장에 실패했습니다.'),
+        );
       }
       return;
     }
@@ -514,7 +526,11 @@ export function ScheduleFormModal({
       }
       handleDialogOpenChange(false);
     } catch (error) {
-      const baseMessage = getErrorMessage(error, '스케줄 저장에 실패했습니다.');
+      const baseMessage = getOfflineWriteErrorMessage(
+        error,
+        '복약 스케줄 등록',
+        '스케줄 저장에 실패했습니다.',
+      );
       setServerError(
         isBatchRequest
           ? `${baseMessage} (원자적 일괄 등록 오류로 전체 항목이 저장되지 않고 롤백되었습니다.)`
@@ -536,6 +552,8 @@ export function ScheduleFormModal({
       className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <OfflineNotice actionLabel={editingSchedule ? '복약 스케줄 수정' : '복약 스케줄 등록'} />
+
         {serverError && (
           <div
             role="alert"

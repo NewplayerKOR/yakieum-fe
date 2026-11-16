@@ -1,9 +1,36 @@
-import { CalendarDays, CheckCircle2, Pill, Settings } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { CalendarDays, CheckCircle2, Pill, Settings, WifiOff } from 'lucide-react';
+import { useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { ProfileSwitcher } from '@/components/layout/ProfileSwitcher';
+import { useOptionalAuth } from '@/lib/auth';
+import {
+  resolveQueueUserScope,
+  useOfflineIntakeAutoSync,
+} from '@/lib/offline-intake-queue';
+import {
+  isSnapshotFallbackActive,
+  resetSnapshotFallbackFlags,
+  subscribeSnapshotFallback,
+} from '@/lib/offline-snapshots';
 import { cn } from '@/lib/utils';
+
+const OFFLINE_BANNER_MESSAGE =
+  '오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다';
+
+function subscribeNetworkOnline(listener: () => void): () => void {
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+
+function getNetworkOnlineSnapshot(): boolean {
+  return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+}
 
 const NAV_ITEMS = [
   { to: '/', label: '오늘 복약', Icon: CheckCircle2, end: true },
@@ -13,9 +40,30 @@ const NAV_ITEMS = [
 ];
 
 /**
- * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 모바일 하단 탭 바 공통 셸
+ * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 연결 상태 배너 + 모바일 하단 탭 바 공통 셸
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const queryClient = useContext(QueryClientContext);
+  const auth = useOptionalAuth();
+  useOfflineIntakeAutoSync(resolveQueueUserScope(auth), queryClient);
+  const isOnline = useSyncExternalStore(subscribeNetworkOnline, getNetworkOnlineSnapshot);
+  const isFallbackActive = useSyncExternalStore(
+    subscribeSnapshotFallback,
+    isSnapshotFallbackActive,
+  );
+  const showOfflineBanner = !isOnline || isFallbackActive;
+
+  useEffect(() => {
+    const handleOnlineRecovery = () => {
+      resetSnapshotFallbackFlags();
+      void queryClient?.invalidateQueries();
+    };
+    window.addEventListener('online', handleOnlineRecovery);
+    return () => {
+      window.removeEventListener('online', handleOnlineRecovery);
+    };
+  }, [queryClient]);
+
   return (
     <div className="min-h-dvh bg-canvas text-foreground">
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
@@ -56,6 +104,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ThemeToggle compact />
           </div>
         </div>
+        {showOfflineBanner && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-t border-warning-border/40 bg-warning-bg text-warning-fg"
+          >
+            <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-2 text-xs font-medium sm:px-6 sm:text-sm">
+              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{OFFLINE_BANNER_MESSAGE}</span>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-28 sm:px-6 md:pt-8 md:pb-12">

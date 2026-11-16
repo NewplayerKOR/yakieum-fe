@@ -8,10 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import * as shareService from '@/services/share.service';
 import type { AcceptShareInviteResponse } from '@/services/share.service';
-import { getErrorMessage } from '@/types/error-codes';
 
 const acceptInviteSchema = z.object({
   inviteCode: z
@@ -64,6 +68,11 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
 
   const onSubmit = async (values: AcceptInviteFormValues) => {
     setServerError(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('공유 코드 등록');
+    if (offlineMessage) {
+      setServerError(offlineMessage);
+      return;
+    }
     try {
       const accepted = await shareService.acceptShareInvite({
         inviteCode: values.inviteCode,
@@ -74,7 +83,9 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
       onAccepted(accepted);
       onOpenChange(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, '공유 코드 등록에 실패했습니다.'));
+      setServerError(
+        getOfflineWriteErrorMessage(error, '공유 코드 등록', '공유 코드 등록에 실패했습니다.'),
+      );
     }
   };
 
@@ -86,6 +97,8 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
       description="가족이나 보호자에게 전달받은 PL-XXXX-XXXX 형식의 공유 코드를 입력하면, 해당 프로필을 함께 확인·관리할 수 있습니다."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <OfflineNotice actionLabel="공유 코드 등록" />
+
         {serverError && (
           <div
             role="alert"

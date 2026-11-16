@@ -24,6 +24,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { useOptionalAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail } from '@/services/drug.service';
@@ -38,6 +44,7 @@ const UNGROUPED_FILTER = '';
 
 export function MedicationsPage() {
   const queryClient = useQueryClient();
+  const userId = useOptionalAuth()?.user?.userId ?? null;
   const { selectedProfile, selectedProfileId } = useProfileContext();
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -85,19 +92,36 @@ export function MedicationsPage() {
 
   const allMedicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId],
-    queryFn: () => medicationService.getMedications(selectedProfileId!, true),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId: selectedProfileId, resource: 'medications', variant: 'active' },
+        fetcher: () => medicationService.getMedications(selectedProfileId!, true),
+      }),
     enabled: selectedProfileId !== null,
   });
 
   const groupsQuery = useQuery({
     queryKey: ['medications', selectedProfileId, 'groups'],
-    queryFn: () => medicationService.getMedicationGroups(selectedProfileId!, true),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId: selectedProfileId, resource: 'medication-groups' },
+        fetcher: () => medicationService.getMedicationGroups(selectedProfileId!, true),
+      }),
     enabled: selectedProfileId !== null,
   });
 
   const filteredMedicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId, 'list', groupFilter],
-    queryFn: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: {
+          userId,
+          profileId: selectedProfileId,
+          resource: 'medications',
+          variant: `group:${groupFilter}`,
+        },
+        fetcher: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
+      }),
     enabled: selectedProfileId !== null && isGroupFiltered,
   });
 
@@ -142,8 +166,13 @@ export function MedicationsPage() {
   const hasMedicationWarning = allMedicationWarnings.length > 0;
 
   const deleteMutation = useMutation({
-    mutationFn: (medicationId: number) =>
-      medicationService.deleteMedication(selectedProfileId!, medicationId),
+    mutationFn: async (medicationId: number) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('복용 약물 비활성화');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return medicationService.deleteMedication(selectedProfileId!, medicationId);
+    },
     onSuccess: async () => {
       await invalidateMedicationDependents();
       setDeleteTarget(null);
@@ -154,7 +183,11 @@ export function MedicationsPage() {
       setDeleteTarget(null);
       setFeedback({
         type: 'error',
-        text: getErrorMessage(error, '약물 비활성화에 실패했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '복용 약물 비활성화',
+          '약물 비활성화에 실패했습니다.',
+        ),
       });
     },
   });
@@ -185,13 +218,22 @@ export function MedicationsPage() {
 
   const handleViewDrugDetail = async (itemSeq: string) => {
     setFeedback(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 상세 조회');
+    if (offlineMessage) {
+      setFeedback({ type: 'error', text: offlineMessage });
+      return;
+    }
     try {
       const detail = await drugService.getDrugDetail(itemSeq, selectedProfileId);
       setDetailTarget(detail);
     } catch (error) {
       setFeedback({
         type: 'error',
-        text: getErrorMessage(error, '의약품 상세 정보를 불러오지 못했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '의약품 상세 조회',
+          '의약품 상세 정보를 불러오지 못했습니다.',
+        ),
       });
     }
   };

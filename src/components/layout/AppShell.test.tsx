@@ -1,0 +1,202 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
+import { AppShell } from '@/components/layout/AppShell';
+import { AuthProvider } from '@/lib/auth';
+import { resetSnapshotFallbackFlags } from '@/lib/offline-snapshots';
+import { ThemeProvider } from '@/lib/theme';
+import * as authService from '@/services/auth.service';
+import * as intakeService from '@/services/intake.service';
+import * as medicationService from '@/services/medication.service';
+import * as profileService from '@/services/profile.service';
+import * as userService from '@/services/user.service';
+import { ApiError, TransientErrorCode } from '@/types/error-codes';
+
+describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온라인 복구', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetSnapshotFallbackFlags();
+  });
+
+  afterEach(() => {
+    resetSnapshotFallbackFlags();
+  });
+
+  it('온라인 정상 상태에서는 배너를 숨기고, offline/스냅샷 폴백 시 배너를 표시한 뒤 online 복구 시 활성 쿼리를 재조회한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValue({
+      accessToken: 'token-123',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-15T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-01-01',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValue({
+      profileId: 10,
+      ownerUserId: 1,
+      name: '홍길동',
+      relationship: 'SELF',
+      birthDate: '1990-01-01',
+      age: 36,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'MALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
+
+    const checklistInitial = {
+      profileId: 10,
+      profileName: '홍길동',
+      date: '2026-11-15',
+      summary: {
+        totalCount: 1,
+        takenCount: 0,
+        pendingCount: 1,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 701,
+          scheduleId: 301,
+          medicationId: 201,
+          medicationDisplayName: '아모잘탄정',
+          medicationGroupName: '고혈압약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET' as const,
+          timeSlot: 'MORNING' as const,
+          mealTiming: 'AFTER_MEAL' as const,
+          scheduledDateTime: '2026-11-15T08:00:00+09:00',
+          status: 'PENDING' as const,
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    };
+    const checklistUpdated = {
+      ...checklistInitial,
+      summary: {
+        ...checklistInitial.summary,
+        takenCount: 1,
+        pendingCount: 0,
+      },
+      logs: [
+        {
+          ...checklistInitial.logs[0],
+          status: 'TAKEN' as const,
+        },
+      ],
+    };
+
+    const getIntakeSpy = vi
+      .spyOn(intakeService, 'getIntakeLogs')
+      .mockResolvedValueOnce(checklistInitial)
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 503,
+          code: TransientErrorCode.HTTP_503,
+          message: 'Service Unavailable',
+        }),
+      )
+      .mockResolvedValueOnce(checklistUpdated);
+
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <Routes>
+                <Route element={<ProtectedRoute />}>
+                  <Route
+                    path="/"
+                    element={
+                      <AppShell>
+                        <TodayIntakeSection profileId={10} canEdit />
+                      </AppShell>
+                    }
+                  />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('아모잘탄정')).toBeInTheDocument();
+    expect(
+      screen.queryByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),
+    ).not.toBeInTheDocument();
+
+    // 503 일시 장애 발생 시 스냅샷 데이터로 폴백 유지 및 배너 노출
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['intake-logs', 10] });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText('아모잘탄정')).toBeInTheDocument();
+
+    // 오프라인 전환 후 online 복구 시 활성 쿼리 자동 재조회 및 배너 해제
+    onLineSpy.mockReturnValue(false);
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'));
+    });
+
+    onLineSpy.mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    await waitFor(() => {
+      expect(getIntakeSpy).toHaveBeenCalledTimes(3);
+      expect(
+        screen.queryByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),
+      ).not.toBeInTheDocument();
+    });
+    expect(invalidateSpy).toHaveBeenCalled();
+  });
+});

@@ -1,9 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ChevronLeft, ChevronRight, Pill, Search } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Pill, RefreshCw, Search } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import {
   DRUG_CLASSIFICATION_FILTER_LABELS,
@@ -11,7 +16,6 @@ import {
   type DrugSearchItem,
 } from '@/services/drug.service';
 import { DrugClassificationFilter } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 interface DrugSearchPanelProps {
   active: boolean;
@@ -65,6 +69,11 @@ export function DrugSearchPanel({
       setValidationError('검색어는 2자 이상 입력해 주세요.');
       return;
     }
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 검색');
+    if (offlineMessage) {
+      setValidationError(offlineMessage);
+      return;
+    }
     setValidationError(null);
     setPage(0);
     setSubmittedKeyword(trimmed);
@@ -83,43 +92,56 @@ export function DrugSearchPanel({
     onSearchResultsChange?.();
   };
 
-  const renderItemBody = (item: DrugSearchItem) => (
-    <>
-      {item.itemImageUrl ? (
-        <img
-          src={item.itemImageUrl}
-          alt={item.itemName}
-          className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
-        />
-      ) : (
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary">
-          <Pill className="h-5 w-5" aria-hidden="true" />
-        </div>
-      )}
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="min-w-0 break-words font-semibold text-foreground sm:truncate">
-            {item.itemName}
+  const renderItemBody = (item: DrugSearchItem) => {
+    const trimmedImageUrl = item.itemImageUrl?.trim() || null;
+    const trimmedEtcOtcName = item.etcOtcName?.trim() || null;
+    const trimmedEntpName = item.entpName?.trim() || null;
+    const trimmedIngredient = item.mainIngredient?.trim() || null;
+    const trimmedChart = item.chart?.trim() || null;
+    const trimmedEfcy = item.efcyQesitm?.trim() || null;
+
+    return (
+      <>
+        {trimmedImageUrl ? (
+          <img
+            src={trimmedImageUrl}
+            alt={item.itemName}
+            className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
+          />
+        ) : (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary">
+            <Pill className="h-5 w-5" aria-hidden="true" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="min-w-0 break-words font-semibold text-foreground sm:truncate">
+              {item.itemName}
+            </p>
+            {trimmedEtcOtcName && <Badge variant="outline">{trimmedEtcOtcName}</Badge>}
+            <Badge variant="default">
+              {DRUG_DATA_SOURCE_LABELS[item.dataSource] ?? item.dataSource}
+            </Badge>
+          </div>
+          <p className="truncate text-xs text-muted-foreground">
+            {trimmedEntpName ?? '제조사 정보 없음'}
+            {trimmedIngredient ? ` · 주성분: ${trimmedIngredient}` : ''}
           </p>
-          {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
-          <Badge variant="default">
-            {DRUG_DATA_SOURCE_LABELS[item.dataSource] ?? item.dataSource}
-          </Badge>
+          {trimmedChart && (
+            <p className="truncate text-xs text-muted-foreground">성상: {trimmedChart}</p>
+          )}
+          <p className="truncate text-xs text-muted-foreground">
+            {trimmedEfcy ?? '상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'}
+          </p>
         </div>
-        <p className="truncate text-xs text-muted-foreground">
-          {item.entpName ?? '제조사 정보 없음'}
-          {item.mainIngredient ? ` · 주성분: ${item.mainIngredient}` : ''}
-        </p>
-        {item.chart && <p className="truncate text-xs text-muted-foreground">성상: {item.chart}</p>}
-        <p className="truncate text-xs text-muted-foreground">
-          {item.efcyQesitm ?? '상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'}
-        </p>
-      </div>
-    </>
-  );
+      </>
+    );
+  };
 
   return (
     <div className="space-y-3">
+      <OfflineNotice actionLabel="의약품 온라인 검색" />
+
       <div role="search" aria-label="의약품 통합 검색">
         <form onSubmit={handleSearch} className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -193,10 +215,32 @@ export function DrugSearchPanel({
       {searchQuery.isError && (
         <div
           role="alert"
-          className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
         >
-          {getErrorMessage(searchQuery.error, '의약품 검색에 실패했습니다.')}
+          <span className="min-w-0 flex-1 break-words">
+            {getOfflineWriteErrorMessage(
+              searchQuery.error,
+              '의약품 검색',
+              '의약품 검색에 실패했습니다.',
+            )}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={searchQuery.isFetching}
+            onClick={() => void searchQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            다시 시도
+          </Button>
         </div>
+      )}
+
+      {searchQuery.isFetching && !searchQuery.isLoading && (
+        <p className="text-xs font-medium text-muted-foreground" role="status">
+          최신 검색 결과를 확인하는 중...
+        </p>
       )}
 
       <div className={`${listMaxHeightClass} space-y-2 overflow-y-auto`}>

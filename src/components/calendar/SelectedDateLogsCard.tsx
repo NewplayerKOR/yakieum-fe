@@ -10,9 +10,21 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useOptionalAuth } from '@/lib/auth';
+import {
+  OFFLINE_QUEUED_BADGE_TEXT,
+  applyOptimisticIntakeQueue,
+  executeOrQueueIntakeStatus,
+  formatManualSyncFeedback,
+  formatQueuedStatusFeedback,
+  resolveQueueUserScope,
+  useOfflineIntakeQueue,
+} from '@/lib/offline-intake-queue';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import * as intakeService from '@/services/intake.service';
 import { INTAKE_STATUS_META, formatIsoTime, type UpdateIntakeStatusRequest } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
@@ -33,19 +45,39 @@ export function SelectedDateLogsCard({
   selectedDate,
   canEdit,
 }: SelectedDateLogsCardProps) {
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.userId ?? null;
+  const queueUserScope = resolveQueueUserScope(auth);
   const queryClient = useQueryClient();
+  const {
+    queuedItems: queuedOfflineItems,
+    isSyncing: isQueueSyncing,
+    syncNow: syncOfflineQueueNow,
+  } = useOfflineIntakeQueue({
+    userId: queueUserScope,
+    profileId,
+    queryClient,
+  });
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
 
   const checklistQuery = useQuery({
     queryKey: ['intake-logs', profileId, selectedDate],
-    queryFn: () => intakeService.getIntakeLogs(profileId, selectedDate),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId, resource: 'intake-logs', variant: selectedDate },
+        fetcher: () => intakeService.getIntakeLogs(profileId, selectedDate),
+      }),
   });
 
   const medicationsQuery = useQuery({
     queryKey: ['medications', profileId],
-    queryFn: () => medicationService.getMedications(profileId, true),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId, resource: 'medications', variant: 'active' },
+        fetcher: () => medicationService.getMedications(profileId, true),
+      }),
   });
 
   const medicationsById = useMemo(() => {
@@ -58,8 +90,19 @@ export function SelectedDateLogsCard({
 
   const statusMutation = useMutation({
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
-      intakeService.updateIntakeStatus(profileId, logId, payload),
-    onSuccess: async (result) => {
+      executeOrQueueIntakeStatus({
+        userId: queueUserScope,
+        profileId,
+        logId,
+        payload,
+      }),
+    onSuccess: async (outcome) => {
+      if (outcome.kind === 'queued') {
+        setFeedback(formatQueuedStatusFeedback(outcome.queuedItem.status));
+        return;
+      }
+
+      const result = outcome.result;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
         queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
@@ -81,12 +124,17 @@ export function SelectedDateLogsCard({
     },
   });
 
-  const sortedLogs = useMemo(() => {
-    const logs = checklistQuery.data?.logs ?? [];
-    return [...logs].sort((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime));
-  }, [checklistQuery.data?.logs]);
+  const optimistic = useMemo(
+    () => applyOptimisticIntakeQueue(checklistQuery.data, queuedOfflineItems),
+    [checklistQuery.data, queuedOfflineItems],
+  );
 
-  const summary = checklistQuery.data?.summary;
+  const sortedLogs = useMemo(
+    () => [...optimistic.logs].sort((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime)),
+    [optimistic.logs],
+  );
+
+  const summary = optimistic.summary;
 
   return (
     <Card>
@@ -100,6 +148,16 @@ export function SelectedDateLogsCard({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <OfflineSyncBanner
+          pendingCount={queuedOfflineItems.length}
+          isSyncing={isQueueSyncing}
+          onSyncNow={() => {
+            void syncOfflineQueueNow().then((res) => {
+              setFeedback(formatManualSyncFeedback(res));
+            });
+          }}
+        />
+
         {feedback && (
           <div
             role={feedback.type === 'error' ? 'alert' : 'status'}
@@ -184,6 +242,9 @@ export function SelectedDateLogsCard({
                         )}
                         {etcOtcName && <Badge variant="outline">{etcOtcName}</Badge>}
                         <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
+                        {optimistic.queuedLogIds.has(log.logId) && (
+                          <Badge variant="warning">{OFFLINE_QUEUED_BADGE_TEXT}</Badge>
+                        )}
                       </div>
 
                       <p className="text-base font-bold text-foreground break-words">

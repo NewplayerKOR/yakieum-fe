@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
@@ -260,5 +260,49 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         receiveMissedAlert: false,
       });
     });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+  });
+
+  it('오프라인 상태에서 공유 코드 발급 시도 시 비차단 안내 메시지를 노출하고 API를 호출하지 않는다', async () => {
+    vi.spyOn(shareService, 'getProfileShares').mockResolvedValueOnce([]);
+    const inviteSpy = vi.spyOn(shareService, 'createShareInvite');
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+
+    renderModal({
+      profileId: 10,
+      name: '홍길동',
+      relationship: 'SELF',
+      birthDate: '1990-05-15',
+      ageGroupWarningTarget: 'ADULT',
+      pregnantOrNursing: false,
+      myRole: 'OWNER',
+      isShared: false,
+      activeMedicationCount: 1,
+    });
+
+    expect(
+      await screen.findByText(
+        /오프라인 또는 서버 연결 대기 상태입니다\. 공유 코드 발급 및 공유 설정 변경 작업은 연결이 복구된 뒤 다시 시도해 주세요\./,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '공유 코드 발급' }));
+
+    expect(
+      await screen.findByText(
+        '현재 오프라인 상태여서 공유 코드 발급 작업을 진행할 수 없습니다. 입력 내용은 유지되며, 연결이 복구된 뒤 다시 시도해 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(inviteSpy).not.toHaveBeenCalled();
   });
 });

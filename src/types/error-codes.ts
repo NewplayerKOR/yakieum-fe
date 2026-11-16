@@ -56,28 +56,96 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   INTAKE_INVALID_STATUS_TRANSITION: '현재 복약 상태에서는 해당 동작을 수행할 수 없습니다.',
 };
 
+/** 클라이언트 측 오프라인·타임아웃·게이트웨이 일시 장애 코드 */
+export const TransientErrorCode = {
+  NETWORK_OFFLINE: 'NETWORK_OFFLINE',
+  NETWORK_TIMEOUT: 'NETWORK_TIMEOUT',
+  NETWORK_ERROR: 'NETWORK_ERROR',
+  HTTP_502: 'HTTP_502',
+  HTTP_503: 'HTTP_503',
+  HTTP_504: 'HTTP_504',
+} as const;
+
+export const TRANSIENT_ERROR_MESSAGES = {
+  OFFLINE: '인터넷 연결이 끊어져 있습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+  TIMEOUT: '요청 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+  NETWORK_ERROR: '서버에 연결할 수 없습니다. 네트워크 상태나 서버 점검 여부를 확인한 뒤 다시 시도해 주세요.',
+  HTTP_502: '서버 게이트웨이 연결이 원활하지 않습니다(502). 잠시 후 다시 시도해 주세요.',
+  HTTP_503: '서버가 일시 점검 중이거나 재시작하고 있습니다(503). 잠시 후 다시 시도해 주세요.',
+  HTTP_504: '서버 응답 대기 시간이 초과되었습니다(504). 잠시 후 다시 시도해 주세요.',
+} as const;
+
 /** API 요청 실패 시 정규화된 도메인 에러 객체 */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly errors?: FieldError[];
+  readonly networkCode?: string;
 
   constructor(params: {
     status: number;
     code: string;
     message: string;
     errors?: FieldError[];
+    networkCode?: string;
   }) {
     super(params.message);
     this.name = 'ApiError';
     this.status = params.status;
     this.code = params.code;
     this.errors = params.errors;
+    this.networkCode = params.networkCode;
   }
 }
 
 export function isErrorCode(code: string): code is ErrorCode {
   return Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code);
+}
+
+function resolveTransientMessage(params: {
+  status: number;
+  code?: string;
+  networkCode?: string;
+}): string | null {
+  const { status, code, networkCode } = params;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (
+    code === TransientErrorCode.NETWORK_TIMEOUT ||
+    networkCode === 'ECONNABORTED' ||
+    networkCode === 'ETIMEDOUT'
+  ) {
+    return TRANSIENT_ERROR_MESSAGES.TIMEOUT;
+  }
+
+  if (
+    code === TransientErrorCode.NETWORK_OFFLINE ||
+    (isOffline && (status === 0 || networkCode === 'ERR_NETWORK'))
+  ) {
+    return TRANSIENT_ERROR_MESSAGES.OFFLINE;
+  }
+
+  if (status === 502 || code === TransientErrorCode.HTTP_502) {
+    return TRANSIENT_ERROR_MESSAGES.HTTP_502;
+  }
+
+  if (status === 503 || code === TransientErrorCode.HTTP_503) {
+    return TRANSIENT_ERROR_MESSAGES.HTTP_503;
+  }
+
+  if (status === 504 || code === TransientErrorCode.HTTP_504) {
+    return TRANSIENT_ERROR_MESSAGES.HTTP_504;
+  }
+
+  if (
+    code === TransientErrorCode.NETWORK_ERROR ||
+    status === 0 ||
+    networkCode === 'ERR_NETWORK'
+  ) {
+    return TRANSIENT_ERROR_MESSAGES.NETWORK_ERROR;
+  }
+
+  return null;
 }
 
 /** 에러 객체에서 사용자에게 보여줄 친화 메시지 추출 */
@@ -86,10 +154,40 @@ export function getErrorMessage(
   fallback = '요청을 처리하는 중 오류가 발생했습니다.',
 ): string {
   if (error instanceof ApiError) {
+    // 502 DRUG_EXTERNAL_API_ERROR 등 백엔드 명시적 도메인 에러 코드를 최우선으로 표시
+    if (error.code !== ErrorCode.COMMON_INTERNAL_ERROR && isErrorCode(error.code)) {
+      return ERROR_MESSAGES[error.code];
+    }
+
+    const transientMessage = resolveTransientMessage({
+      status: error.status,
+      code: error.code,
+      networkCode: error.networkCode,
+    });
+    if (transientMessage) {
+      return transientMessage;
+    }
+
     if (isErrorCode(error.code)) {
       return ERROR_MESSAGES[error.code];
     }
+
     return error.message || fallback;
+  }
+
+  if (typeof error === 'object' && error !== null && 'isAxiosError' in error) {
+    const axiosLike = error as {
+      code?: string;
+      message?: string;
+      response?: { status?: number };
+    };
+    const transientMessage = resolveTransientMessage({
+      status: axiosLike.response?.status ?? 0,
+      networkCode: axiosLike.code,
+    });
+    if (transientMessage) {
+      return transientMessage;
+    }
   }
 
   if (error instanceof Error && error.message) {

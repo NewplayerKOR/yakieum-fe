@@ -3,6 +3,7 @@ import * as apiClient from '@/lib/api-client';
 import {
   MAX_DUR_CHECK_ITEMS,
   checkMedicationsDur,
+  createMedication,
   getMedicationGroups,
   getMedications,
   normalizeDurCheckItemSeqs,
@@ -13,7 +14,7 @@ describe('medication.service checkMedicationsDur', () => {
     vi.restoreAllMocks();
   });
 
-  it('itemSeqs의 공백과 중복을 제거해 dur-check API를 호출한다', async () => {
+  it('itemSeqs의 공백과 중복을 제거해 dur-check API를 15초 타임아웃으로 호출한다', async () => {
     const postSpy = vi.spyOn(apiClient, 'apiPost').mockResolvedValueOnce({
       profileId: 12,
       checkedCount: 2,
@@ -30,10 +31,48 @@ describe('medication.service checkMedicationsDur', () => {
       includeActiveMedications: false,
     });
 
-    expect(postSpy).toHaveBeenCalledWith('/v1/profiles/12/medications/dur-check', {
-      itemSeqs: ['200001234', '202106092'],
-      includeActiveMedications: false,
+    expect(postSpy).toHaveBeenCalledWith(
+      '/v1/profiles/12/medications/dur-check',
+      {
+        itemSeqs: ['200001234', '202106092'],
+        includeActiveMedications: false,
+      },
+      { timeout: 15000 },
+    );
+  });
+
+  it('createMedication 호출 시 다건·외부 연동 지연을 고려해 15초 타임아웃을 적용한다', async () => {
+    const postSpy = vi.spyOn(apiClient, 'apiPost').mockResolvedValueOnce({
+      medicationId: 101,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '타이레놀',
+      groupName: null,
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
     });
+
+    await createMedication(12, {
+      displayName: '타이레놀',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+    });
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/v1/profiles/12/medications',
+      {
+        displayName: '타이레놀',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+      },
+      { timeout: 15000 },
+    );
   });
 
   it('유효한 itemSeq가 없거나 중복 제거 후 20건을 초과하면 오류를 던진다', () => {

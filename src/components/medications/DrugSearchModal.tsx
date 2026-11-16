@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchPanel } from '@/components/medications/DrugSearchPanel';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import { getOfflineWriteErrorMessage } from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail } from '@/services/drug.service';
-import { getErrorMessage } from '@/types/error-codes';
 
 interface DrugSearchModalProps {
   open: boolean;
@@ -48,6 +50,7 @@ export function DrugSearchModal({
         (selectedItemSeq !== null ? (
           detailQuery.isLoading ? (
             <div className="space-y-3">
+              <OfflineNotice actionLabel="의약품 상세 및 DUR 조회" />
               <div className="flex justify-end">
                 <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
                   목록으로
@@ -57,7 +60,18 @@ export function DrugSearchModal({
             </div>
           ) : detailQuery.isError ? (
             <div className="space-y-3">
-              <div className="flex justify-end">
+              <OfflineNotice actionLabel="의약품 상세 및 DUR 조회" />
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={detailQuery.isFetching}
+                  onClick={() => void detailQuery.refetch()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  다시 시도
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
                   목록으로
                 </Button>
@@ -66,12 +80,23 @@ export function DrugSearchModal({
                 role="alert"
                 className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
               >
-                {getErrorMessage(detailQuery.error, '의약품 상세 정보를 불러오지 못했습니다.')}
+                {getOfflineWriteErrorMessage(
+                  detailQuery.error,
+                  '의약품 상세 조회',
+                  '의약품 상세 정보를 불러오지 못했습니다.',
+                )}
               </div>
             </div>
           ) : detailQuery.data ? (
             <div className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {detailQuery.isFetching ? (
+                  <span className="text-xs font-medium text-muted-foreground" role="status">
+                    최신 의약품 및 DUR 정보를 확인하는 중...
+                  </span>
+                ) : (
+                  <span />
+                )}
                 <Button variant="outline" size="sm" onClick={() => setSelectedItemSeq(null)}>
                   목록으로
                 </Button>

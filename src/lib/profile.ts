@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import * as profileService from '@/services/profile.service';
 
 export const PROFILE_DEPENDENT_QUERY_KEYS = [
@@ -24,7 +25,11 @@ export function useProfileContext() {
 
   const profilesQuery = useQuery({
     queryKey: ['profiles', userId],
-    queryFn: profileService.getProfiles,
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, resource: 'profiles' },
+        fetcher: profileService.getProfiles,
+      }),
     enabled: isAuthenticated && userId !== null,
   });
 
@@ -70,7 +75,11 @@ export function useProfileContext() {
 
   const profileDetailQuery = useQuery({
     queryKey: ['profile', userId, selectedProfileId],
-    queryFn: () => profileService.getProfile(selectedProfileId!),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId: selectedProfileId, resource: 'profile-detail' },
+        fetcher: () => profileService.getProfile(selectedProfileId!),
+      }),
     enabled: isAuthenticated && userId !== null && selectedProfileId !== null,
   });
 

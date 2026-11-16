@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
 import { useAuth } from '@/lib/auth';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import type { ProfileSummary } from '@/services/profile.service';
 import * as shareService from '@/services/share.service';
@@ -118,25 +123,42 @@ export function ProfileShareModal({
   });
 
   const updateShareMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       shareId,
       payload,
     }: {
       shareId: number;
       payload: UpdateProfileShareRequest;
-    }) => shareService.updateProfileShare(profileId!, shareId, payload),
+    }) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('공유 설정 변경');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return shareService.updateProfileShare(profileId!, shareId, payload);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['shares', profileId] });
       setModalError(null);
     },
     onError: (error) => {
-      setModalError(getErrorMessage(error, '공유 설정을 수정하지 못했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(
+          error,
+          '공유 설정 변경',
+          '공유 설정을 수정하지 못했습니다.',
+        ),
+      );
     },
   });
 
   const deleteShareMutation = useMutation({
-    mutationFn: ({ shareId }: { shareId: number; isLeaving: boolean }) =>
-      shareService.deleteProfileShare(profileId!, shareId),
+    mutationFn: async ({ shareId }: { shareId: number; isLeaving: boolean }) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('공유 해제');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return shareService.deleteProfileShare(profileId!, shareId);
+    },
     onSuccess: async (_data, variables) => {
       if (variables.isLeaving) {
         const remaining = profiles.filter((item) => item.profileId !== profileId);
@@ -160,7 +182,9 @@ export function ProfileShareModal({
       setModalError(null);
     },
     onError: (error) => {
-      setModalError(getErrorMessage(error, '공유 해제에 실패했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(error, '공유 해제', '공유 해제에 실패했습니다.'),
+      );
     },
   });
 
@@ -169,6 +193,11 @@ export function ProfileShareModal({
       return;
     }
     setModalError(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('공유 코드 발급');
+    if (offlineMessage) {
+      setModalError(offlineMessage);
+      return;
+    }
     try {
       const created = await shareService.createShareInvite(profileId, {
         shareRole: values.shareRole,
@@ -178,7 +207,9 @@ export function ProfileShareModal({
       setIssuedInvite(created);
       await queryClient.invalidateQueries({ queryKey: ['shares', profileId] });
     } catch (error) {
-      setModalError(getErrorMessage(error, '공유 코드를 발급하지 못했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(error, '공유 코드 발급', '공유 코드를 발급하지 못했습니다.'),
+      );
     }
   };
 
@@ -208,6 +239,7 @@ export function ProfileShareModal({
       className="max-w-2xl"
     >
       <div className="space-y-5">
+        <OfflineNotice actionLabel="공유 코드 발급 및 공유 설정 변경" />
         {modalError && (
           <div
             role="alert"

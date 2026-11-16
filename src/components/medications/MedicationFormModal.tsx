@@ -15,6 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import type { DrugDetail } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import {
@@ -24,7 +29,6 @@ import {
   type Medication,
 } from '@/services/medication.service';
 import { DosageUnit, WarningSeverity } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 const optionalNonNegativeNumber = z.preprocess((value) => {
   if (value === '' || value === null || value === undefined) {
@@ -160,6 +164,12 @@ export function MedicationFormModal({
 
   const onSubmit = async (values: MedicationFormValues) => {
     setServerError(null);
+    const actionLabel = editingMedication ? '복용 약물 수정' : '복용 약물 등록';
+    const offlineMessage = assertOnlineForUnsupportedAction(actionLabel);
+    if (offlineMessage) {
+      setServerError(offlineMessage);
+      return;
+    }
     const trimmedGroupName = values.groupName?.trim() ?? '';
     try {
       if (editingMedication) {
@@ -211,7 +221,13 @@ export function MedicationFormModal({
       }
       handleDialogOpenChange(false);
     } catch (error) {
-      setServerError(getErrorMessage(error, '약물 저장에 실패했습니다.'));
+      setServerError(
+        getOfflineWriteErrorMessage(
+          error,
+          editingMedication ? '복용 약물 수정' : '복용 약물 등록',
+          '약물 저장에 실패했습니다.',
+        ),
+      );
     }
   };
 
@@ -239,6 +255,8 @@ export function MedicationFormModal({
       description="1회 복용량, 단위 및 잔여 수량을 입력합니다."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <OfflineNotice actionLabel={editingMedication ? '복용 약물 수정' : '복용 약물 등록'} />
+
         {etcOtcName && (
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">{etcOtcName}</Badge>
