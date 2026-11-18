@@ -124,7 +124,7 @@ export function readOfflineIntakeQueue(): QueuedIntakeStatusItem[] {
 }
 
 function writeOfflineIntakeQueue(items: QueuedIntakeStatusItem[]): void {
-  const sorted = [...items].sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+  const sorted = items.toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt));
   try {
     if (sorted.length === 0) {
       localStorage.removeItem(OFFLINE_INTAKE_QUEUE_KEY);
@@ -307,9 +307,9 @@ async function runSyncOfflineIntakeQueue({
     };
   }
 
-  const scopedQueue = [...readOfflineIntakeQueue()]
+  const scopedQueue = readOfflineIntakeQueue()
     .filter((item) => item.userId === userId)
-    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+    .toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 
   if (scopedQueue.length === 0) {
     return {

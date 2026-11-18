@@ -17,9 +17,13 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return <div className={cn('flex flex-col gap-1.5 p-5 sm:p-6', className)} {...props} />;
 }
 
-export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export interface CardTitleProps extends HTMLAttributes<HTMLHeadingElement> {
+  as?: 'h1' | 'h2' | 'h3';
+}
+
+export function CardTitle({ as: Heading = 'h2', className, ...props }: CardTitleProps) {
   return (
-    <h2
+    <Heading
       className={cn('text-lg font-bold tracking-tight text-foreground', className)}
       {...props}
     />

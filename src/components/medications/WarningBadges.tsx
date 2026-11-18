@@ -91,7 +91,7 @@ export function getWarningTypeLabel(warning: Pick<DrugWarning, 'type' | 'severit
 export function sortWarningsBySeverity<T extends Pick<DrugWarning, 'type' | 'severity'>>(
   warnings: readonly T[],
 ): T[] {
-  return [...warnings].sort((a, b) => {
+  return warnings.toSorted((a, b) => {
     const rankA = SEVERITY_ORDER[resolveWarningSeverity(a)] ?? 99;
     const rankB = SEVERITY_ORDER[resolveWarningSeverity(b)] ?? 99;
     return rankA - rankB;

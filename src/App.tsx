@@ -3,7 +3,7 @@ import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } 
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -81,10 +81,8 @@ function HomePage({
                 : '복약 알림 및 다중 프로필 관리 서비스'}
           </p>
         </div>
-        <Link to="/profiles">
-          <Button variant="outline" size="sm">
-            프로필 관리
-          </Button>
+        <Link to="/profiles" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          프로필 관리
         </Link>
       </section>
 

@@ -76,7 +76,7 @@ export function SignupPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-8">
+    <main className="safe-viewport-padding flex min-h-dvh flex-col items-center justify-center bg-canvas">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-primary">
@@ -240,13 +240,16 @@ export function SignupPage() {
 
             <p className="text-center text-sm text-muted-foreground">
               이미 계정이 있으신가요?{' '}
-              <Link to="/login" className="font-semibold text-primary hover:underline">
+              <Link
+                to="/login"
+                className="rounded font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
                 로그인
               </Link>
             </p>
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

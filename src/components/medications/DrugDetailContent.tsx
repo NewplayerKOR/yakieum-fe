@@ -1,5 +1,6 @@
-import { AlertTriangle, Info, Pill, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import {
@@ -132,17 +133,13 @@ export function DrugDetailContent({
     <div className="space-y-3">
       {showHeader ? (
         <div className="flex items-start gap-3">
-          {trimmedImageUrl ? (
-            <img
-              src={trimmedImageUrl}
-              alt={detail.itemName}
-              className="h-16 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface object-cover"
-            />
-          ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-primary">
-              <Pill className="h-6 w-6" aria-hidden="true" />
-            </div>
-          )}
+          <MedicationImage
+            src={trimmedImageUrl}
+            alt={detail.itemName}
+            className="h-16 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface object-cover"
+            fallbackClassName="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-primary"
+            iconClassName="h-6 w-6"
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="text-base font-bold text-foreground break-words">{detail.itemName}</h3>
             {trimmedEntpName && (
@@ -151,13 +148,12 @@ export function DrugDetailContent({
           </div>
         </div>
       ) : (
-        trimmedImageUrl && (
-          <img
-            src={trimmedImageUrl}
-            alt={detail.itemName}
-            className="h-24 w-36 rounded-xl border border-border-subtle object-cover"
-          />
-        )
+        <MedicationImage
+          src={trimmedImageUrl}
+          alt={detail.itemName}
+          className="h-24 w-36 rounded-xl border border-border-subtle object-cover"
+          hideFallbackWhenMissing
+        />
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">

@@ -195,4 +195,37 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('프로필 관리 이동 링크는 중첩 버튼 없이 렌더링되고 로그아웃 버튼은 중복 클릭을 방지한다', async () => {
+    let resolveLogout: () => void = () => {};
+    const logoutSpy = vi.spyOn(authService, 'logout').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLogout = resolve;
+        }),
+    );
+
+    renderSettings();
+    await screen.findByLabelText('이름');
+
+    const profileLink = screen.getByRole('link', { name: '프로필 관리 화면 열기' });
+    expect(profileLink).toHaveAttribute('href', '/profiles');
+    expect(profileLink.querySelector('button')).toBeNull();
+
+    const logoutButton = screen.getByRole('button', { name: '로그아웃' });
+    fireEvent.click(logoutButton);
+    fireEvent.click(logoutButton);
+
+    await waitFor(() => {
+      expect(logoutSpy).toHaveBeenCalledTimes(1);
+      const busyButton = screen.getByRole('button', { name: '로그아웃 중...' });
+      expect(busyButton).toBeDisabled();
+      expect(busyButton).toHaveAttribute('aria-busy', 'true');
+    });
+
+    resolveLogout();
+    await waitFor(() => {
+      expect(screen.getByText('로그인 이동')).toBeInTheDocument();
+    });
+  });
 });

@@ -377,4 +377,26 @@ describe('DrugSearchModal 통합 검색 필터·페이지네이션·PERMIT_INFO/
     expect(searchInput).toHaveValue('타이레놀');
     expect(searchSpy).not.toHaveBeenCalled();
   });
+
+  it('시맨틱 <search> 랜드마크와 검색 검증 실패 시 role="alert"·aria-describedby·포커스 이동을 제공한다', async () => {
+    renderDrugSearchModal();
+
+    const searchRegion = document.querySelector('search[aria-label="의약품 통합 검색"]');
+    expect(searchRegion).not.toBeNull();
+    const formEl = searchRegion?.querySelector('form');
+    expect(formEl).toHaveAttribute('novalidate');
+
+    const searchInput = screen.getByLabelText('의약품 검색어') as HTMLInputElement;
+    expect(searchInput).toHaveAttribute('type', 'search');
+    expect(searchInput).toHaveAttribute('enterkeyhint', 'search');
+
+    fireEvent.change(searchInput, { target: { value: '타' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+
+    const alertEl = await screen.findByRole('alert');
+    expect(alertEl).toHaveTextContent('검색어는 2자 이상 입력해 주세요.');
+    expect(searchInput).toHaveAttribute('aria-invalid', 'true');
+    expect(searchInput).toHaveAttribute('aria-describedby', alertEl.id);
+    expect(document.activeElement).toBe(searchInput);
+  });
 });

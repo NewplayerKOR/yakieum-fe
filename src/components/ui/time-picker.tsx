@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import type { Ref } from 'react';
 import { cn } from '@/lib/utils';
 
 export type Meridiem = 'AM' | 'PM';
@@ -53,6 +54,7 @@ export function formatTime24(period: Meridiem, hour12: string, minute: string): 
 
 export interface TimePickerProps {
   id?: string;
+  ref?: Ref<HTMLSelectElement>;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -72,6 +74,7 @@ export interface TimePickerProps {
  */
 export function TimePicker({
   id,
+  ref,
   value,
   onChange,
   onBlur,
@@ -128,7 +131,7 @@ export function TimePicker({
   };
 
   const baseSelectClass =
-    'min-h-10 cursor-pointer rounded-lg border border-border-subtle bg-subtle/60 px-1.5 py-1.5 text-sm leading-normal font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:px-2';
+    'min-h-11 cursor-pointer rounded-lg border border-border-subtle bg-subtle/60 px-1.5 py-1.5 text-sm leading-normal font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:px-2';
   const periodSelectClass = cn(baseSelectClass, 'min-w-[4.75rem] flex-[1.2_1_4.75rem]');
   const unitSelectClass = cn(baseSelectClass, 'min-w-[4rem] flex-[1_1_4rem] tabular-nums');
 
@@ -143,6 +146,7 @@ export function TimePicker({
       )}
     >
       <select
+        ref={ref}
         id={id}
         value={period}
         disabled={disabled}
@@ -200,7 +204,7 @@ export function TimePicker({
             onBlur?.();
           }}
           aria-label={`${prefixText}시각 지우기`.trim()}
-          className="inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

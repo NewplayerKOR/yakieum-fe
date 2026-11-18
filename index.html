@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="text-scale" content="scale" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#faf9f6" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
@@ -14,6 +15,12 @@
         if (savedTheme === 'light' || savedTheme === 'dark') {
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedTheme);
         }
+        var prefersDark =
+          window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolvedDark = savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark);
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute('content', resolvedDark ? '#0f172a' : '#faf9f6');
       } catch (e) {}
     </script>
     <title>필로그 (phill-log)</title>

@@ -11,7 +11,7 @@ export function ProfileSwitcher() {
     return (
       <Link
         to="/profiles"
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 text-sm font-semibold text-foreground hover:bg-surface"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 text-sm font-semibold text-foreground transition-[background-color,transform] hover:bg-surface active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <Users className="h-4 w-4 text-primary" aria-hidden="true" />
         <span>프로필 관리</span>
@@ -21,7 +21,7 @@ export function ProfileSwitcher() {
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 py-1 sm:px-2.5">
+      <div className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
         <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <select
           aria-label="복약 대상 프로필 선택"
@@ -32,10 +32,14 @@ export function ProfileSwitcher() {
               void selectProfile(nextId);
             }
           }}
-          className="min-h-9 min-w-0 max-w-[116px] cursor-pointer truncate bg-transparent pr-1 text-sm font-semibold text-foreground focus-visible:outline-none sm:max-w-[200px]"
+          className="min-h-11 min-w-0 max-w-[108px] cursor-pointer truncate bg-transparent pr-5 text-sm font-semibold text-foreground focus-visible:outline-none sm:max-w-[200px]"
         >
           {profiles.map((profile) => (
-            <option key={profile.profileId} value={profile.profileId}>
+            <option
+              key={profile.profileId}
+              value={profile.profileId}
+              className="bg-surface text-foreground"
+            >
               {profile.name} ({RELATIONSHIP_LABELS[profile.relationship]})
             </option>
           ))}
@@ -44,7 +48,7 @@ export function ProfileSwitcher() {
 
       <Link
         to="/profiles"
-        className="hidden min-h-10 items-center rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground sm:inline-flex"
+        className="hidden min-h-11 min-w-11 items-center rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex"
       >
         관리
       </Link>

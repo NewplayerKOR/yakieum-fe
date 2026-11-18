@@ -123,19 +123,19 @@ export function MonthlyCalendarCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 px-3 sm:px-6">
         {isError ? (
           <p role="alert" className="py-6 text-center text-sm font-medium text-missed-fg">
             {errorMessage || '월간 복약 캘린더를 불러오지 못했습니다.'}
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1.5 text-center" role="presentation">
+            <div className="grid grid-cols-7 gap-1 text-center sm:gap-1.5" role="presentation">
               {WEEKDAYS.map((weekday, idx) => (
                 <div
                   key={weekday}
                   className={cn(
-                    'py-1.5 text-xs font-semibold',
+                    'min-w-0 py-1.5 text-xs font-semibold',
                     idx === 0
                       ? 'text-missed-fg'
                       : idx === 6
@@ -153,10 +153,10 @@ export function MonthlyCalendarCard({
                 월간 복약 현황을 불러오는 중입니다...
               </p>
             ) : (
-              <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="월간 복약 날짜 목록">
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label="월간 복약 날짜 목록">
                 {calendarCells.map((cell) => {
                   if (!cell.dayNumber || !cell.dateKey) {
-                    return <div key={cell.key} aria-hidden="true" className="min-h-14 sm:min-h-16" />;
+                    return <div key={cell.key} aria-hidden="true" className="min-h-14 min-w-0 sm:min-h-16" />;
                   }
 
                   const badge = cell.summary?.dailyBadge ?? DailyCalendarBadge.NONE;
@@ -173,10 +173,12 @@ export function MonthlyCalendarCard({
                       key={cell.key}
                       type="button"
                       aria-pressed={isSelected}
-                      aria-label={`${year}년 ${month}월 ${cell.dayNumber}일, ${summaryLabel}`}
+                      aria-current={isToday ? 'date' : undefined}
+                      aria-label={`${year}년 ${month}월 ${cell.dayNumber}일${isToday ? ', 오늘' : ''}, ${summaryLabel}`}
+                      data-calendar-today={isToday ? 'true' : undefined}
                       onClick={() => onSelectDate(cell.dateKey!)}
                       className={cn(
-                        'flex min-h-14 flex-col items-center justify-between rounded-xl border p-1.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-16 sm:p-2',
+                        'flex min-h-14 min-w-0 flex-col items-center justify-between rounded-xl border px-0.5 py-1.5 text-left transition-[color,background-color,border-color,transform] cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-16 sm:p-2',
                         meta.surfaceClass,
                         isSelected && 'ring-2 ring-primary ring-offset-1 ring-offset-surface',
                         isToday && !isSelected && 'border-primary',
@@ -194,8 +196,12 @@ export function MonthlyCalendarCard({
                       <span className="flex items-center gap-1 text-[11px] font-semibold leading-none">
                         <span
                           aria-hidden="true"
+                          data-calendar-dot="true"
                           className={cn('inline-block h-2 w-2 rounded-full', meta.dotClass)}
                         />
+                        <span aria-hidden="true" className="leading-none sm:hidden">
+                          {meta.symbol}
+                        </span>
                         <span className="hidden sm:inline">{meta.shortLabel}</span>
                       </span>
 
@@ -228,6 +234,7 @@ export function MonthlyCalendarCard({
                   <span key={badgeKey} className="inline-flex items-center gap-1.5">
                     <span
                       aria-hidden="true"
+                      data-calendar-dot="true"
                       className={cn('inline-block h-2.5 w-2.5 rounded-full', meta.dotClass)}
                     />
                     <span>

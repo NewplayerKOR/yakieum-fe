@@ -290,12 +290,17 @@ export function MedicationFormModal({
           <Label htmlFor="med-display-name">약물 표시명</Label>
           <Input
             id="med-display-name"
+            autoFocus
+            data-autofocus="true"
             placeholder="예: 해열진통제 (타이레놀 500mg)"
             aria-invalid={Boolean(errors.displayName)}
+            aria-describedby={errors.displayName ? 'med-display-name-error' : undefined}
             {...register('displayName')}
           />
           {errors.displayName && (
-            <p className="text-sm font-medium text-missed-fg">{errors.displayName.message}</p>
+            <p id="med-display-name-error" className="text-sm font-medium text-missed-fg">
+              {errors.displayName.message}
+            </p>
           )}
         </div>
 
@@ -308,6 +313,9 @@ export function MedicationFormModal({
               list={datalistId}
               placeholder="예: 비염약, 감기약, 고혈압약"
               aria-invalid={Boolean(errors.groupName)}
+              aria-describedby={
+                errors.groupName ? 'med-group-name-hint med-group-name-error' : 'med-group-name-hint'
+              }
               {...register('groupName')}
             />
             {watchedGroupName.trim().length > 0 && (
@@ -332,10 +340,12 @@ export function MedicationFormModal({
             ))}
           </datalist>
           {errors.groupName && (
-            <p className="text-sm font-medium text-missed-fg">{errors.groupName.message}</p>
+            <p id="med-group-name-error" className="text-sm font-medium text-missed-fg">
+              {errors.groupName.message}
+            </p>
           )}
           <div
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex flex-wrap items-center gap-2"
             role="group"
             aria-label="복용 그룹 빠른 선택"
           >
@@ -351,8 +361,8 @@ export function MedicationFormModal({
                   }
                   className={
                     active
-                      ? 'min-h-8 cursor-pointer rounded-full border border-primary bg-sage px-2.5 py-1 text-xs font-semibold text-sage-foreground'
-                      : 'min-h-8 cursor-pointer rounded-full border border-border bg-subtle px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-surface hover:text-foreground'
+                      ? 'touch-target-expand min-h-10 cursor-pointer rounded-full border border-primary bg-sage px-3 py-1.5 text-xs font-semibold text-sage-foreground transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 [@media(pointer:coarse)]:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                      : 'touch-target-expand min-h-10 cursor-pointer rounded-full border border-border bg-subtle px-3 py-1.5 text-xs font-medium text-muted-foreground transition-[color,background-color,transform] hover:bg-surface hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 [@media(pointer:coarse)]:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                   }
                 >
                   {group}
@@ -360,7 +370,7 @@ export function MedicationFormModal({
               );
             })}
           </div>
-          <p className="text-xs text-caption">
+          <p id="med-group-name-hint" className="text-xs text-caption">
             최대 {MAX_GROUP_NAME_LENGTH}자까지 입력할 수 있으며, 비워서 저장하면 그룹이 해제됩니다.
           </p>
         </div>
@@ -371,13 +381,17 @@ export function MedicationFormModal({
             <Input
               id="med-dosage-amount"
               type="number"
+              inputMode="decimal"
               step="0.5"
               min="0.1"
               aria-invalid={Boolean(errors.dosageAmount)}
+              aria-describedby={errors.dosageAmount ? 'med-dosage-amount-error' : undefined}
               {...register('dosageAmount')}
             />
             {errors.dosageAmount && (
-              <p className="text-sm font-medium text-missed-fg">{errors.dosageAmount.message}</p>
+              <p id="med-dosage-amount-error" className="text-sm font-medium text-missed-fg">
+                {errors.dosageAmount.message}
+              </p>
             )}
           </div>
 
@@ -403,11 +417,19 @@ export function MedicationFormModal({
             <Input
               id="med-total-qty"
               type="number"
+              inputMode="decimal"
               step="0.5"
               min="0"
               placeholder="예: 30"
+              aria-invalid={Boolean(errors.totalQuantity)}
+              aria-describedby={errors.totalQuantity ? 'med-total-qty-error' : undefined}
               {...register('totalQuantity')}
             />
+            {errors.totalQuantity && (
+              <p id="med-total-qty-error" className="text-sm font-medium text-missed-fg">
+                {errors.totalQuantity.message}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -415,11 +437,19 @@ export function MedicationFormModal({
             <Input
               id="med-remaining-qty"
               type="number"
+              inputMode="decimal"
               step="0.5"
               min="0"
               placeholder="예: 30"
+              aria-invalid={Boolean(errors.remainingQuantity)}
+              aria-describedby={errors.remainingQuantity ? 'med-remaining-qty-error' : undefined}
               {...register('remainingQuantity')}
             />
+            {errors.remainingQuantity && (
+              <p id="med-remaining-qty-error" className="text-sm font-medium text-missed-fg">
+                {errors.remainingQuantity.message}
+              </p>
+            )}
           </div>
         </div>
 
@@ -427,9 +457,17 @@ export function MedicationFormModal({
           <Label htmlFor="med-memo">복용 메모 (선택)</Label>
           <Input
             id="med-memo"
+            maxLength={500}
             placeholder="예: 열이 38도 이상일 때 식후 복용"
+            aria-invalid={Boolean(errors.instructionsMemo)}
+            aria-describedby={errors.instructionsMemo ? 'med-memo-error' : undefined}
             {...register('instructionsMemo')}
           />
+          {errors.instructionsMemo && (
+            <p id="med-memo-error" className="text-sm font-medium text-missed-fg">
+              {errors.instructionsMemo.message}
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 pt-2">

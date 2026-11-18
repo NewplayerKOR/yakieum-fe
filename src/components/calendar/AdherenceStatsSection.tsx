@@ -21,14 +21,14 @@ interface AdherenceStatsSectionProps {
 
 type PeriodPreset = 'month' | '7d' | '30d' | 'custom';
 
-function getAdherenceBarColor(rate: number): string {
+function getAdherenceTier(rate: number): 'high' | 'medium' | 'low' {
   if (rate >= 80) {
-    return 'bg-taken-fg';
+    return 'high';
   }
   if (rate >= 50) {
-    return 'bg-pending-fg';
+    return 'medium';
   }
-  return 'bg-missed-fg';
+  return 'low';
 }
 
 export function AdherenceStatsSection({
@@ -220,19 +220,14 @@ export function AdherenceStatsSection({
                   </span>
                 </div>
 
-                <div
-                  role="progressbar"
+                <progress
                   aria-label="전체 복약 순응도"
-                  aria-valuenow={Math.round(clampedOverall)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-3 w-full overflow-hidden rounded-full bg-surface"
-                >
-                  <div
-                    className={`h-full rounded-full transition-all ${getAdherenceBarColor(clampedOverall)}`}
-                    style={{ width: `${clampedOverall}%` }}
-                  />
-                </div>
+                  aria-valuetext={`${clampedOverall.toFixed(1)}%`}
+                  value={clampedOverall}
+                  max={100}
+                  data-adherence-tier={getAdherenceTier(clampedOverall)}
+                  className="adherence-progress block h-3 w-full"
+                />
 
                 <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-4">
                   <div className="rounded-xl bg-surface px-3 py-2.5">
@@ -329,15 +324,14 @@ export function AdherenceStatsSection({
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center justify-end gap-2">
-                                  <div
+                                  <progress
                                     aria-hidden="true"
-                                    className="h-2.5 w-20 shrink-0 overflow-hidden rounded-full bg-subtle sm:w-24"
-                                  >
-                                    <div
-                                      className={`h-full rounded-full ${getAdherenceBarColor(rate)}`}
-                                      style={{ width: `${rate}%` }}
-                                    />
-                                  </div>
+                                    value={rate}
+                                    max={100}
+                                    data-track="subtle"
+                                    data-adherence-tier={getAdherenceTier(rate)}
+                                    className="adherence-progress block h-2.5 w-20 shrink-0 sm:w-24"
+                                  />
                                   <span className="min-w-12 text-right font-bold tabular-nums text-foreground">
                                     {med.adherenceRate.toFixed(1)}%
                                   </span>

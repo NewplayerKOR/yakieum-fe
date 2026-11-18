@@ -107,8 +107,9 @@ export function DrugSearchModal({
               <div className="flex justify-end gap-2 pt-1">
                 <Button
                   onClick={() => {
-                    onSelectDrug(detailQuery.data!);
+                    const selected = detailQuery.data!;
                     handleClose(false);
+                    onSelectDrug(selected);
                   }}
                 >
                   이 약물로 등록하기

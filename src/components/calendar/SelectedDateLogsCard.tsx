@@ -4,13 +4,13 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Pill,
   RotateCcw,
   SkipForward,
   UserCheck,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -130,7 +130,7 @@ export function SelectedDateLogsCard({
   );
 
   const sortedLogs = useMemo(
-    () => [...optimistic.logs].sort((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime)),
+    () => optimistic.logs.toSorted((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime)),
     [optimistic.logs],
   );
 
@@ -209,17 +209,11 @@ export function SelectedDateLogsCard({
                   className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
-                    {itemImageUrl ? (
-                      <img
-                        src={itemImageUrl}
-                        alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
-                        className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
-                        <Pill className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                    )}
+                    <MedicationImage
+                      src={itemImageUrl}
+                      alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
+                      className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
+                    />
 
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">

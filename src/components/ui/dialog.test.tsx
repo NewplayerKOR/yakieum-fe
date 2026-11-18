@@ -95,4 +95,22 @@ describe('Dialog 컴포넌트', () => {
     expect(dialog).toHaveAttribute('open');
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it('높이 제약·스크롤 클래스와 안전 액션 data-autofocus 초기 포커스를 적용한다', () => {
+    render(
+      <Dialog open onOpenChange={vi.fn()} title="삭제 확인" description="계속하시겠습니까?">
+        <div className="flex justify-end gap-2">
+          <button type="button" data-autofocus="true">
+            취소
+          </button>
+          <button type="button">삭제</button>
+        </div>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '삭제 확인' });
+    expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]');
+    expect(dialog.className).toContain('overflow-y-auto');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '취소' }));
+  });
 });

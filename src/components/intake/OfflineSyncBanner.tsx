@@ -38,7 +38,10 @@ export function OfflineSyncBanner({
         disabled={isSyncing}
         onClick={onSyncNow}
       >
-        <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+        <RefreshCw
+          className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin motion-reduce:animate-none' : ''}`}
+          aria-hidden="true"
+        />
         {isSyncing ? '동기화 중...' : '지금 동기화'}
       </Button>
     </div>

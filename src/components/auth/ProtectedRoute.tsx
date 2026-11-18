@@ -8,9 +8,11 @@ export function ProtectedRoute() {
 
   if (isInitializing) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 text-muted-foreground">
-        <p className="text-base font-medium">로그인 상태를 확인하는 중...</p>
-      </div>
+      <main className="safe-viewport-padding flex min-h-dvh items-center justify-center bg-canvas text-muted-foreground">
+        <p role="status" className="text-base font-medium">
+          로그인 상태를 확인하는 중...
+        </p>
+      </main>
     );
   }
 
@@ -27,9 +29,11 @@ export function GuestRoute() {
 
   if (isInitializing) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 text-muted-foreground">
-        <p className="text-base font-medium">잠시만 기다려 주세요...</p>
-      </div>
+      <main className="safe-viewport-padding flex min-h-dvh items-center justify-center bg-canvas text-muted-foreground">
+        <p role="status" className="text-base font-medium">
+          잠시만 기다려 주세요...
+        </p>
+      </main>
     );
   }
 

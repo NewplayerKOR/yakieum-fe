@@ -780,4 +780,40 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
 
     expect(await screen.findByText('코싹정')).toBeInTheDocument();
   });
+
+  it('MedicationFormModal 수량·메모 검증 오류 시 aria-invalid·aria-describedby·inputMode·포커스 이동을 적용한다', async () => {
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValue([]);
+
+    renderMedicationsPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '직접(수기) 등록' }));
+
+    const nameInput = await screen.findByLabelText('약물 표시명');
+    const dosageInput = screen.getByLabelText('1회 복용량');
+    const totalQtyInput = screen.getByLabelText('총 처방/보유 수량 (선택)');
+    const remainingQtyInput = screen.getByLabelText('현재 잔여 수량 (선택)');
+    const memoInput = screen.getByLabelText('복용 메모 (선택)');
+
+    expect(dosageInput).toHaveAttribute('inputmode', 'decimal');
+    expect(totalQtyInput).toHaveAttribute('inputmode', 'decimal');
+    expect(remainingQtyInput).toHaveAttribute('inputmode', 'decimal');
+    expect(memoInput).toHaveAttribute('maxlength', '500');
+
+    fireEvent.change(nameInput, { target: { value: '해열제' } });
+    fireEvent.change(totalQtyInput, { target: { value: '-5' } });
+    fireEvent.change(remainingQtyInput, { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: '약물 등록' }));
+
+    await waitFor(() => {
+      expect(totalQtyInput).toHaveAttribute('aria-invalid', 'true');
+      expect(totalQtyInput).toHaveAttribute('aria-describedby', 'med-total-qty-error');
+      expect(document.getElementById('med-total-qty-error')).toHaveTextContent(
+        '0 이상이어야 합니다.',
+      );
+      expect(remainingQtyInput).toHaveAttribute('aria-invalid', 'true');
+      expect(remainingQtyInput).toHaveAttribute('aria-describedby', 'med-remaining-qty-error');
+      expect(document.activeElement).toBe(totalQtyInput);
+    });
+  });
 });

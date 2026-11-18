@@ -15,7 +15,7 @@ import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -62,6 +62,7 @@ export function SettingsPage() {
   const [pushEnv, setPushEnv] = useState(() => pushNotifications.getPushEnvironmentStatus());
   const [hasDevicePush, setHasDevicePush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -218,9 +219,17 @@ export function SettingsPage() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    queryClient.clear();
-    navigate('/login', { replace: true });
+    if (logoutBusy) {
+      return;
+    }
+    setLogoutBusy(true);
+    try {
+      await logout();
+      queryClient.clear();
+      navigate('/login', { replace: true });
+    } finally {
+      setLogoutBusy(false);
+    }
   };
 
   return (
@@ -409,6 +418,7 @@ export function SettingsPage() {
                 <Button
                   type="button"
                   disabled={pushBusy || me?.pushEnabled === false}
+                  aria-busy={pushBusy}
                   onClick={() => void handleSubscribePush()}
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
@@ -419,6 +429,7 @@ export function SettingsPage() {
                   type="button"
                   variant="outline"
                   disabled={pushBusy}
+                  aria-busy={pushBusy}
                   onClick={() => void handleUnsubscribePush()}
                 >
                   <BellOff className="h-4 w-4" aria-hidden="true" />
@@ -449,7 +460,12 @@ export function SettingsPage() {
                 type="button"
                 variant="secondary"
                 aria-disabled={pwaInstall.isInstalling}
-                onClick={() => void pwaInstall.triggerInstall()}
+                aria-busy={pwaInstall.isInstalling}
+                onClick={() => {
+                  if (!pwaInstall.isInstalling) {
+                    void pwaInstall.triggerInstall();
+                  }
+                }}
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 {pwaInstall.isInstalling ? '설치 진행 중...' : '필로그 앱 설치'}
@@ -470,11 +486,9 @@ export function SettingsPage() {
           <CardDescription>가족·어르신 프로필 추가 및 생활 시간대 슬롯을 관리합니다.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Link to="/profiles">
-            <Button variant="outline">
-              <Users className="h-4 w-4" aria-hidden="true" />
-              프로필 관리 화면 열기
-            </Button>
+          <Link to="/profiles" className={buttonVariants({ variant: 'outline' })}>
+            <Users className="h-4 w-4" aria-hidden="true" />
+            프로필 관리 화면 열기
           </Link>
         </CardContent>
       </Card>
@@ -495,9 +509,14 @@ export function SettingsPage() {
           <CardDescription>현재 기기에서 안전하게 로그아웃합니다.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="destructive" onClick={handleLogout}>
+          <Button
+            variant="destructive"
+            disabled={logoutBusy}
+            aria-busy={logoutBusy}
+            onClick={() => void handleLogout()}
+          >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            로그아웃
+            {logoutBusy ? '로그아웃 중...' : '로그아웃'}
           </Button>
         </CardContent>
       </Card>

@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Pill,
   RotateCcw,
   SkipForward,
   UserCheck,
@@ -13,8 +12,9 @@ import {
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useOptionalAuth } from '@/lib/auth';
@@ -234,8 +234,7 @@ export function TodayIntakeSection({
   );
 
   const sortedLogs = useMemo(
-    () =>
-      [...optimistic.logs].sort((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime)),
+    () => optimistic.logs.toSorted((a, b) => a.scheduledDateTime.localeCompare(b.scheduledDateTime)),
     [optimistic.logs],
   );
 
@@ -411,13 +410,13 @@ export function TodayIntakeSection({
 
       {checklistQuery.isLoading ? (
         <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+          <CardContent role="status" className="py-8 text-center text-sm text-muted-foreground">
             오늘의 복약 일정을 불러오는 중입니다...
           </CardContent>
         </Card>
       ) : checklistQuery.isError ? (
         <Card>
-          <CardContent className="py-8 text-center text-sm text-missed-fg">
+          <CardContent role="alert" className="py-8 text-center text-sm text-missed-fg">
             {getErrorMessage(checklistQuery.error, '오늘의 복약 일정을 불러오지 못했습니다.')}
           </CardContent>
         </Card>
@@ -431,10 +430,11 @@ export function TodayIntakeSection({
               복용 약물 화면에서 약물과 하이브리드 스케줄을 등록하면 오늘의 체크리스트가
               자동 생성됩니다.
             </p>
-            <Link to="/medications">
-              <Button variant="outline" size="sm">
-                약물·스케줄 관리로 이동
-              </Button>
+            <Link
+              to="/medications"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              약물·스케줄 관리로 이동
             </Link>
           </CardContent>
         </Card>
@@ -490,17 +490,11 @@ export function TodayIntakeSection({
                     >
                       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
-                          {itemImageUrl ? (
-                            <img
-                              src={itemImageUrl}
-                              alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
-                              className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
-                              <Pill className="h-5 w-5" aria-hidden="true" />
-                            </div>
-                          )}
+                          <MedicationImage
+                            src={itemImageUrl}
+                            alt={medication?.drugInfo?.itemName ?? log.medicationDisplayName}
+                            className="h-12 w-16 shrink-0 rounded-xl border border-border-subtle object-cover"
+                          />
 
                           <div className="min-w-0 flex-1 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">

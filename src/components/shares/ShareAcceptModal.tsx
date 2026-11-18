@@ -113,6 +113,8 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
           <Label htmlFor="accept-invite-code">전달받은 공유 코드</Label>
           <Input
             id="accept-invite-code"
+            autoFocus
+            data-autofocus="true"
             placeholder="PL-9F8A-2C4B"
             autoComplete="off"
             spellCheck={false}

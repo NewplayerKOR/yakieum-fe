@@ -120,6 +120,7 @@ describe('DatePicker 컴포넌트 및 날짜 경계 유틸', () => {
 
     const calendarPopover = screen.getByRole('dialog', { name: '날짜 선택 달력' });
     expect(modalDialog.contains(calendarPopover)).toBe(true);
+    expect(calendarPopover).toHaveAttribute('data-inline-fallback', 'true');
 
     // 팝오버 내부 포인터 클릭이 부모 Dialog 외부 클릭 폴백을 유발하지 않아야 한다
     fireEvent.pointerDown(calendarPopover);

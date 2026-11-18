@@ -216,6 +216,16 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     expect(
       screen.getByRole('button', { name: '2026년 11월 4일, 예정 없음' }),
     ).toBeInTheDocument();
+    const todayButton = screen.getByRole('button', { name: '2026년 11월 13일, 오늘, 예정 없음' });
+    expect(todayButton).toHaveAttribute('aria-current', 'date');
+    expect(todayButton).toHaveAttribute('data-calendar-today', 'true');
+    expect(screen.getAllByText('✓').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('!').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('•').length).toBeGreaterThanOrEqual(1);
+
+    const overallProgress = screen.getByRole('progressbar', { name: '전체 복약 순응도' });
+    expect(overallProgress.tagName).toBe('PROGRESS');
+    expect(overallProgress).toHaveAttribute('value', '92.5');
 
     fireEvent.click(
       screen.getByRole('button', { name: '2026년 11월 2일, 미복용 있음, 2/3건' }),

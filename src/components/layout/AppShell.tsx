@@ -66,15 +66,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-canvas text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex min-h-16 max-w-4xl items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-xl focus:border focus:border-primary focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-primary"
+      >
+        본문으로 건너뛰기
+      </a>
+
+      <header className="safe-header-padding sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
+        <div className="mx-auto flex min-h-16 max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
           <div className="flex shrink-0 items-center gap-4">
             <NavLink
               to="/"
-              className="flex min-h-11 shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-primary"
+              end
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-1 text-xl font-bold tracking-tight text-primary transition-transform active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:justify-start"
             >
               <Pill className="h-6 w-6 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">필로그</span>
+              <span className="sr-only sm:not-sr-only">필로그</span>
             </NavLink>
 
             <nav aria-label="주 메뉴" className="hidden items-center gap-1 md:flex">
@@ -85,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors',
+                      'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                       isActive
                         ? 'bg-sage text-sage-foreground'
                         : 'text-muted-foreground hover:bg-subtle hover:text-foreground',
@@ -118,7 +126,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-28 sm:px-6 md:pt-8 md:pb-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="safe-main-padding mx-auto w-full max-w-4xl pt-6 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:pt-8"
+      >
         {children}
       </main>
 
@@ -139,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors',
+                    'flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                     isActive
                       ? 'bg-sage text-sage-foreground'
                       : 'text-muted-foreground hover:text-foreground',

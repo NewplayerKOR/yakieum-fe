@@ -164,6 +164,14 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     );
 
     expect(await screen.findByText('아모잘탄정')).toBeInTheDocument();
+
+    const skipLink = screen.getByRole('link', { name: '본문으로 건너뛰기' });
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+    const mainLandmark = screen.getByRole('main');
+    expect(mainLandmark).toHaveAttribute('id', 'main-content');
+    expect(mainLandmark).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('link', { name: '필로그' })).toHaveAttribute('href', '/');
+
     expect(
       screen.queryByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),
     ).not.toBeInTheDocument();

@@ -255,7 +255,12 @@ export function ScheduleSection({
         }
       >
         <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+          <Button
+            variant="outline"
+            autoFocus
+            data-autofocus="true"
+            onClick={() => setDeleteTarget(null)}
+          >
             취소
           </Button>
           <Button

@@ -305,4 +305,35 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     ).toBeInTheDocument();
     expect(inviteSpy).not.toHaveBeenCalled();
   });
+
+  it('유효 시간 inputMode="numeric" 및 검증 실패 시 aria-invalid·aria-describedby를 연결한다', async () => {
+    vi.spyOn(shareService, 'getProfileShares').mockResolvedValueOnce([]);
+
+    renderModal({
+      profileId: 10,
+      name: '홍길동',
+      relationship: 'SELF',
+      birthDate: '1990-05-15',
+      ageGroupWarningTarget: 'ADULT',
+      pregnantOrNursing: false,
+      myRole: 'OWNER',
+      isShared: false,
+      activeMedicationCount: 1,
+    });
+
+    const validHoursInput = await screen.findByLabelText('유효 시간 (시간)');
+    expect(validHoursInput).toHaveAttribute('inputmode', 'numeric');
+
+    fireEvent.change(validHoursInput, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: '공유 코드 발급' }));
+
+    await waitFor(() => {
+      expect(validHoursInput).toHaveAttribute('aria-invalid', 'true');
+      expect(validHoursInput).toHaveAttribute('aria-describedby', 'invite-valid-hours-error');
+      expect(document.getElementById('invite-valid-hours-error')).toHaveTextContent(
+        '최소 1시간 이상이어야 합니다.',
+      );
+      expect(document.activeElement).toBe(validHoursInput);
+    });
+  });
 });

@@ -3,15 +3,15 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  Pill,
   Plus,
   ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
 import { DrugSearchPanel } from '@/components/medications/DrugSearchPanel';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import {
   SEVERITY_META,
   WARNING_TYPE_LABELS,
@@ -266,6 +266,14 @@ export function PrescriptionDurCheckModal({
     void executeBatchRegistration();
   };
 
+  const dangerCancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (dangerConfirmTarget) {
+      dangerCancelButtonRef.current?.focus();
+    }
+  }, [dangerConfirmTarget]);
+
   const unregisteredItems = result
     ? (result.items ?? []).filter((item) => !registeredSet.has(item.itemSeq))
     : [];
@@ -286,7 +294,11 @@ export function PrescriptionDurCheckModal({
 
             <Dialog
               open={open && checkMutation.isPending}
-              onOpenChange={() => {}}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen && !checkMutation.isPending) {
+                  checkMutation.reset();
+                }
+              }}
               title="DUR 안전 점검 진행 중"
               description={`선택한 처방 약물 ${candidates.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`}
               dismissible={false}
@@ -295,7 +307,10 @@ export function PrescriptionDurCheckModal({
             >
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+                  <Loader2
+                    className="h-5 w-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                   <span className="text-xs font-medium text-muted-foreground">
                     식약처 DUR 및 프로필 안전 기준을 대조하는 중입니다...
                   </span>
@@ -367,18 +382,18 @@ export function PrescriptionDurCheckModal({
           {candidates.length > 0 && (
             <div className="space-y-2 border-t border-border-subtle pt-3">
               <p className="text-xs font-semibold text-foreground">담긴 점검 목록</p>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="flex flex-wrap gap-2.5">
                 {candidates.map((candidate) => (
                   <li
                     key={candidate.itemSeq}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-2 pl-3 text-xs font-medium text-foreground"
                   >
                     <span className="min-w-0 max-w-52 truncate">{candidate.itemName}</span>
                     <button
                       type="button"
                       aria-label={`${candidate.itemName} 목록에서 제거`}
                       onClick={() => handleRemoveCandidate(candidate.itemSeq)}
-                      className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                      className="touch-target-expand inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -519,17 +534,12 @@ export function PrescriptionDurCheckModal({
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
-                          {candidate?.itemImageUrl ? (
-                            <img
-                              src={candidate.itemImageUrl}
-                              alt={item.itemName}
-                              className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary">
-                              <Pill className="h-5 w-5" aria-hidden="true" />
-                            </div>
-                          )}
+                          <MedicationImage
+                            src={candidate?.itemImageUrl}
+                            alt={item.itemName}
+                            className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
+                            fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary"
+                          />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-bold text-foreground">{item.itemName}</p>
@@ -581,6 +591,7 @@ export function PrescriptionDurCheckModal({
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
+                    ref={dangerCancelButtonRef}
                     type="button"
                     variant="outline"
                     size="sm"

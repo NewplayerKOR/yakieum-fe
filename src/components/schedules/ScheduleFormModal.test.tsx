@@ -625,4 +625,31 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
       expect(screen.getByLabelText('복용 시각 2 (HH:mm)')).toBeInTheDocument();
     });
   });
+
+  it('복용 요일 group 역할, INTERVAL_HOURS inputMode 및 검증 실패 시 aria-describedby·포커스 이동을 적용한다', async () => {
+    renderModal();
+
+    const daysGroup = screen.getByRole('group', { name: '복용 요일' });
+    expect(daysGroup).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('스케줄 유형'), {
+      target: { value: 'INTERVAL_HOURS' },
+    });
+
+    const intervalInput = await screen.findByLabelText('복용 간격 (시간)');
+    expect(intervalInput).toHaveAttribute('inputmode', 'numeric');
+    fireEvent.change(intervalInput, { target: { value: '8' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '스케줄 등록' }));
+
+    await waitFor(() => {
+      const startTimeSelect = document.getElementById('schedule-interval-start');
+      expect(startTimeSelect).toHaveAttribute('aria-invalid', 'true');
+      expect(startTimeSelect).toHaveAttribute('aria-describedby', 'schedule-interval-start-error');
+      expect(document.getElementById('schedule-interval-start-error')).toHaveTextContent(
+        '초회 복용 시각(HH:mm)을 입력해 주세요.',
+      );
+      expect(document.activeElement).toBe(startTimeSelect);
+    });
+  });
 });

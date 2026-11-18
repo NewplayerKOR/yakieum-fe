@@ -476,4 +476,30 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['drugs'] });
     });
   });
+
+  it('ProfileFormModal 검증 실패 시 유예 시간·allergyMemo 속성과 첫 오류 포커스·aria-describedby를 제공한다', async () => {
+    renderProfilesPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '프로필 추가' }));
+
+    const nameInput = await screen.findByLabelText('이름 (별칭)');
+    const allergyInput = screen.getByLabelText('알레르기 · 기저질환 메모');
+    const thresholdInput = screen.getByLabelText('미복용 판정 유예 시간 (분)');
+
+    expect(allergyInput).toHaveAttribute('maxlength', '500');
+    expect(thresholdInput).toHaveAttribute('inputmode', 'numeric');
+
+    fireEvent.change(nameInput, { target: { value: '어머니' } });
+    fireEvent.change(thresholdInput, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: '프로필 생성' }));
+
+    await waitFor(() => {
+      expect(thresholdInput).toHaveAttribute('aria-invalid', 'true');
+      expect(thresholdInput).toHaveAttribute('aria-describedby', 'profile-missed-threshold-error');
+      expect(document.getElementById('profile-missed-threshold-error')).toHaveTextContent(
+        '최소 10분 이상이어야 합니다.',
+      );
+      expect(document.activeElement).toBe(thresholdInput);
+    });
+  });
 });

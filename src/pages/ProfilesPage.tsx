@@ -214,13 +214,18 @@ function ProfileFormModal({
             <Label htmlFor="profile-name">이름 (별칭)</Label>
             <Input
               id="profile-name"
+              autoFocus={!readOnly}
+              data-autofocus={!readOnly ? 'true' : undefined}
               placeholder="예: 어머니"
               disabled={readOnly}
               aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? 'profile-name-error' : undefined}
               {...register('name')}
             />
             {errors.name && (
-              <p className="text-sm font-medium text-missed-fg">{errors.name.message}</p>
+              <p id="profile-name-error" className="text-sm font-medium text-missed-fg">
+                {errors.name.message}
+              </p>
             )}
           </div>
 
@@ -249,6 +254,7 @@ function ProfileFormModal({
               name="birthDate"
               render={({ field }) => (
                 <DatePicker
+                  ref={field.ref}
                   id="profile-birthdate"
                   value={field.value ?? ''}
                   onChange={field.onChange}
@@ -256,10 +262,17 @@ function ProfileFormModal({
                   disabled={readOnly}
                   maxDate={getLocalDateString()}
                   allowClear
+                  ariaInvalid={Boolean(errors.birthDate)}
+                  ariaDescribedBy={errors.birthDate ? 'profile-birthdate-error' : undefined}
                   placeholder="생년월일 선택"
                 />
               )}
             />
+            {errors.birthDate && (
+              <p id="profile-birthdate-error" className="text-sm font-medium text-missed-fg">
+                {errors.birthDate.message}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -282,10 +295,18 @@ function ProfileFormModal({
           <Label htmlFor="profile-allergy">알레르기 · 기저질환 메모</Label>
           <Input
             id="profile-allergy"
+            maxLength={500}
             placeholder="예: 페니실린 계열 항생제 알레르기, 고혈압"
             disabled={readOnly}
+            aria-invalid={Boolean(errors.allergyMemo)}
+            aria-describedby={errors.allergyMemo ? 'profile-allergy-error' : undefined}
             {...register('allergyMemo')}
           />
+          {errors.allergyMemo && (
+            <p id="profile-allergy-error" className="text-sm font-medium text-missed-fg">
+              {errors.allergyMemo.message}
+            </p>
+          )}
         </div>
 
         <div className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle px-4 py-3">
@@ -320,8 +341,11 @@ function ProfileFormModal({
                 name="morningSlotTime"
                 render={({ field }) => (
                   <TimePicker
+                    ref={field.ref}
                     id="slot-morning"
                     labelPrefix="아침"
+                    ariaInvalid={Boolean(errors.morningSlotTime)}
+                    ariaDescribedBy={errors.morningSlotTime ? 'slot-morning-error' : undefined}
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -329,6 +353,11 @@ function ProfileFormModal({
                   />
                 )}
               />
+              {errors.morningSlotTime && (
+                <p id="slot-morning-error" className="text-xs font-medium text-missed-fg">
+                  {errors.morningSlotTime.message}
+                </p>
+              )}
             </div>
             <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-lunch">점심</Label>
@@ -337,8 +366,11 @@ function ProfileFormModal({
                 name="lunchSlotTime"
                 render={({ field }) => (
                   <TimePicker
+                    ref={field.ref}
                     id="slot-lunch"
                     labelPrefix="점심"
+                    ariaInvalid={Boolean(errors.lunchSlotTime)}
+                    ariaDescribedBy={errors.lunchSlotTime ? 'slot-lunch-error' : undefined}
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -346,6 +378,11 @@ function ProfileFormModal({
                   />
                 )}
               />
+              {errors.lunchSlotTime && (
+                <p id="slot-lunch-error" className="text-xs font-medium text-missed-fg">
+                  {errors.lunchSlotTime.message}
+                </p>
+              )}
             </div>
             <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-dinner">저녁</Label>
@@ -354,8 +391,11 @@ function ProfileFormModal({
                 name="dinnerSlotTime"
                 render={({ field }) => (
                   <TimePicker
+                    ref={field.ref}
                     id="slot-dinner"
                     labelPrefix="저녁"
+                    ariaInvalid={Boolean(errors.dinnerSlotTime)}
+                    ariaDescribedBy={errors.dinnerSlotTime ? 'slot-dinner-error' : undefined}
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -363,6 +403,11 @@ function ProfileFormModal({
                   />
                 )}
               />
+              {errors.dinnerSlotTime && (
+                <p id="slot-dinner-error" className="text-xs font-medium text-missed-fg">
+                  {errors.dinnerSlotTime.message}
+                </p>
+              )}
             </div>
             <div className="min-w-0 space-y-1">
               <Label htmlFor="slot-bedtime">취침 전</Label>
@@ -371,8 +416,11 @@ function ProfileFormModal({
                 name="bedtimeSlotTime"
                 render={({ field }) => (
                   <TimePicker
+                    ref={field.ref}
                     id="slot-bedtime"
                     labelPrefix="취침 전"
+                    ariaInvalid={Boolean(errors.bedtimeSlotTime)}
+                    ariaDescribedBy={errors.bedtimeSlotTime ? 'slot-bedtime-error' : undefined}
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -380,6 +428,11 @@ function ProfileFormModal({
                   />
                 )}
               />
+              {errors.bedtimeSlotTime && (
+                <p id="slot-bedtime-error" className="text-xs font-medium text-missed-fg">
+                  {errors.bedtimeSlotTime.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -388,14 +441,21 @@ function ProfileFormModal({
             <Input
               id="profile-missed-threshold"
               type="number"
+              inputMode="numeric"
               min={10}
               max={720}
               disabled={readOnly}
               aria-invalid={Boolean(errors.missedThresholdMinutes)}
+              aria-describedby={
+                errors.missedThresholdMinutes ? 'profile-missed-threshold-error' : undefined
+              }
               {...register('missedThresholdMinutes')}
             />
             {errors.missedThresholdMinutes && (
-              <p className="text-sm font-medium text-missed-fg">
+              <p
+                id="profile-missed-threshold-error"
+                className="text-sm font-medium text-missed-fg"
+              >
                 {errors.missedThresholdMinutes.message}
               </p>
             )}
@@ -403,7 +463,12 @@ function ProfileFormModal({
         </div>
 
         <div className="flex justify-end gap-3 pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            autoFocus={readOnly}
+            data-autofocus={readOnly ? 'true' : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             {readOnly ? '닫기' : '취소'}
           </Button>
           {!readOnly && (
@@ -433,6 +498,7 @@ export function ProfilesPage() {
   const [deleteTarget, setDeleteTarget] = useState<ProfileSummary | null>(null);
   const [acceptModalOpen, setAcceptModalOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<ProfileSummary | null>(null);
+  const [loadingProfileId, setLoadingProfileId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -452,7 +518,11 @@ export function ProfilesPage() {
   };
 
   const handleOpenEdit = async (summary: ProfileSummary) => {
+    if (loadingProfileId !== null) {
+      return;
+    }
     setFeedback(null);
+    setLoadingProfileId(summary.profileId);
     try {
       const detail = await profileService.getProfile(summary.profileId);
       setEditingDetail(detail);
@@ -463,6 +533,8 @@ export function ProfilesPage() {
         type: 'error',
         text: getErrorMessage(error, '프로필 상세 정보를 불러오지 못했습니다.'),
       });
+    } finally {
+      setLoadingProfileId(null);
     }
   };
 
@@ -623,10 +695,16 @@ export function ProfilesPage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        disabled={loadingProfileId !== null}
+                        aria-busy={loadingProfileId === profile.profileId}
                         onClick={() => void handleOpenEdit(profile)}
                       >
                         <Edit3 className="h-4 w-4" aria-hidden="true" />
-                        {profile.myRole === 'VIEWER' ? '상세' : '수정'}
+                        {loadingProfileId === profile.profileId
+                          ? '불러오는 중...'
+                          : profile.myRole === 'VIEWER'
+                            ? '상세'
+                            : '수정'}
                       </Button>
                       {canDelete && (
                         <Button
@@ -694,7 +772,12 @@ export function ProfilesPage() {
         }
       >
         <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+          <Button
+            variant="outline"
+            autoFocus
+            data-autofocus="true"
+            onClick={() => setDeleteTarget(null)}
+          >
             취소
           </Button>
           <Button
