@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BellRing,
   Check,
+  CheckCheck,
   CheckCircle2,
   Clock,
   RotateCcw,
@@ -21,8 +22,10 @@ import { useOptionalAuth } from '@/lib/auth';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
   applyOptimisticIntakeQueue,
+  executeOrQueueBatchIntakeStatus,
   executeOrQueueIntakeStatus,
   formatManualSyncFeedback,
+  formatQueuedBatchStatusFeedback,
   formatQueuedStatusFeedback,
   resolveQueueUserScope,
   useOfflineIntakeQueue,
@@ -53,9 +56,19 @@ interface TodayIntakeSectionProps {
   highlightLogId?: number | null;
   highlightLogIds?: number[];
   highlightGroupName?: string | null;
+  notificationType?: string | null;
+  checkedByUserName?: string | null;
 }
 
 const MAX_SNOOZE_COUNT = 3;
+
+function isActionablePendingStatus(status: IntakeStatus): boolean {
+  return (
+    status === IntakeStatus.PENDING ||
+    status === IntakeStatus.SNOOZED ||
+    status === IntakeStatus.MISSED
+  );
+}
 
 type TimeSectionKey = TimeSlot | 'CUSTOM';
 
@@ -88,6 +101,8 @@ export function TodayIntakeSection({
   highlightLogId = null,
   highlightLogIds = [],
   highlightGroupName = null,
+  notificationType = null,
+  checkedByUserName = null,
 }: TodayIntakeSectionProps) {
   const auth = useOptionalAuth();
   const userId = auth?.user?.userId ?? null;
@@ -107,6 +122,7 @@ export function TodayIntakeSection({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
+  const [pendingBatchSectionKey, setPendingBatchSectionKey] = useState<TimeSectionKey | null>(null);
 
   const checklistQuery = useQuery({
     queryKey: ['intake-logs', profileId, selectedDate],
@@ -148,6 +164,8 @@ export function TodayIntakeSection({
   }, [highlightLogId, highlightLogIds]);
 
   const normalizedHighlightGroup = highlightGroupName?.trim() || null;
+  const normalizedCheckedByUserName = checkedByUserName?.trim() || null;
+  const isCaregiverTakenAlert = notificationType === 'CAREGIVER_TAKEN_ALERT';
 
   const statusMutation = useMutation({
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
@@ -198,6 +216,63 @@ export function TodayIntakeSection({
         type: 'error',
         text: getErrorMessage(error, '복약 상태 변경에 실패했습니다.'),
       });
+    },
+  });
+
+  const batchStatusMutation = useMutation({
+    mutationFn: ({ logIds }: { sectionKey: TimeSectionKey; logIds: number[] }) =>
+      executeOrQueueBatchIntakeStatus({
+        userId: queueUserScope,
+        profileId,
+        payload: {
+          logIds,
+          status: 'TAKEN',
+        },
+      }),
+    onMutate: ({ sectionKey }) => {
+      setPendingBatchSectionKey(sectionKey);
+    },
+    onSuccess: async (outcome) => {
+      if (outcome.kind === 'queued') {
+        setFeedback(formatQueuedBatchStatusFeedback(outcome.queuedItems.length, 'TAKEN'));
+        return;
+      }
+
+      const result = outcome.result;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+      ]);
+
+      const hasLowStock = result.items.some((item) => item.lowStockWarning);
+      const lowStockText = hasLowStock ? ' · 잔여 수량이 부족한 약물이 있습니다.' : '';
+
+      if (result.updatedCount > 0 && result.skippedCount > 0) {
+        setFeedback({
+          type: 'success',
+          text: `${result.updatedCount}건 복용을 기록했습니다. (${result.skippedCount}건은 이미 반영됨)${lowStockText}`,
+        });
+      } else if (result.updatedCount > 0) {
+        setFeedback({
+          type: 'success',
+          text: `${result.updatedCount}건 모두 복용을 기록했습니다.${lowStockText}`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: `선택한 ${result.skippedCount}건은 이미 복용 완료 상태입니다.${lowStockText}`,
+        });
+      }
+    },
+    onError: (error) => {
+      setFeedback({
+        type: 'error',
+        text: getErrorMessage(error, '일괄 복약 상태 변경에 실패했습니다.'),
+      });
+    },
+    onSettled: () => {
+      setPendingBatchSectionKey(null);
     },
   });
 
@@ -268,10 +343,36 @@ export function TodayIntakeSection({
   }, [highlightedIdSet, normalizedHighlightGroup, sortedLogs, medicationsById]);
 
   const showBundleBanner =
-    highlightedIdSet.size >= 2 || normalizedHighlightGroup !== null;
+    !isCaregiverTakenAlert && (highlightedIdSet.size >= 2 || normalizedHighlightGroup !== null);
+
+  const caregiverTakenBannerText = useMemo(() => {
+    const actor = normalizedCheckedByUserName ? `${normalizedCheckedByUserName}님이` : '가족 보호자가';
+    if (matchedBundleCount >= 2 && normalizedHighlightGroup) {
+      return `${actor} '${normalizedHighlightGroup}' 그룹 ${matchedBundleCount}건의 복약 완료를 기록했습니다.`;
+    }
+    if (matchedBundleCount >= 2) {
+      return `${actor} ${matchedBundleCount}건의 복약 완료를 기록했습니다.`;
+    }
+    if (normalizedHighlightGroup) {
+      return `${actor} '${normalizedHighlightGroup}' 그룹 복약 완료를 기록했습니다.`;
+    }
+    return `${actor} 복약 완료를 기록했습니다.`;
+  }, [matchedBundleCount, normalizedCheckedByUserName, normalizedHighlightGroup]);
 
   const summary = optimistic.summary;
-  const isBusy = statusMutation.isPending || snoozeMutation.isPending;
+  const isBusy =
+    statusMutation.isPending || batchStatusMutation.isPending || snoozeMutation.isPending;
+
+  const handleBatchTaken = (sectionKey: TimeSectionKey, logs: readonly IntakeLogItem[]) => {
+    const actionableLogIds = logs
+      .filter((log) => isActionablePendingStatus(log.status))
+      .map((log) => log.logId);
+    if (actionableLogIds.length === 0) {
+      return;
+    }
+    setFeedback(null);
+    batchStatusMutation.mutate({ sectionKey, logIds: actionableLogIds });
+  };
 
   const handleStatusChange = (log: IntakeLogItem, status: 'TAKEN' | 'SKIPPED' | 'PENDING') => {
     setFeedback(null);
@@ -358,6 +459,17 @@ export function TodayIntakeSection({
         )}
       </Card>
 
+      {isCaregiverTakenAlert && (
+        <div
+          role="region"
+          aria-label="대리 복약 완료 알림 안내"
+          className="flex items-start gap-2.5 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg"
+        >
+          <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-icon-on-sage" aria-hidden="true" />
+          <span className="min-w-0 flex-1 break-words">{caregiverTakenBannerText}</span>
+        </div>
+      )}
+
       {showBundleBanner && (
         <div
           role="region"
@@ -440,39 +552,59 @@ export function TodayIntakeSection({
         </Card>
       ) : (
         <div className="space-y-5">
-          {groupedSections.map((section) => (
-            <section
-              key={section.key}
-              aria-labelledby={`intake-slot-heading-${section.key}`}
-              className="space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2 px-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    id={`intake-slot-heading-${section.key}`}
-                    className="text-sm font-bold text-foreground"
-                  >
-                    {section.label}
-                  </span>
-                  <span className="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                    {section.logs.length}건
-                  </span>
+          {groupedSections.map((section) => {
+            const actionableLogs = section.logs.filter((log) =>
+              isActionablePendingStatus(log.status),
+            );
+            const showBatchTakenButton = canEdit && actionableLogs.length >= 2;
+            const isSectionBatchPending =
+              batchStatusMutation.isPending && pendingBatchSectionKey === section.key;
+
+            return (
+              <section
+                key={section.key}
+                aria-labelledby={`intake-slot-heading-${section.key}`}
+                className="space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      id={`intake-slot-heading-${section.key}`}
+                      className="text-sm font-bold text-foreground"
+                    >
+                      {section.label}
+                    </span>
+                    <span className="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      {section.logs.length}건
+                    </span>
+                  </div>
+                  {showBatchTakenButton && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isBusy}
+                      aria-busy={isSectionBatchPending}
+                      onClick={() => handleBatchTaken(section.key, section.logs)}
+                    >
+                      <CheckCheck className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
+                      {isSectionBatchPending
+                        ? '일괄 처리 중...'
+                        : `${actionableLogs.length}건 모두 먹었어요`}
+                    </Button>
+                  )}
                 </div>
-              </div>
 
-              <div className="space-y-3">
-                {section.logs.map((log) => {
-                  const statusMeta = INTAKE_STATUS_META[log.status];
-                  const medication = medicationsById.get(log.medicationId);
-                  const displayGroupName = log.medicationGroupName ?? medication?.groupName ?? null;
-                  const etcOtcName = medication?.drugInfo?.etcOtcName ?? null;
-                  const itemImageUrl = medication?.drugInfo?.itemImageUrl ?? null;
-                  const instructionsMemo = medication?.instructionsMemo ?? null;
+                <div className="space-y-3">
+                  {section.logs.map((log) => {
+                    const statusMeta = INTAKE_STATUS_META[log.status];
+                    const medication = medicationsById.get(log.medicationId);
+                    const displayGroupName = log.medicationGroupName ?? medication?.groupName ?? null;
+                    const etcOtcName = medication?.drugInfo?.etcOtcName ?? null;
+                    const itemImageUrl = medication?.drugInfo?.itemImageUrl ?? null;
+                    const instructionsMemo = medication?.instructionsMemo ?? null;
 
-                  const isActionablePending =
-                    log.status === IntakeStatus.PENDING ||
-                    log.status === IntakeStatus.SNOOZED ||
-                    log.status === IntakeStatus.MISSED;
+                    const isActionablePending = isActionablePendingStatus(log.status);
                   const isCompletedOrSkipped =
                     log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
                   const snoozeLimitReached = log.snoozeCount >= MAX_SNOOZE_COUNT;
@@ -635,7 +767,8 @@ export function TodayIntakeSection({
                 })}
               </div>
             </section>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

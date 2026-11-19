@@ -2,12 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
-import { setAccessToken } from '@/lib/auth-token';
+import { AuthProvider, LAST_USER_STORAGE_KEY } from '@/lib/auth';
+import { getAccessToken, setAccessToken } from '@/lib/auth-token';
+import {
+  OFFLINE_INTAKE_QUEUE_KEY,
+  clearOfflineIntakeQueue,
+  enqueueOfflineIntakeStatus,
+} from '@/lib/offline-intake-queue';
+import { buildSnapshotStorageKey, writeSnapshot } from '@/lib/offline-snapshots';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as pushNotifications from '@/lib/push-notifications';
 import * as userService from '@/services/user.service';
+import { ApiError, ErrorCode } from '@/types/error-codes';
 import { SettingsPage } from './SettingsPage';
 
 function renderSettings() {
@@ -227,5 +234,135 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     await waitFor(() => {
       expect(screen.getByText('로그인 이동')).toBeInTheDocument();
     });
+  });
+
+  it('LOCAL 계정은 비밀번호 변경 유효성 검증·에러 매핑 및 정상 변경을 처리한다', async () => {
+    const changePwSpy = vi
+      .spyOn(userService, 'changeMyPassword')
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 400,
+          code: ErrorCode.USER_PASSWORD_MISMATCH,
+          message: 'mismatch',
+        }),
+      )
+      .mockResolvedValueOnce(null);
+
+    renderSettings();
+
+    const currentInput = await screen.findByLabelText('현재 비밀번호');
+    const newInput = screen.getByLabelText('새 비밀번호');
+    const confirmInput = screen.getByLabelText('새 비밀번호 확인');
+
+    // 공백 포함 및 확인 불일치 유효성 검증
+    fireEvent.change(currentInput, { target: { value: 'OldPass123!' } });
+    fireEvent.change(newInput, { target: { value: 'New Pass123!' } });
+    fireEvent.change(confirmInput, { target: { value: 'Different123!' } });
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 변경' }));
+
+    expect(
+      await screen.findByText('새 비밀번호에는 공백을 포함할 수 없습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('새 비밀번호와 일치하지 않습니다.')).toBeInTheDocument();
+    expect(changePwSpy).not.toHaveBeenCalled();
+
+    // 현재 비밀번호 불일치 서버 에러 표시
+    fireEvent.change(newInput, { target: { value: 'NewPass456!' } });
+    fireEvent.change(confirmInput, { target: { value: 'NewPass456!' } });
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 변경' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('현재 비밀번호가 일치하지 않습니다.');
+    expect(changePwSpy).toHaveBeenCalledTimes(1);
+
+    // 정상 변경 성공 및 입력 초기화
+    fireEvent.change(currentInput, { target: { value: 'CorrectPass123!' } });
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 변경' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('비밀번호가 변경되었습니다.');
+    expect(changePwSpy).toHaveBeenLastCalledWith({
+      currentPassword: 'CorrectPass123!',
+      newPassword: 'NewPass456!',
+    });
+    expect(currentInput).toHaveValue('');
+    expect(newInput).toHaveValue('');
+    expect(confirmInput).toHaveValue('');
+  });
+
+  it('LOCAL 회원탈퇴 확인 모달은 취소 버튼에 초기 포커스를 두고 탈퇴 완료 시 기기 알림 해제·세션/스냅샷/큐 정리 후 /login으로 이동한다', async () => {
+    clearOfflineIntakeQueue();
+    localStorage.setItem('phill-log-active-profile-id', '10');
+    const snapshotKey = buildSnapshotStorageKey({ userId: 1, resource: 'profiles' });
+    writeSnapshot(snapshotKey, []);
+    enqueueOfflineIntakeStatus({ userId: 1, profileId: 10, logId: 501, status: 'TAKEN' });
+
+    const unsubscribeSpy = vi
+      .spyOn(pushNotifications, 'unsubscribeWebPush')
+      .mockResolvedValueOnce(true);
+    const deleteSpy = vi.spyOn(userService, 'deleteMyAccount').mockResolvedValueOnce(null);
+
+    renderSettings();
+    await screen.findByLabelText('이름');
+
+    fireEvent.click(screen.getByRole('button', { name: '회원탈퇴' }));
+
+    const cancelButton = await screen.findByRole('button', { name: '취소' });
+    expect(cancelButton).toHaveAttribute('data-autofocus', 'true');
+    expect(document.activeElement).toBe(cancelButton);
+    expect(screen.getByText(/즉시 물리 삭제 \(복구 불가\)/)).toBeInTheDocument();
+    expect(screen.getByText(/익명 보존/)).toBeInTheDocument();
+
+    const deletePasswordInput = screen.getByLabelText('현재 비밀번호 확인');
+    fireEvent.change(deletePasswordInput, { target: { value: 'MyPass123!' } });
+    fireEvent.click(screen.getByRole('button', { name: '영구 탈퇴' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('로그인 이동')).toBeInTheDocument();
+    });
+    expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSpy).toHaveBeenCalledWith({ currentPassword: 'MyPass123!' });
+    expect(getAccessToken()).toBeNull();
+    expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem('phill-log-active-profile-id')).toBeNull();
+    expect(localStorage.getItem(snapshotKey)).toBeNull();
+    expect(localStorage.getItem(OFFLINE_INTAKE_QUEUE_KEY)).toBeNull();
+  });
+
+  it('소셜 로그인 계정은 비밀번호 변경 안내를 표시하고 확인 동의 후 회원탈퇴를 처리한다', async () => {
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 2,
+      email: 'kakao@phillog.com',
+      name: '김소셜',
+      authProvider: 'KAKAO',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    const unsubscribeSpy = vi
+      .spyOn(pushNotifications, 'unsubscribeWebPush')
+      .mockResolvedValueOnce(false);
+    const deleteSpy = vi.spyOn(userService, 'deleteMyAccount').mockResolvedValueOnce(null);
+
+    renderSettings();
+
+    expect(
+      await screen.findByText(/소셜 로그인\(KAKAO\) 계정은 해당 서비스에서 비밀번호를 관리하므로/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('현재 비밀번호')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '회원탈퇴' }));
+    fireEvent.click(screen.getByRole('button', { name: '영구 탈퇴' }));
+    expect(
+      await screen.findByText('탈퇴 안내 사항을 확인하고 동의해 주세요.'),
+    ).toBeInTheDocument();
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/회원탈퇴에 동의합니다/));
+    fireEvent.click(screen.getByRole('button', { name: '영구 탈퇴' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('로그인 이동')).toBeInTheDocument();
+    });
+    expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSpy).toHaveBeenCalledWith({});
   });
 });

@@ -34,7 +34,13 @@ function createChecklist(
 
 function renderSection(
   canEdit = true,
-  options?: { highlightLogIds?: number[]; highlightGroupName?: string | null },
+  options?: {
+    highlightLogId?: number | null;
+    highlightLogIds?: number[];
+    highlightGroupName?: string | null;
+    notificationType?: string | null;
+    checkedByUserName?: string | null;
+  },
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -47,8 +53,11 @@ function renderSection(
         <TodayIntakeSection
           profileId={12}
           canEdit={canEdit}
+          highlightLogId={options?.highlightLogId}
           highlightLogIds={options?.highlightLogIds}
           highlightGroupName={options?.highlightGroupName}
+          notificationType={options?.notificationType}
+          checkedByUserName={options?.checkedByUserName}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -505,5 +514,214 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
+  });
+
+  it('시간대 섹션에 대기 항목이 2건 이상이면 일괄 복용 완료 버튼을 표시하고 batch-status 응답·캐시 무효화를 처리한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 8001,
+        scheduleId: 401,
+        medicationId: 201,
+        medicationDisplayName: '아침 혈압약',
+        medicationGroupName: '고혈압약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 8002,
+        scheduleId: 402,
+        medicationId: 202,
+        medicationDisplayName: '아침 비타민',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'CAPSULE',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T08:30:00+09:00',
+        status: 'MISSED',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 8003,
+        scheduleId: 403,
+        medicationId: 203,
+        medicationDisplayName: '점심 위장약',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'LUNCH',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T12:30:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    const batchSpy = vi.spyOn(intakeService, 'batchUpdateIntakeStatus').mockResolvedValueOnce({
+      targetStatus: 'TAKEN',
+      updatedCount: 1,
+      skippedCount: 1,
+      items: [
+        {
+          logId: 8001,
+          previousStatus: 'PENDING',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: false,
+          medicationRemainingQuantity: 2,
+          lowStockWarning: true,
+        },
+        {
+          logId: 8002,
+          previousStatus: 'TAKEN',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: true,
+          medicationRemainingQuantity: 10,
+          lowStockWarning: false,
+        },
+      ],
+    });
+
+    const { invalidateSpy } = renderSection(true);
+
+    const batchButton = await screen.findByRole('button', { name: '2건 모두 먹었어요' });
+    // 점심 섹션은 대기 1건이므로 일괄 버튼이 1개만 존재
+    expect(screen.getAllByRole('button', { name: /모두 먹었어요/ })).toHaveLength(1);
+
+    fireEvent.click(batchButton);
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenCalledWith(12, {
+        logIds: [8001, 8002],
+        status: 'TAKEN',
+      });
+    });
+
+    expect(
+      await screen.findByText(
+        /1건 복용을 기록했습니다\. \(1건은 이미 반영됨\) · 잔여 수량이 부족한 약물이 있습니다\./,
+      ),
+    ).toBeInTheDocument();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
+  });
+
+  it('오프라인 상태에서 일괄 복용 완료를 누르면 동일 actualTakenAt으로 큐에 일괄 적재하고 낙관적 UI를 즉시 반영한다', async () => {
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+
+    const checklist = createChecklist([
+      {
+        logId: 8101,
+        scheduleId: 411,
+        medicationId: 211,
+        medicationDisplayName: '저녁 약 A',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'DINNER',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T18:30:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 8102,
+        scheduleId: 412,
+        medicationId: 212,
+        medicationDisplayName: '저녁 약 B',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'DINNER',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T18:30:00+09:00',
+        status: 'SNOOZED',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 1,
+        nextSnoozeAt: '2026-11-19T18:40:00+09:00',
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    const batchSpy = vi.spyOn(intakeService, 'batchUpdateIntakeStatus');
+
+    renderSection(true);
+    const batchButton = await screen.findByRole('button', { name: '2건 모두 먹었어요' });
+    fireEvent.click(batchButton);
+
+    expect(
+      await screen.findByText(/오프라인 상태에서 2건 모두 복용 완료로 임시 저장했습니다\./),
+    ).toBeInTheDocument();
+    expect(batchSpy).not.toHaveBeenCalled();
+
+    const queued = readOfflineIntakeQueue();
+    expect(queued).toHaveLength(2);
+    expect(queued.map((item) => item.logId)).toEqual([8101, 8102]);
+    expect(queued[0]?.actualTakenAt).toBe(queued[1]?.actualTakenAt);
+    expect(screen.getAllByText(OFFLINE_QUEUED_BADGE_TEXT)).toHaveLength(2);
+  });
+
+  it('CAREGIVER_TAKEN_ALERT 딥링크 전달 시 대리 복약 완료 안내 배너를 표시한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 8201,
+        scheduleId: 421,
+        medicationId: 221,
+        medicationDisplayName: '아침 약',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-19T08:00:00+09:00',
+        status: 'TAKEN',
+        actualTakenAt: '2026-11-19T08:05:00+09:00',
+        checkedByUserName: '홍길동',
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+
+    renderSection(false, {
+      highlightLogId: 8201,
+      highlightLogIds: [8201],
+      notificationType: 'CAREGIVER_TAKEN_ALERT',
+      checkedByUserName: '홍길동',
+    });
+
+    const banner = await screen.findByRole('region', { name: '대리 복약 완료 알림 안내' });
+    expect(banner).toHaveTextContent('홍길동님이 복약 완료를 기록했습니다.');
+    const cardTitle = await screen.findByRole('heading', { name: '아침 약' });
+    expect(cardTitle.closest('[data-highlighted="true"]')).not.toBeNull();
   });
 });

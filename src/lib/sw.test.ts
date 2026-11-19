@@ -292,6 +292,94 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(secondUrl.searchParams.get('notificationType')).toBe('CAREGIVER_MISSED_ALERT');
   });
 
+  it('v1.4.0 CAREGIVER_TAKEN_ALERT 단건·묶음 페이로드에서 checkedByUserName을 파싱하고 클릭 URL에 안전하게 전달한다', async () => {
+    const sw = loadServiceWorker();
+    const pushHandler = sw.listeners.get('push');
+    const clickHandler = sw.listeners.get('notificationclick');
+    expect(pushHandler).toBeDefined();
+    expect(clickHandler).toBeDefined();
+
+    // Case 1: 단건 CAREGIVER_TAKEN_ALERT
+    const singlePushPromises: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: '가족 대리 복약 완료',
+          body: '어머니님의 [비염약 · 코싹정] 복약을 홍길동님이 완료 기록했습니다.',
+          url: '/profiles/12/intake-logs',
+          tag: 'intake-taken-3001',
+          data: {
+            type: 'CAREGIVER_TAKEN_ALERT',
+            profileId: 12,
+            intakeLogId: 3001,
+            intakeLogIds: [3001],
+            count: 1,
+            groupName: '비염약',
+            checkedByUserName: '  홍길동  ',
+          },
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => singlePushPromises.push(p),
+    });
+
+    await Promise.all(singlePushPromises);
+    expect(sw.showNotification).toHaveBeenCalledWith(
+      '가족 대리 복약 완료',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'CAREGIVER_TAKEN_ALERT',
+          profileId: 12,
+          intakeLogId: 3001,
+          checkedByUserName: '홍길동',
+        }),
+      }),
+    );
+
+    const singleData = sw.showNotification.mock.calls[0][1].data;
+    sw.matchAllMock.mockResolvedValueOnce([]);
+    const singleClickPromises: Promise<unknown>[] = [];
+    clickHandler!({
+      notification: { close: vi.fn(), data: singleData },
+      waitUntil: (p: Promise<unknown>) => singleClickPromises.push(p),
+    });
+    await Promise.all(singleClickPromises);
+
+    const singleUrl = new URL(sw.openWindowMock.mock.calls[0][0] as string);
+    expect(singleUrl.pathname).toBe('/profiles/12/intake-logs');
+    expect(singleUrl.searchParams.get('intakeLogId')).toBe('3001');
+    expect(singleUrl.searchParams.has('intakeLogIds')).toBe(false);
+    expect(singleUrl.searchParams.get('notificationType')).toBe('CAREGIVER_TAKEN_ALERT');
+    expect(singleUrl.searchParams.get('checkedByUserName')).toBe('홍길동');
+
+    // Case 2: 다건 묶음 CAREGIVER_TAKEN_ALERT
+    sw.matchAllMock.mockResolvedValueOnce([]);
+    const batchClickPromises: Promise<unknown>[] = [];
+    clickHandler!({
+      notification: {
+        close: vi.fn(),
+        data: {
+          type: 'CAREGIVER_TAKEN_ALERT',
+          profileId: 12,
+          intakeLogId: 3001,
+          intakeLogIds: [3001, 3002, 3003],
+          count: 3,
+          groupName: '비염약',
+          checkedByUserName: '김보호',
+        },
+      },
+      waitUntil: (p: Promise<unknown>) => batchClickPromises.push(p),
+    });
+    await Promise.all(batchClickPromises);
+
+    const batchUrl = new URL(sw.openWindowMock.mock.calls[1][0] as string);
+    expect(batchUrl.pathname).toBe('/profiles/12/intake-logs');
+    expect(batchUrl.searchParams.get('intakeLogId')).toBe('3001');
+    expect(batchUrl.searchParams.get('intakeLogIds')).toBe('3001,3002,3003');
+    expect(batchUrl.searchParams.get('groupName')).toBe('비염약');
+    expect(batchUrl.searchParams.get('notificationType')).toBe('CAREGIVER_TAKEN_ALERT');
+    expect(batchUrl.searchParams.get('checkedByUserName')).toBe('김보호');
+  });
+
   it('install·activate 시 App Shell 자산을 프리캐싱하고 이전 버전 phill-log-* 캐시를 정리한다', async () => {
     const sw = loadServiceWorker();
     sw.cacheStores.set('phill-log-app-shell-v0', new Map());

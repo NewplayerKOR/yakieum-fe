@@ -1207,6 +1207,283 @@ async function main() {
     },
   );
 
+  // 19. [Phase 11] 비밀번호 변경 (PATCH /api/v1/users/me/password) 불일치 방어·정상 변경·새 비밀번호 재로그인 검증
+  const newEditorPassword = 'NewPassword456!';
+  const editorPwMismatch = await requestApi('PATCH', '/v1/users/me/password', {
+    token: editorToken,
+    body: { currentPassword: 'WrongPassword999!', newPassword: newEditorPassword },
+  });
+  const editorPwChangeOk = await requestApi('PATCH', '/v1/users/me/password', {
+    token: editorToken,
+    body: { currentPassword: password, newPassword: newEditorPassword },
+  });
+  const editorOldPwLoginFail = await requestApi('POST', '/v1/auth/login', {
+    body: { email: editorEmail, password },
+  });
+  const editorNewPwLoginOk = await requestApi('POST', '/v1/auth/login', {
+    body: { email: editorEmail, password: newEditorPassword },
+  });
+  const editorNewToken = editorNewPwLoginOk.json?.data?.accessToken;
+
+  record(
+    '23. [Phase 11] PATCH /users/me/password 불일치(400 USER_PASSWORD_MISMATCH)·정상 변경(200)·새 비밀번호 재로그인 검증',
+    editorPwMismatch.status === 400 &&
+      editorPwMismatch.json?.code === 'USER_PASSWORD_MISMATCH' &&
+      editorPwChangeOk.status === 200 &&
+      editorOldPwLoginFail.status === 401 &&
+      editorOldPwLoginFail.json?.code === 'AUTH_INVALID_CREDENTIALS' &&
+      editorNewPwLoginOk.status === 200 &&
+      Boolean(editorNewToken),
+    {
+      mismatchStatus: editorPwMismatch.status,
+      mismatchCode: editorPwMismatch.json?.code,
+      changeStatus: editorPwChangeOk.status,
+      oldLoginStatus: editorOldPwLoginFail.status,
+      newLoginStatus: editorNewPwLoginOk.status,
+    },
+  );
+
+  // 20. [Phase 11] 다건 일괄 복약 체크 (PATCH .../intake-logs/batch-status) 및 alreadyUpdated 멱등 건너뜀·잔여 수량 중복 미차감 검증
+  const batchMedA = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '일괄체크약A',
+      groupName: '점심묶음',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+    },
+  });
+  const batchMedB = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '일괄체크약B',
+      groupName: '점심묶음',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+    },
+  });
+  const batchMedC = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '일괄체크약C',
+      groupName: '점심묶음',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+    },
+  });
+  const batchMedAId = batchMedA.json?.data?.medicationId;
+  const batchMedBId = batchMedB.json?.data?.medicationId;
+  const batchMedCId = batchMedC.json?.data?.medicationId;
+
+  for (const medIdForBatch of [batchMedAId, batchMedBId, batchMedCId]) {
+    await requestApi('POST', `/v1/profiles/${seniorProfileId}/schedules`, {
+      token: ownerToken,
+      body: {
+        medicationId: medIdForBatch,
+        scheduleType: 'TIME_SLOT',
+        timeSlot: 'LUNCH',
+        mealTiming: 'AFTER_MEAL',
+        daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+        startDate: today,
+        alarmEnabled: true,
+      },
+    });
+  }
+
+  const checklistBeforeBatchStatus = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs?date=${today}`,
+    { token: ownerToken },
+  );
+  const logsBeforeBatch = checklistBeforeBatchStatus.json?.data?.logs ?? [];
+  const batchLogA = logsBeforeBatch.find((l) => l.medicationId === batchMedAId);
+  const batchLogB = logsBeforeBatch.find((l) => l.medicationId === batchMedBId);
+  const batchLogC = logsBeforeBatch.find((l) => l.medicationId === batchMedCId);
+
+  const batchStatusFirst =
+    batchLogA && batchLogB
+      ? await requestApi('PATCH', `/v1/profiles/${seniorProfileId}/intake-logs/batch-status`, {
+          token: ownerToken,
+          body: {
+            logIds: [batchLogA.logId, batchLogB.logId],
+            status: 'TAKEN',
+            note: '점심 약물 일괄 체크',
+          },
+        })
+      : null;
+
+  const batchStatusIdempotent =
+    batchLogA && batchLogC
+      ? await requestApi('PATCH', `/v1/profiles/${seniorProfileId}/intake-logs/batch-status`, {
+          token: ownerToken,
+          body: {
+            logIds: [batchLogA.logId, batchLogC.logId],
+            status: 'TAKEN',
+            note: '기 완료 항목 포함 재일괄 체크',
+          },
+        })
+      : null;
+
+  const medsAfterBatchStatus = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications`,
+    { token: ownerToken },
+  );
+  const persistedMedA = (medsAfterBatchStatus.json?.data ?? []).find(
+    (m) => m.medicationId === batchMedAId,
+  );
+  const persistedMedB = (medsAfterBatchStatus.json?.data ?? []).find(
+    (m) => m.medicationId === batchMedBId,
+  );
+  const persistedMedC = (medsAfterBatchStatus.json?.data ?? []).find(
+    (m) => m.medicationId === batchMedCId,
+  );
+  const idempotentItemA = (batchStatusIdempotent?.json?.data?.items ?? []).find(
+    (item) => item.logId === batchLogA?.logId,
+  );
+  const idempotentItemC = (batchStatusIdempotent?.json?.data?.items ?? []).find(
+    (item) => item.logId === batchLogC?.logId,
+  );
+
+  record(
+    '24. [Phase 11] PATCH .../intake-logs/batch-status 다건 일괄 TAKEN·alreadyUpdated 멱등 건너뜀·잔여 수량 중복 미차감 검증',
+    batchStatusFirst?.status === 200 &&
+      batchStatusFirst?.json?.data?.updatedCount === 2 &&
+      batchStatusFirst?.json?.data?.skippedCount === 0 &&
+      batchStatusIdempotent?.status === 200 &&
+      batchStatusIdempotent?.json?.data?.updatedCount === 1 &&
+      batchStatusIdempotent?.json?.data?.skippedCount === 1 &&
+      idempotentItemA?.alreadyUpdated === true &&
+      idempotentItemC?.alreadyUpdated === false &&
+      Number(persistedMedA?.remainingQuantity) === 9 &&
+      Number(persistedMedB?.remainingQuantity) === 9 &&
+      Number(persistedMedC?.remainingQuantity) === 9,
+    {
+      firstUpdated: batchStatusFirst?.json?.data?.updatedCount ?? null,
+      firstSkipped: batchStatusFirst?.json?.data?.skippedCount ?? null,
+      secondUpdated: batchStatusIdempotent?.json?.data?.updatedCount ?? null,
+      secondSkipped: batchStatusIdempotent?.json?.data?.skippedCount ?? null,
+      itemAAlreadyUpdated: idempotentItemA?.alreadyUpdated ?? null,
+      itemCAlreadyUpdated: idempotentItemC?.alreadyUpdated ?? null,
+      remainingA: persistedMedA?.remainingQuantity ?? null,
+      remainingB: persistedMedB?.remainingQuantity ?? null,
+      remainingC: persistedMedC?.remainingQuantity ?? null,
+    },
+  );
+
+  // 21. [Phase 11] public/sw.js CAREGIVER_TAKEN_ALERT 단건·일괄 페이로드 파싱 및 checkedByUserName 포함 딥링크 URL 생성 검증
+  const parsedCaregiverSingle = swContext.parseWebPushPayload({
+    json: () => ({
+      title: '가족 대리 복약 완료',
+      body: 'QA공동관리자님이 어머니QA님의 복약을 완료했습니다.',
+      url: `/profiles/${seniorProfileId}/intake-logs`,
+      tag: `caregiver-taken-${batchLogA?.logId ?? 1}`,
+      data: {
+        type: 'CAREGIVER_TAKEN_ALERT',
+        profileId: seniorProfileId,
+        intakeLogId: batchLogA?.logId ?? 1,
+        intakeLogIds: [batchLogA?.logId ?? 1],
+        count: 1,
+        checkedByUserName: '  QA공동관리자  ',
+      },
+    }),
+  });
+  const caregiverSingleUrl = new URL(
+    swContext.resolveNotificationTargetUrl(parsedCaregiverSingle.data, 'http://localhost:5173'),
+  );
+  const caregiverBatchIds = [batchLogA?.logId ?? 1, batchLogB?.logId ?? 2];
+  const parsedCaregiverBatch = swContext.parseWebPushPayload({
+    json: () => ({
+      title: '가족 대리 복약 완료',
+      body: 'QA공동관리자님이 어머니QA님의 약물 2건 복약을 완료했습니다.',
+      url: `/profiles/${seniorProfileId}/intake-logs`,
+      tag: `caregiver-taken-batch-${caregiverBatchIds[0]}`,
+      data: {
+        type: 'CAREGIVER_TAKEN_ALERT',
+        profileId: seniorProfileId,
+        intakeLogId: caregiverBatchIds[0],
+        intakeLogIds: caregiverBatchIds,
+        count: caregiverBatchIds.length,
+        groupName: '점심묶음',
+        checkedByUserName: 'QA공동관리자',
+      },
+    }),
+  });
+  const caregiverBatchUrl = new URL(
+    swContext.resolveNotificationTargetUrl(parsedCaregiverBatch.data, 'http://localhost:5173'),
+  );
+
+  record(
+    '25. [Phase 11] sw.js CAREGIVER_TAKEN_ALERT 단건·일괄 페이로드 파싱 및 checkedByUserName 포함 딥링크 URL 검증',
+    parsedCaregiverSingle.data.checkedByUserName === 'QA공동관리자' &&
+      caregiverSingleUrl.pathname === `/profiles/${seniorProfileId}/intake-logs` &&
+      caregiverSingleUrl.searchParams.get('notificationType') === 'CAREGIVER_TAKEN_ALERT' &&
+      caregiverSingleUrl.searchParams.get('intakeLogId') === String(caregiverBatchIds[0]) &&
+      !caregiverSingleUrl.searchParams.has('intakeLogIds') &&
+      caregiverSingleUrl.searchParams.get('checkedByUserName') === 'QA공동관리자' &&
+      caregiverBatchUrl.searchParams.get('notificationType') === 'CAREGIVER_TAKEN_ALERT' &&
+      caregiverBatchUrl.searchParams.get('intakeLogIds') === caregiverBatchIds.join(',') &&
+      caregiverBatchUrl.searchParams.get('groupName') === '점심묶음' &&
+      caregiverBatchUrl.searchParams.get('checkedByUserName') === 'QA공동관리자',
+    {
+      singleUrl: caregiverSingleUrl.pathname + caregiverSingleUrl.search,
+      batchUrl: caregiverBatchUrl.pathname + caregiverBatchUrl.search,
+    },
+  );
+
+  // 22. [Phase 11] DELETE /api/v1/users/me 비밀번호 불일치 방어·정상 탈퇴·공유 대리 체크 이력 익명 보존·재접근 차단 검증
+  const editorDeleteMismatch = await requestApi('DELETE', '/v1/users/me', {
+    token: editorNewToken,
+    body: { currentPassword: 'WrongPassword999!' },
+  });
+  const editorDeleteOk = await requestApi('DELETE', '/v1/users/me', {
+    token: editorNewToken,
+    body: { currentPassword: newEditorPassword },
+  });
+  const checklistAfterEditorDelete = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs?date=${today}`,
+    { token: ownerToken },
+  );
+  const preservedSlotLog = (checklistAfterEditorDelete.json?.data?.logs ?? []).find(
+    (l) => l.logId === slotLog.logId,
+  );
+  const deletedEditorReaccess = await requestApi('GET', '/v1/users/me', {
+    token: editorNewToken,
+  });
+  const deletedEditorRelogin = await requestApi('POST', '/v1/auth/login', {
+    body: { email: editorEmail, password: newEditorPassword },
+  });
+
+  record(
+    '26. [Phase 11] DELETE /users/me 불일치(400 USER_PASSWORD_MISMATCH)·정상 탈퇴(200)·대리 체크 이력 익명 보존·재접근 차단 검증',
+    editorDeleteMismatch.status === 400 &&
+      editorDeleteMismatch.json?.code === 'USER_PASSWORD_MISMATCH' &&
+      editorDeleteOk.status === 200 &&
+      Boolean(preservedSlotLog) &&
+      preservedSlotLog?.status === 'TAKEN' &&
+      preservedSlotLog?.checkedByUserName === null &&
+      (deletedEditorReaccess.status === 401 || deletedEditorReaccess.status === 404) &&
+      deletedEditorRelogin.status === 401 &&
+      deletedEditorRelogin.json?.code === 'AUTH_INVALID_CREDENTIALS',
+    {
+      mismatchStatus: editorDeleteMismatch.status,
+      mismatchCode: editorDeleteMismatch.json?.code,
+      deleteStatus: editorDeleteOk.status,
+      preservedLogStatus: preservedSlotLog?.status ?? null,
+      preservedCheckedBy: preservedSlotLog?.checkedByUserName,
+      reaccessStatus: deletedEditorReaccess.status,
+      reloginStatus: deletedEditorRelogin.status,
+      reloginCode: deletedEditorRelogin.json?.code,
+    },
+  );
+
   const logoutRes = await requestApi('POST', '/v1/auth/logout', {
     token: ownerToken,
     cookie: `refresh_token=${ownerCookie}`,

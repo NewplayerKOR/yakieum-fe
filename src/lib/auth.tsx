@@ -112,6 +112,7 @@ interface AuthContextValue {
     payload: OAuth2LoginRequest,
   ) => Promise<AuthTokenResponse>;
   logout: () => Promise<void>;
+  clearSession: () => void;
   refreshUser: () => Promise<UserMe | null>;
 }
 
@@ -382,6 +383,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signup,
         oauth2Login,
         logout,
+        clearSession,
         refreshUser,
       }}
     >

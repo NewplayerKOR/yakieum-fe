@@ -54,6 +54,50 @@ export interface UpdateIntakeStatusResponse {
   lowStockWarning: boolean;
 }
 
+export const MAX_BATCH_INTAKE_LOG_IDS = 30;
+
+export interface BatchUpdateIntakeStatusRequest {
+  logIds: number[];
+  status: 'TAKEN' | 'SKIPPED' | 'PENDING';
+  actualTakenAt?: string | null;
+  note?: string | null;
+}
+
+export interface BatchUpdateIntakeStatusItem {
+  logId: number;
+  previousStatus: IntakeStatus;
+  currentStatus: IntakeStatus;
+  alreadyUpdated: boolean;
+  medicationRemainingQuantity: number | null;
+  lowStockWarning: boolean;
+}
+
+export interface BatchUpdateIntakeStatusResponse {
+  targetStatus: IntakeStatus;
+  updatedCount: number;
+  skippedCount: number;
+  items: BatchUpdateIntakeStatusItem[];
+}
+
+/** 일괄 복약 상태 변경 대상 logIds를 입력 순서를 유지해 중복 제거하고 1~30건 범위를 검증한다 */
+export function normalizeBatchLogIds(logIds: readonly number[]): number[] {
+  const seen = new Set<number>();
+  const normalized: number[] = [];
+  for (const id of logIds) {
+    if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+      seen.add(id);
+      normalized.push(id);
+    }
+  }
+  if (normalized.length === 0) {
+    throw new Error('일괄 처리할 복약 기록을 1건 이상 선택해 주세요.');
+  }
+  if (normalized.length > MAX_BATCH_INTAKE_LOG_IDS) {
+    throw new Error(`일괄 복약 상태 변경은 한 번에 최대 ${MAX_BATCH_INTAKE_LOG_IDS}건까지 가능합니다.`);
+  }
+  return normalized;
+}
+
 export interface SnoozeIntakeRequest {
   snoozeMinutes: 10 | 30;
 }
@@ -115,6 +159,20 @@ export function updateIntakeStatus(
   return apiPatch<UpdateIntakeStatusResponse, UpdateIntakeStatusRequest>(
     `/v1/profiles/${profileId}/intake-logs/${logId}/status`,
     payload,
+  );
+}
+
+export function batchUpdateIntakeStatus(
+  profileId: number,
+  payload: BatchUpdateIntakeStatusRequest,
+): Promise<BatchUpdateIntakeStatusResponse> {
+  const normalizedLogIds = normalizeBatchLogIds(payload.logIds);
+  return apiPatch<BatchUpdateIntakeStatusResponse, BatchUpdateIntakeStatusRequest>(
+    `/v1/profiles/${profileId}/intake-logs/batch-status`,
+    {
+      ...payload,
+      logIds: normalizedLogIds,
+    },
   );
 }
 

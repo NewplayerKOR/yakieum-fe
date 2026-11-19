@@ -4,12 +4,15 @@ import { isExplicitAuthError, isTransientNetworkOrServerError } from '@/lib/api-
 import { isNetworkOnline } from '@/lib/offline-write-guard';
 import * as intakeService from '@/services/intake.service';
 import type {
+  BatchUpdateIntakeStatusRequest,
+  BatchUpdateIntakeStatusResponse,
   IntakeChecklistResponse,
   IntakeLogItem,
   IntakeSummary,
   UpdateIntakeStatusRequest,
   UpdateIntakeStatusResponse,
 } from '@/services/intake.service';
+import { MAX_BATCH_INTAKE_LOG_IDS } from '@/services/intake.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
 
 export const OFFLINE_INTAKE_QUEUE_KEY = 'phill-log-offline-intake-queue';
@@ -44,6 +47,15 @@ export interface EnqueueOfflineIntakeInput {
   note?: string | null;
 }
 
+export interface EnqueueOfflineIntakeBatchInput {
+  userId: number | null;
+  profileId: number;
+  logIds: readonly number[];
+  status: QueuedIntakeTargetStatus;
+  actualTakenAt?: string | null;
+  note?: string | null;
+}
+
 export interface SyncOfflineIntakeQueueResult {
   processedCount: number;
   syncedCount: number;
@@ -54,6 +66,10 @@ export interface SyncOfflineIntakeQueueResult {
 export type ExecuteIntakeStatusResult =
   | { kind: 'synced'; result: UpdateIntakeStatusResponse }
   | { kind: 'queued'; queuedItem: QueuedIntakeStatusItem };
+
+export type ExecuteBatchIntakeStatusResult =
+  | { kind: 'synced'; result: BatchUpdateIntakeStatusResponse }
+  | { kind: 'queued'; queuedItems: QueuedIntakeStatusItem[] };
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined = undefined;
@@ -194,20 +210,73 @@ export function enqueueOfflineIntakeStatus(
   return nextItem;
 }
 
-function dequeueExactQueueItem(target: QueuedIntakeStatusItem): void {
+/**
+ * 다건 복약 기록을 동일한 actualTakenAt·queuedAt으로 일괄 Coalescing 적재한다.
+ */
+export function enqueueOfflineIntakeStatusBatch(
+  input: EnqueueOfflineIntakeBatchInput,
+): QueuedIntakeStatusItem[] {
+  const seen = new Set<number>();
+  const uniqueLogIds: number[] = [];
+  for (const id of input.logIds) {
+    if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+      seen.add(id);
+      uniqueLogIds.push(id);
+    }
+  }
+  if (uniqueLogIds.length === 0) {
+    return [];
+  }
+
+  const now = new Date().toISOString();
+  const resolvedActualTakenAt =
+    input.status === 'TAKEN' ? (input.actualTakenAt ?? now) : null;
+  const resolvedNote = input.note ?? null;
+  const nextItems: QueuedIntakeStatusItem[] = uniqueLogIds.map((logId) => ({
+    userId: input.userId,
+    profileId: input.profileId,
+    logId,
+    status: input.status,
+    actualTakenAt: resolvedActualTakenAt,
+    note: resolvedNote,
+    queuedAt: now,
+  }));
+
+  const current = readOfflineIntakeQueue();
+  const remaining = current.filter(
+    (item) =>
+      !(
+        item.userId === input.userId &&
+        item.profileId === input.profileId &&
+        seen.has(item.logId)
+      ),
+  );
+  writeOfflineIntakeQueue([...remaining, ...nextItems]);
+  return nextItems;
+}
+
+function dequeueExactQueueItems(targets: readonly QueuedIntakeStatusItem[]): void {
+  if (targets.length === 0) {
+    return;
+  }
   const current = readOfflineIntakeQueue();
   const next = current.filter(
     (item) =>
-      !(
-        item.userId === target.userId &&
-        item.profileId === target.profileId &&
-        item.logId === target.logId &&
-        item.queuedAt === target.queuedAt
+      !targets.some(
+        (target) =>
+          item.userId === target.userId &&
+          item.profileId === target.profileId &&
+          item.logId === target.logId &&
+          item.queuedAt === target.queuedAt,
       ),
   );
   if (next.length !== current.length) {
     writeOfflineIntakeQueue(next);
   }
+}
+
+function dequeueExactQueueItem(target: QueuedIntakeStatusItem): void {
+  dequeueExactQueueItems([target]);
 }
 
 /** 로그아웃·세션 만료 또는 계정 전환 시 오프라인 복약 큐를 비운다 */
@@ -291,6 +360,97 @@ export async function executeOrQueueIntakeStatus({
   }
 }
 
+/**
+ * 온라인이면 다건 일괄 PATCH를 호출하고, 오프라인이거나 일시적 네트워크/서버 장애가 나면
+ * 대상 logIds를 동일한 actualTakenAt으로 오프라인 큐에 일괄 적재한다.
+ */
+export async function executeOrQueueBatchIntakeStatus({
+  userId,
+  profileId,
+  payload,
+}: {
+  userId: QueueUserScope;
+  profileId: number;
+  payload: BatchUpdateIntakeStatusRequest;
+}): Promise<ExecuteBatchIntakeStatusResult> {
+  const tappedAt = new Date().toISOString();
+
+  if (userId !== undefined && !isNetworkOnline()) {
+    const queuedItems = enqueueOfflineIntakeStatusBatch({
+      userId,
+      profileId,
+      logIds: payload.logIds,
+      status: payload.status,
+      actualTakenAt:
+        payload.status === 'TAKEN' ? (payload.actualTakenAt ?? tappedAt) : null,
+      note: payload.note ?? null,
+    });
+    return { kind: 'queued', queuedItems };
+  }
+
+  try {
+    const result = await intakeService.batchUpdateIntakeStatus(profileId, payload);
+    return { kind: 'synced', result };
+  } catch (error) {
+    if (userId !== undefined && isTransientNetworkOrServerError(error)) {
+      const queuedItems = enqueueOfflineIntakeStatusBatch({
+        userId,
+        profileId,
+        logIds: payload.logIds,
+        status: payload.status,
+        actualTakenAt:
+          payload.status === 'TAKEN' ? (payload.actualTakenAt ?? tappedAt) : null,
+        note: payload.note ?? null,
+      });
+      return { kind: 'queued', queuedItems };
+    }
+    throw error;
+  }
+}
+
+function canBatchTogether(
+  base: QueuedIntakeStatusItem,
+  candidate: QueuedIntakeStatusItem,
+): boolean {
+  return (
+    base.profileId === candidate.profileId &&
+    base.status === candidate.status &&
+    base.actualTakenAt === candidate.actualTakenAt &&
+    base.note === candidate.note
+  );
+}
+
+async function syncSingleQueuedItem(
+  item: QueuedIntakeStatusItem,
+): Promise<'synced' | 'dropped' | 'transient' | 'auth'> {
+  const payload: UpdateIntakeStatusRequest = {
+    status: item.status,
+    ...(item.actualTakenAt ? { actualTakenAt: item.actualTakenAt } : {}),
+    ...(item.note !== null ? { note: item.note } : {}),
+  };
+
+  try {
+    await intakeService.updateIntakeStatus(item.profileId, item.logId, payload);
+    dequeueExactQueueItem(item);
+    return 'synced';
+  } catch (error) {
+    if (error instanceof ApiError && error.code === ErrorCode.INTAKE_INVALID_STATUS_TRANSITION) {
+      // 이미 서버에 동일 상태가 반영된 경우 중복 재고 차감을 막기 위해 성공과 동일하게 Dequeue
+      dequeueExactQueueItem(item);
+      return 'synced';
+    }
+    if (isTransientNetworkOrServerError(error)) {
+      return 'transient';
+    }
+    if (isExplicitAuthError(error)) {
+      return 'auth';
+    }
+    // 복약 로그 미존재 등 비일시적 4xx 오류 항목은 큐 선두 정체를 막기 위해 제거 후 서버 상태 재조회
+    dequeueExactQueueItem(item);
+    return 'dropped';
+  }
+}
+
 async function runSyncOfflineIntakeQueue({
   userId,
   queryClient,
@@ -334,43 +494,86 @@ async function runSyncOfflineIntakeQueue({
   let stoppedByTransientError = false;
   const affectedProfileIds = new Set<number>();
 
-  for (const item of scopedQueue) {
-    const payload: UpdateIntakeStatusRequest = {
-      status: item.status,
-      ...(item.actualTakenAt ? { actualTakenAt: item.actualTakenAt } : {}),
-      ...(item.note !== null ? { note: item.note } : {}),
-    };
+  let index = 0;
+  while (index < scopedQueue.length) {
+    const head = scopedQueue[index]!;
+    const batchGroup: QueuedIntakeStatusItem[] = [head];
+    while (
+      index + batchGroup.length < scopedQueue.length &&
+      batchGroup.length < MAX_BATCH_INTAKE_LOG_IDS &&
+      canBatchTogether(head, scopedQueue[index + batchGroup.length]!)
+    ) {
+      batchGroup.push(scopedQueue[index + batchGroup.length]!);
+    }
 
-    try {
-      await intakeService.updateIntakeStatus(item.profileId, item.logId, payload);
-      dequeueExactQueueItem(item);
-      affectedProfileIds.add(item.profileId);
-      processedCount += 1;
-      syncedCount += 1;
-    } catch (error) {
-      if (error instanceof ApiError && error.code === ErrorCode.INTAKE_INVALID_STATUS_TRANSITION) {
-        // 이미 서버에 동일 상태가 반영된 경우 중복 재고 차감을 막기 위해 성공과 동일하게 Dequeue
-        dequeueExactQueueItem(item);
-        affectedProfileIds.add(item.profileId);
-        processedCount += 1;
-        syncedCount += 1;
+    if (batchGroup.length >= 2) {
+      const batchPayload: BatchUpdateIntakeStatusRequest = {
+        logIds: batchGroup.map((item) => item.logId),
+        status: head.status,
+        ...(head.actualTakenAt ? { actualTakenAt: head.actualTakenAt } : {}),
+        ...(head.note !== null ? { note: head.note } : {}),
+      };
+
+      try {
+        await intakeService.batchUpdateIntakeStatus(head.profileId, batchPayload);
+        // batch-status는 alreadyUpdated: true 항목을 포함해 200 OK로 멱등 완료하므로 묶음 전체를 Dequeue
+        dequeueExactQueueItems(batchGroup);
+        affectedProfileIds.add(head.profileId);
+        processedCount += batchGroup.length;
+        syncedCount += batchGroup.length;
+        index += batchGroup.length;
+        continue;
+      } catch (error) {
+        if (isTransientNetworkOrServerError(error)) {
+          stoppedByTransientError = true;
+          break;
+        }
+        if (isExplicitAuthError(error)) {
+          break;
+        }
+        // 일부 logId 미존재(404) 등으로 전체 롤백된 경우 단건 재전송으로 폴백해 나머지 유효 기록을 반영
+        let shouldAbortLoop = false;
+        for (const item of batchGroup) {
+          const singleOutcome = await syncSingleQueuedItem(item);
+          if (singleOutcome === 'synced') {
+            affectedProfileIds.add(item.profileId);
+            processedCount += 1;
+            syncedCount += 1;
+          } else if (singleOutcome === 'dropped') {
+            affectedProfileIds.add(item.profileId);
+            processedCount += 1;
+          } else if (singleOutcome === 'transient') {
+            stoppedByTransientError = true;
+            shouldAbortLoop = true;
+            break;
+          } else {
+            shouldAbortLoop = true;
+            break;
+          }
+        }
+        if (shouldAbortLoop) {
+          break;
+        }
+        index += batchGroup.length;
         continue;
       }
+    }
 
-      if (isTransientNetworkOrServerError(error)) {
-        stoppedByTransientError = true;
-        break;
-      }
-
-      if (isExplicitAuthError(error)) {
-        // 401/403 시 clearSession() 경로에서 세션/큐 정리 처리
-        break;
-      }
-
-      // 복약 로그 미존재 등 비일시적 4xx 오류 항목은 큐 선두 정체를 막기 위해 제거 후 서버 상태 재조회
-      dequeueExactQueueItem(item);
-      affectedProfileIds.add(item.profileId);
+    const singleOutcome = await syncSingleQueuedItem(head);
+    if (singleOutcome === 'synced') {
+      affectedProfileIds.add(head.profileId);
       processedCount += 1;
+      syncedCount += 1;
+      index += 1;
+    } else if (singleOutcome === 'dropped') {
+      affectedProfileIds.add(head.profileId);
+      processedCount += 1;
+      index += 1;
+    } else if (singleOutcome === 'transient') {
+      stoppedByTransientError = true;
+      break;
+    } else {
+      break;
     }
   }
 
@@ -569,6 +772,32 @@ export function formatQueuedStatusFeedback(status: QueuedIntakeTargetStatus): {
   return {
     type: 'success',
     text: '오프라인 상태에서 복용 대기로 임시 저장했습니다. 연결이 복구되면 자동으로 반영됩니다.',
+  };
+}
+
+/** 다건 일괄 오프라인 큐 적재 시 사용자 안내 문구를 반환한다 */
+export function formatQueuedBatchStatusFeedback(
+  count: number,
+  status: QueuedIntakeTargetStatus,
+): {
+  type: 'success';
+  text: string;
+} {
+  if (status === 'TAKEN') {
+    return {
+      type: 'success',
+      text: `오프라인 상태에서 ${count}건 모두 복용 완료로 임시 저장했습니다. 연결이 복구되면 자동으로 반영됩니다.`,
+    };
+  }
+  if (status === 'SKIPPED') {
+    return {
+      type: 'success',
+      text: `오프라인 상태에서 ${count}건을 건너뛰기로 임시 저장했습니다. 연결이 복구되면 자동으로 반영됩니다.`,
+    };
+  }
+  return {
+    type: 'success',
+    text: `오프라인 상태에서 ${count}건을 복용 대기로 임시 저장했습니다. 연결이 복구되면 자동으로 반영됩니다.`,
   };
 }
 

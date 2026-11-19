@@ -474,4 +474,117 @@ describe('App 라우팅 및 홈 대시보드', () => {
     expect(backLink).toHaveAttribute('href', '/login');
     expect(backLink.querySelector('button')).toBeNull();
   });
+
+  it('CAREGIVER_TAKEN_ALERT 딥링크 접근 시 프로필 자동 전환·대리 복약 완료 배너 및 대상 카드 강조를 표시한다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'valid-token',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '김소유',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 2,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValue({
+      profileId: 12,
+      ownerUserId: 1,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-19',
+      summary: {
+        totalCount: 2,
+        takenCount: 2,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 4001,
+          scheduleId: 301,
+          medicationId: 201,
+          medicationDisplayName: '코싹정',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-19T08:30:00+09:00',
+          status: 'TAKEN',
+          actualTakenAt: '2026-11-19T08:35:00+09:00',
+          checkedByUserName: '홍길동',
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+        {
+          logId: 4002,
+          scheduleId: 302,
+          medicationId: 202,
+          medicationDisplayName: '지르텍',
+          medicationGroupName: '비염약',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-19T08:30:00+09:00',
+          status: 'TAKEN',
+          actualTakenAt: '2026-11-19T08:35:00+09:00',
+          checkedByUserName: '홍길동',
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+
+    renderApp([
+      '/profiles/12/intake-logs?intakeLogId=4001&intakeLogIds=4001,4002&groupName=%EB%B9%84%EC%97%BC%EC%95%BD&notificationType=CAREGIVER_TAKEN_ALERT&checkedByUserName=%ED%99%8D%EA%B8%B8%EB%8F%99',
+    ]);
+
+    const firstCard = await screen.findByRole('heading', { name: '코싹정' });
+    const secondCard = screen.getByRole('heading', { name: '지르텍' });
+    expect(firstCard.closest('[data-highlighted="true"]')).not.toBeNull();
+    expect(secondCard.closest('[data-highlighted="true"]')).not.toBeNull();
+
+    const caregiverBanner = screen.getByRole('region', { name: '대리 복약 완료 알림 안내' });
+    expect(caregiverBanner).toHaveTextContent(
+      "홍길동님이 '비염약' 그룹 2건의 복약 완료를 기록했습니다.",
+    );
+    expect(screen.queryByRole('region', { name: '묶음 복약 알림 안내' })).not.toBeInTheDocument();
+  });
 });

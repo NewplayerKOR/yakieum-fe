@@ -185,6 +185,10 @@ function parseWebPushPayload(pushData) {
       typeof nestedData.groupName === 'string' && nestedData.groupName.trim()
         ? nestedData.groupName.trim()
         : null;
+    var checkedByUserName =
+      typeof nestedData.checkedByUserName === 'string' && nestedData.checkedByUserName.trim()
+        ? nestedData.checkedByUserName.trim()
+        : null;
     var count =
       typeof nestedData.count === 'number' && Number.isInteger(nestedData.count) && nestedData.count >= 0
         ? nestedData.count
@@ -207,6 +211,7 @@ function parseWebPushPayload(pushData) {
         intakeLogIds: intakeLogIds,
         count: count,
         groupName: groupName,
+        checkedByUserName: checkedByUserName,
         snoozeCount: nestedData.snoozeCount ?? null,
       },
     };
@@ -238,7 +243,8 @@ function resolveDefaultPathByType(data) {
   if (
     type === 'INTAKE_REMINDER' ||
     type === 'INTAKE_SNOOZE_REMINDER' ||
-    type === 'CAREGIVER_MISSED_ALERT'
+    type === 'CAREGIVER_MISSED_ALERT' ||
+    type === 'CAREGIVER_TAKEN_ALERT'
   ) {
     return hasValidProfile ? '/profiles/' + profileId + '/intake-logs' : '/';
   }
@@ -289,6 +295,15 @@ function resolveNotificationTargetUrl(data, origin) {
 
   if (data && typeof data.type === 'string' && data.type && !targetUrl.searchParams.has('notificationType')) {
     targetUrl.searchParams.set('notificationType', data.type);
+  }
+
+  if (
+    data &&
+    typeof data.checkedByUserName === 'string' &&
+    data.checkedByUserName.trim() &&
+    !targetUrl.searchParams.has('checkedByUserName')
+  ) {
+    targetUrl.searchParams.set('checkedByUserName', data.checkedByUserName.trim());
   }
 
   return targetUrl.toString();

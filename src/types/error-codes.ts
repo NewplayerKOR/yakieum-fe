@@ -1,6 +1,6 @@
 import type { FieldError } from './api';
 
-/** 백엔드 표준 에러 코드 카탈로그 (23종) */
+/** 백엔드 표준 에러 코드 카탈로그 (25종) */
 export const ErrorCode = {
   COMMON_INVALID_INPUT: 'COMMON_INVALID_INPUT',
   COMMON_METHOD_NOT_ALLOWED: 'COMMON_METHOD_NOT_ALLOWED',
@@ -11,6 +11,8 @@ export const ErrorCode = {
   AUTH_OAUTH2_EXCHANGE_FAILED: 'AUTH_OAUTH2_EXCHANGE_FAILED',
   USER_EMAIL_DUPLICATED: 'USER_EMAIL_DUPLICATED',
   USER_NOT_FOUND: 'USER_NOT_FOUND',
+  USER_PASSWORD_MISMATCH: 'USER_PASSWORD_MISMATCH',
+  USER_PASSWORD_CHANGE_NOT_ALLOWED: 'USER_PASSWORD_CHANGE_NOT_ALLOWED',
   PROFILE_NOT_FOUND: 'PROFILE_NOT_FOUND',
   PROFILE_ACCESS_DENIED: 'PROFILE_ACCESS_DENIED',
   PROFILE_OWNER_ONLY: 'PROFILE_OWNER_ONLY',
@@ -40,6 +42,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   AUTH_OAUTH2_EXCHANGE_FAILED: '소셜 로그인 처리 중 문제가 발생했습니다. 다시 시도해 주세요.',
   USER_EMAIL_DUPLICATED: '이미 가입된 이메일 주소입니다.',
   USER_NOT_FOUND: '회원 정보를 찾을 수 없습니다.',
+  USER_PASSWORD_MISMATCH: '현재 비밀번호가 일치하지 않습니다.',
+  USER_PASSWORD_CHANGE_NOT_ALLOWED: '소셜 로그인 계정은 비밀번호를 변경할 수 없습니다.',
   PROFILE_NOT_FOUND: '프로필 정보를 찾을 수 없습니다.',
   PROFILE_ACCESS_DENIED: '이 프로필에 대한 수정 또는 접근 권한이 없습니다.',
   PROFILE_OWNER_ONLY: '프로필 소유자만 수행할 수 있는 작업입니다.',

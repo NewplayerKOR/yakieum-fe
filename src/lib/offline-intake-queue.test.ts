@@ -5,6 +5,7 @@ import {
   applyOptimisticIntakeQueue,
   clearOfflineIntakeQueue,
   enqueueOfflineIntakeStatus,
+  enqueueOfflineIntakeStatusBatch,
   getQueuedIntakeItemsForProfile,
   readOfflineIntakeQueue,
   syncOfflineIntakeQueue,
@@ -300,5 +301,71 @@ describe('offline-intake-queue', () => {
     expect(optimistic.logs[1]?.status).toBe('TAKEN');
     expect(optimistic.logs[1]?.actualTakenAt).toBe('2026-11-16T12:05:00.000Z');
     expect(optimistic.logs[2]?.status).toBe('SKIPPED');
+  });
+
+  it('enqueueOfflineIntakeStatusBatch는 동일 actualTakenAt으로 일괄 Coalescing 적재하고 온라인 복구 시 batch-status로 재전송한다', async () => {
+    const queuedItems = enqueueOfflineIntakeStatusBatch({
+      userId: 1,
+      profileId: 12,
+      logIds: [701, 702, 701, 703],
+      status: 'TAKEN',
+    });
+
+    expect(queuedItems).toHaveLength(3);
+    expect(queuedItems.map((item) => item.logId)).toEqual([701, 702, 703]);
+    expect(new Set(queuedItems.map((item) => item.actualTakenAt)).size).toBe(1);
+
+    const batchSpy = vi.spyOn(intakeService, 'batchUpdateIntakeStatus').mockResolvedValueOnce({
+      targetStatus: 'TAKEN',
+      updatedCount: 2,
+      skippedCount: 1,
+      items: [
+        {
+          logId: 701,
+          previousStatus: 'PENDING',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: false,
+          medicationRemainingQuantity: 10,
+          lowStockWarning: false,
+        },
+        {
+          logId: 702,
+          previousStatus: 'TAKEN',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: true,
+          medicationRemainingQuantity: 5,
+          lowStockWarning: false,
+        },
+        {
+          logId: 703,
+          previousStatus: 'MISSED',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: false,
+          medicationRemainingQuantity: 3,
+          lowStockWarning: true,
+        },
+      ],
+    });
+
+    const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
+
+    const result = await syncOfflineIntakeQueue({ userId: 1, queryClient });
+
+    expect(batchSpy).toHaveBeenCalledWith(12, {
+      logIds: [701, 702, 703],
+      status: 'TAKEN',
+      actualTakenAt: '2026-11-16T08:00:00.000Z',
+    });
+    expect(result).toEqual({
+      processedCount: 3,
+      syncedCount: 3,
+      remainingCount: 0,
+      stoppedByTransientError: false,
+    });
+    expect(readOfflineIntakeQueue()).toHaveLength(0);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
   });
 });

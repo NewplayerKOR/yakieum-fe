@@ -42,10 +42,14 @@ function HomePage({
   highlightLogId = null,
   highlightLogIds = [],
   highlightGroupName = null,
+  notificationType = null,
+  checkedByUserName = null,
 }: {
   highlightLogId?: number | null;
   highlightLogIds?: number[];
   highlightGroupName?: string | null;
+  notificationType?: string | null;
+  checkedByUserName?: string | null;
 } = {}) {
   const { user } = useAuth();
   const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
@@ -65,6 +69,10 @@ function HomePage({
   );
   const queryGroupName = searchParams.get('groupName')?.trim() || null;
   const resolvedHighlightGroupName = highlightGroupName ?? queryGroupName;
+  const queryNotificationType = searchParams.get('notificationType')?.trim() || null;
+  const resolvedNotificationType = notificationType ?? queryNotificationType;
+  const queryCheckedByUserName = searchParams.get('checkedByUserName')?.trim() || null;
+  const resolvedCheckedByUserName = checkedByUserName ?? queryCheckedByUserName;
 
   return (
     <div className="space-y-6">
@@ -93,6 +101,8 @@ function HomePage({
           highlightLogId={resolvedHighlightLogId}
           highlightLogIds={resolvedHighlightLogIds}
           highlightGroupName={resolvedHighlightGroupName}
+          notificationType={resolvedNotificationType}
+          checkedByUserName={resolvedCheckedByUserName}
         />
       )}
 
@@ -151,6 +161,8 @@ function ProfileIntakeRoutePage() {
   const highlightLogId = Number.isInteger(rawLogId) && rawLogId > 0 ? rawLogId : null;
   const highlightLogIds = parsePositiveIntList(searchParams.get('intakeLogIds'));
   const highlightGroupName = searchParams.get('groupName')?.trim() || null;
+  const notificationType = searchParams.get('notificationType')?.trim() || null;
+  const checkedByUserName = searchParams.get('checkedByUserName')?.trim() || null;
 
   useEffect(() => {
     if (validProfileId === null) {
@@ -181,6 +193,8 @@ function ProfileIntakeRoutePage() {
       highlightLogId={isRouteProfileActive ? highlightLogId : null}
       highlightLogIds={isRouteProfileActive ? highlightLogIds : []}
       highlightGroupName={isRouteProfileActive ? highlightGroupName : null}
+      notificationType={isRouteProfileActive ? notificationType : null}
+      checkedByUserName={isRouteProfileActive ? checkedByUserName : null}
     />
   );
 }

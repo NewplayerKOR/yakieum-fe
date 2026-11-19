@@ -6,7 +6,11 @@ import {
   BellOff,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   LogOut,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -17,6 +21,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
@@ -49,8 +54,30 @@ const settingsSchema = z.object({
 
 type SettingsFormValues = z.infer<typeof settingsSchema>;
 
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, '현재 비밀번호를 입력해 주세요.'),
+    newPassword: z
+      .string()
+      .min(8, '새 비밀번호는 8자 이상 입력해 주세요.')
+      .max(100, '새 비밀번호는 100자 이하로 입력해 주세요.')
+      .refine((value) => !/\s/.test(value), '새 비밀번호에는 공백을 포함할 수 없습니다.'),
+    confirmPassword: z.string().min(1, '새 비밀번호 확인을 입력해 주세요.'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: '새 비밀번호와 일치하지 않습니다.',
+  });
+
+type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
+
+interface DeleteAccountFormValues {
+  currentPassword: string;
+  agreed: boolean;
+}
+
 export function SettingsPage() {
-  const { logout, refreshUser } = useAuth();
+  const { logout, clearSession, refreshUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pwaInstall = usePwaInstall();
@@ -59,6 +86,16 @@ export function SettingsPage() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [passwordMessage, setPasswordMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [pushEnv, setPushEnv] = useState(() => pushNotifications.getPushEnvironmentStatus());
   const [hasDevicePush, setHasDevicePush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -218,6 +255,129 @@ export function SettingsPage() {
     }
   };
 
+  const {
+    register: registerPassword,
+    handleSubmit: handlePasswordSubmit,
+    reset: resetPasswordForm,
+    formState: { errors: passwordErrors },
+  } = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      currentPassword: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
+  });
+
+  const {
+    register: registerDelete,
+    handleSubmit: handleDeleteSubmit,
+    reset: resetDeleteForm,
+    setError: setDeleteFieldError,
+    formState: { errors: deleteErrors },
+  } = useForm<DeleteAccountFormValues>({
+    mode: 'onTouched',
+    defaultValues: {
+      currentPassword: '',
+      agreed: false,
+    },
+  });
+
+  const isLocalAccount = me?.authProvider === 'LOCAL';
+
+  const changePasswordMutation = useMutation({
+    mutationFn: async (values: ChangePasswordFormValues) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('비밀번호 변경');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return userService.changeMyPassword({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+    },
+    onSuccess: () => {
+      resetPasswordForm();
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordMessage({
+        type: 'success',
+        text: '비밀번호가 변경되었습니다. 보안을 위해 다른 기기의 로그인 세션은 해제되었습니다.',
+      });
+    },
+    onError: (error) => {
+      setPasswordMessage({
+        type: 'error',
+        text: getOfflineWriteErrorMessage(
+          error,
+          '비밀번호 변경',
+          '비밀번호를 변경하지 못했습니다.',
+        ),
+      });
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: async (values: DeleteAccountFormValues) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('회원탈퇴');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      await pushNotifications.unsubscribeWebPush().catch(() => false);
+      const payload = isLocalAccount ? { currentPassword: values.currentPassword } : {};
+      return userService.deleteMyAccount(payload);
+    },
+    onSuccess: () => {
+      setDeleteDialogOpen(false);
+      clearSession();
+      queryClient.clear();
+      navigate('/login', { replace: true });
+    },
+    onError: (error) => {
+      setDeleteError(
+        getOfflineWriteErrorMessage(error, '회원탈퇴', '회원탈퇴를 처리하지 못했습니다.'),
+      );
+    },
+  });
+
+  const onChangePasswordSubmit = async (values: ChangePasswordFormValues) => {
+    setPasswordMessage(null);
+    await changePasswordMutation.mutateAsync(values).catch(() => {});
+  };
+
+  const handleDeleteDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && deleteAccountMutation.isPending) {
+      return;
+    }
+    setDeleteDialogOpen(nextOpen);
+    if (!nextOpen) {
+      setDeleteError(null);
+      setShowDeletePassword(false);
+      resetDeleteForm();
+    }
+  };
+
+  const onDeleteAccountSubmit = async (values: DeleteAccountFormValues) => {
+    setDeleteError(null);
+    if (isLocalAccount && !values.currentPassword) {
+      setDeleteFieldError('currentPassword', {
+        type: 'required',
+        message: '현재 비밀번호를 입력해 주세요.',
+      });
+      return;
+    }
+    if (!isLocalAccount && !values.agreed) {
+      setDeleteFieldError('agreed', {
+        type: 'required',
+        message: '탈퇴 안내 사항을 확인하고 동의해 주세요.',
+      });
+      return;
+    }
+    await deleteAccountMutation.mutateAsync(values).catch(() => {});
+  };
+
   const handleLogout = async () => {
     if (logoutBusy) {
       return;
@@ -247,7 +407,7 @@ export function SettingsPage() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <CardTitle>내 정보 및 전체 알림 설정</CardTitle>
+              <CardTitle id="settings-profile-heading">내 정보 및 전체 알림 설정</CardTitle>
               <CardDescription>복약 알림 수신과 기준 시간대를 설정합니다.</CardDescription>
             </div>
             {me && <Badge variant="outline">{me.authProvider}</Badge>}
@@ -257,7 +417,12 @@ export function SettingsPage() {
           {isLoading ? (
             <p className="text-sm text-muted-foreground">계정 정보를 불러오는 중...</p>
           ) : (
-            <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+            <form
+              aria-labelledby="settings-profile-heading"
+              onSubmit={handleSubmit(onSubmit)}
+              noValidate
+              className="space-y-4"
+            >
               {statusMessage && (
                 <div
                   role={statusMessage.type === 'error' ? 'alert' : 'status'}
@@ -505,21 +670,358 @@ export function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>계정 관리</CardTitle>
-          <CardDescription>현재 기기에서 안전하게 로그아웃합니다.</CardDescription>
+          <CardTitle id="settings-password-heading">비밀번호 변경</CardTitle>
+          <CardDescription>
+            이메일(LOCAL) 로그인 계정의 비밀번호를 안전하게 변경합니다.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Button
-            variant="destructive"
-            disabled={logoutBusy}
-            aria-busy={logoutBusy}
-            onClick={() => void handleLogout()}
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            {logoutBusy ? '로그아웃 중...' : '로그아웃'}
-          </Button>
+        <CardContent className="space-y-4">
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">계정 정보를 불러오는 중...</p>
+          ) : isLocalAccount ? (
+            <form
+              aria-labelledby="settings-password-heading"
+              onSubmit={handlePasswordSubmit(onChangePasswordSubmit)}
+              noValidate
+              className="space-y-4"
+            >
+              {passwordMessage && (
+                <div
+                  role={passwordMessage.type === 'error' ? 'alert' : 'status'}
+                  className={
+                    passwordMessage.type === 'success'
+                      ? 'flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+                      : 'flex items-center gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+                  }
+                >
+                  {passwordMessage.type === 'success' ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">{passwordMessage.text}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-current-password">현재 비밀번호</Label>
+                <div className="relative">
+                  <Input
+                    id="settings-current-password"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    aria-invalid={passwordErrors.currentPassword ? 'true' : 'false'}
+                    aria-describedby={
+                      passwordErrors.currentPassword
+                        ? 'settings-current-password-error'
+                        : undefined
+                    }
+                    className="pr-12"
+                    {...registerPassword('currentPassword')}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showCurrentPassword}
+                    aria-label={showCurrentPassword ? '현재 비밀번호 숨기기' : '현재 비밀번호 표시'}
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {passwordErrors.currentPassword && (
+                  <p
+                    id="settings-current-password-error"
+                    className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{passwordErrors.currentPassword.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-new-password">새 비밀번호</Label>
+                <div className="relative">
+                  <Input
+                    id="settings-new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    maxLength={100}
+                    aria-invalid={passwordErrors.newPassword ? 'true' : 'false'}
+                    aria-describedby={
+                      passwordErrors.newPassword
+                        ? 'settings-new-password-hint settings-new-password-error'
+                        : 'settings-new-password-hint'
+                    }
+                    className="pr-12"
+                    {...registerPassword('newPassword')}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showNewPassword}
+                    aria-label={showNewPassword ? '새 비밀번호 숨기기' : '새 비밀번호 표시'}
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <p id="settings-new-password-hint" className="text-xs text-muted-foreground">
+                  8~100자, 공백 없이 입력해 주세요.
+                </p>
+                {passwordErrors.newPassword && (
+                  <p
+                    id="settings-new-password-error"
+                    className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{passwordErrors.newPassword.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-confirm-password">새 비밀번호 확인</Label>
+                <div className="relative">
+                  <Input
+                    id="settings-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    aria-invalid={passwordErrors.confirmPassword ? 'true' : 'false'}
+                    aria-describedby={
+                      passwordErrors.confirmPassword
+                        ? 'settings-confirm-password-error'
+                        : undefined
+                    }
+                    className="pr-12"
+                    {...registerPassword('confirmPassword')}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showConfirmPassword}
+                    aria-label={
+                      showConfirmPassword ? '새 비밀번호 확인 숨기기' : '새 비밀번호 확인 표시'
+                    }
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {passwordErrors.confirmPassword && (
+                  <p
+                    id="settings-confirm-password-error"
+                    className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{passwordErrors.confirmPassword.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                disabled={changePasswordMutation.isPending}
+                aria-busy={changePasswordMutation.isPending}
+              >
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                {changePasswordMutation.isPending ? '변경 중...' : '비밀번호 변경'}
+              </Button>
+            </form>
+          ) : (
+            <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
+              소셜 로그인({me?.authProvider}) 계정은 해당 서비스에서 비밀번호를 관리하므로 필로그에서
+              비밀번호를 변경할 수 없습니다.
+            </p>
+          )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>계정 관리</CardTitle>
+          <CardDescription>
+            현재 기기에서 로그아웃하거나 필로그 계정을 영구 탈퇴할 수 있습니다.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={logoutBusy}
+              aria-busy={logoutBusy}
+              onClick={() => void handleLogout()}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              {logoutBusy ? '로그아웃 중...' : '로그아웃'}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setDeleteError(null);
+                resetDeleteForm();
+                setDeleteDialogOpen(true);
+              }}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              회원탈퇴
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            회원탈퇴 시 소유한 프로필과 복약 기록이 즉시 삭제되며 복구할 수 없습니다.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={deleteDialogOpen}
+        onOpenChange={handleDeleteDialogOpenChange}
+        title="회원탈퇴"
+        description="계정과 소유 데이터가 즉시 영구 삭제되며 복구할 수 없습니다."
+        dismissible={!deleteAccountMutation.isPending}
+      >
+        <form
+          aria-labelledby="settings-delete-form-heading"
+          onSubmit={handleDeleteSubmit(onDeleteAccountSubmit)}
+          noValidate
+          className="space-y-4"
+        >
+          <div
+            id="settings-delete-form-heading"
+            className="space-y-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm text-missed-fg"
+          >
+            <p className="font-semibold">탈퇴 전 삭제 및 보존 범위를 꼭 확인해 주세요.</p>
+            <ul className="list-disc space-y-1 pl-5 text-xs">
+              <li>
+                <strong>즉시 물리 삭제 (복구 불가)</strong>: 계정 정보, 내가 소유한 모든 프로필,
+                복용 약물, 스케줄, 복약 기록, 공유 설정 및 기기 알림 구독이 즉시 삭제됩니다.
+              </li>
+              <li>
+                <strong>익명 보존</strong>: 다른 사람에게 공유받은 프로필에 내가 대리 체크한 복약
+                기록은 기록 자체를 보존하며 체크 수행자 정보만 익명 처리됩니다.
+              </li>
+            </ul>
+          </div>
+
+          {deleteError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 break-words">{deleteError}</span>
+            </div>
+          )}
+
+          {isLocalAccount ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="settings-delete-password">현재 비밀번호 확인</Label>
+              <div className="relative">
+                <Input
+                  id="settings-delete-password"
+                  type={showDeletePassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  aria-invalid={deleteErrors.currentPassword ? 'true' : 'false'}
+                  aria-describedby={
+                    deleteErrors.currentPassword ? 'settings-delete-password-error' : undefined
+                  }
+                  className="pr-12"
+                  {...registerDelete('currentPassword')}
+                />
+                <button
+                  type="button"
+                  aria-pressed={showDeletePassword}
+                  aria-label={showDeletePassword ? '비밀번호 숨기기' : '비밀번호 표시'}
+                  onClick={() => setShowDeletePassword((prev) => !prev)}
+                  className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {showDeletePassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              {deleteErrors.currentPassword && (
+                <p
+                  id="settings-delete-password-error"
+                  className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{deleteErrors.currentPassword.message}</span>
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-delete-agree"
+                className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-foreground"
+              >
+                <input
+                  id="settings-delete-agree"
+                  type="checkbox"
+                  aria-invalid={deleteErrors.agreed ? 'true' : 'false'}
+                  aria-describedby={deleteErrors.agreed ? 'settings-delete-agree-error' : undefined}
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer"
+                  {...registerDelete('agreed')}
+                />
+                <span>위 삭제 및 보존 범위를 모두 확인했으며 회원탈퇴에 동의합니다.</span>
+              </label>
+              {deleteErrors.agreed && (
+                <p
+                  id="settings-delete-agree-error"
+                  className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{deleteErrors.agreed.message}</span>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              data-autofocus="true"
+              disabled={deleteAccountMutation.isPending}
+              onClick={() => handleDeleteDialogOpenChange(false)}
+            >
+              취소
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={deleteAccountMutation.isPending}
+              aria-busy={deleteAccountMutation.isPending}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {deleteAccountMutation.isPending ? '탈퇴 처리 중...' : '영구 탈퇴'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }
