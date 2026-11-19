@@ -439,7 +439,7 @@ export function DatePicker({
           <span className={cn('min-w-0 truncate tabular-nums', !value && 'text-caption')}>
             {value || placeholder}
           </span>
-          <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <Calendar className="h-4 w-4 shrink-0 text-icon-muted" aria-hidden="true" />
         </button>
 
         {allowClear && !disabled && value && (
@@ -450,7 +450,7 @@ export function DatePicker({
               onBlur?.();
             }}
             aria-label="날짜 지우기"
-            className="mr-0.5 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="mr-0.5 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-icon-muted transition-colors hover:bg-subtle hover:text-icon active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

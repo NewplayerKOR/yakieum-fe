@@ -13,7 +13,7 @@ export function ProfileSwitcher() {
         to="/profiles"
         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 text-sm font-semibold text-foreground transition-[background-color,transform] hover:bg-surface active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+        <Users className="h-4 w-4 text-icon-brand" aria-hidden="true" />
         <span>프로필 관리</span>
       </Link>
     );
@@ -22,7 +22,7 @@ export function ProfileSwitcher() {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <div className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
-        <Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        <Users className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
         <select
           aria-label="복약 대상 프로필 선택"
           value={selectedProfileId ?? ''}

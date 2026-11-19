@@ -538,7 +538,7 @@ export function PrescriptionDurCheckModal({
                             src={candidate?.itemImageUrl}
                             alt={item.itemName}
                             className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
-                            fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary"
+                            fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-icon-on-sage"
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">

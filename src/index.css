@@ -11,25 +11,31 @@
     color-scheme: light;
   }
 
-  /* 기본 배경 및 표면 (Warm Off-White / Deep Slate) */
-  --bg-canvas: light-dark(#faf9f6, #0f172a);
-  --bg-surface: light-dark(#ffffff, #1e293b);
-  --bg-subtle: light-dark(#f8fafc, #273549);
+  /* 기본 배경 및 표면 (Warm Off-White / Neutral Charcoal Gray) */
+  --bg-canvas: light-dark(#faf9f6, #121314);
+  --bg-surface: light-dark(#ffffff, #1a1b1e);
+  --bg-subtle: light-dark(#f8fafc, #242629);
 
   /* 텍스트 및 경계선 */
-  --text-primary: light-dark(#0f172a, #f8fafc);
-  --text-secondary: light-dark(#475569, #cbd5e1);
-  --text-muted: light-dark(#64748b, #94a3b8);
-  --border-default: light-dark(#cbd5e1, #475569);
-  --border-subtle: light-dark(#e2e8f0, #334155);
+  --text-primary: light-dark(#0f172a, #f4f4f5);
+  --text-secondary: light-dark(#475569, #d4d4d8);
+  --text-muted: light-dark(#64748b, #a1a1aa);
+  --border-default: light-dark(#cbd5e1, #52525b);
+  --border-subtle: light-dark(#e2e8f0, #32343a);
 
-  /* 브랜드 색상 (Deep Teal / Soft Teal + Sage Green) */
-  --brand-primary: light-dark(#0f766e, #2dd4bf);
-  --brand-primary-hover: light-dark(#0d5c56, #5eead4);
-  --brand-primary-fg: light-dark(#ffffff, #042f2e);
-  --brand-sage-bg: light-dark(#ecfdf5, #064e3b);
-  --brand-sage-fg: light-dark(#065f46, #6ee7b7);
-  --brand-sage-border: light-dark(#a7f3d0, #047857);
+  /* 브랜드 색상 (Deep Teal / Soft Teal + Low-saturation Sage) */
+  --brand-primary: light-dark(#0f766e, #4fd1c5);
+  --brand-primary-hover: light-dark(#0d5c56, #81e6d9);
+  --brand-primary-fg: light-dark(#ffffff, #0b1f1d);
+  --brand-sage-bg: light-dark(#ecfdf5, #1b2a27);
+  --brand-sage-fg: light-dark(#065f46, #86efac);
+  --brand-sage-border: light-dark(#a7f3d0, #2d4a43);
+
+  /* 시맨틱 아이콘 색상 (WCAG 1.4.11 3:1+ 비텍스트 대비 확보) */
+  --icon-default: light-dark(#334155, #d4d4d8);
+  --icon-muted: light-dark(#64748b, #a1a1aa);
+  --icon-brand: light-dark(#0f766e, #4fd1c5);
+  --icon-on-sage: light-dark(#0f766e, #86efac);
 
   /* 복약 상태 색상 (텍스트 대비 4.5:1 이상 확보) */
   --status-taken-bg: light-dark(#ecfdf5, #064e3b);
@@ -48,9 +54,9 @@
   --status-missed-fg: light-dark(#991b1b, #fca5a5);
   --status-missed-border: light-dark(#fca5a5, #b91c1c);
 
-  --status-skipped-bg: light-dark(#f1f5f9, #1e293b);
-  --status-skipped-fg: light-dark(#334155, #cbd5e1);
-  --status-skipped-border: light-dark(#cbd5e1, #475569);
+  --status-skipped-bg: light-dark(#f1f5f9, #242629);
+  --status-skipped-fg: light-dark(#334155, #d4d4d8);
+  --status-skipped-border: light-dark(#cbd5e1, #52525b);
 
   /* DUR · 맞춤형 경고 심각도 색상 (라이트/다크 텍스트 대비 4.5:1+, 경계선 대비 3:1+) */
   --severity-danger-bg: light-dark(#fef2f2, #450a0a);
@@ -65,8 +71,9 @@
   --severity-info-fg: light-dark(#1e40af, #bfdbfe);
   --severity-info-border: light-dark(#2563eb, #60a5fa);
 
-  /* 네이티브 폼 컨트롤 강조 색상 */
+  /* 네이티브 폼 컨트롤 및 스크롤바 색상 (트랜지션 미적용) */
   accent-color: var(--brand-primary);
+  scrollbar-color: light-dark(#94a3b8, #52525b) light-dark(#f1f5f9, #1a1b1e);
 }
 
 @theme inline {
@@ -86,6 +93,11 @@
   --color-sage: var(--brand-sage-bg);
   --color-sage-foreground: var(--brand-sage-fg);
   --color-sage-border: var(--brand-sage-border);
+
+  --color-icon: var(--icon-default);
+  --color-icon-muted: var(--icon-muted);
+  --color-icon-brand: var(--icon-brand);
+  --color-icon-on-sage: var(--icon-on-sage);
 
   --color-taken-bg: var(--status-taken-bg);
   --color-taken-fg: var(--status-taken-fg);
@@ -212,7 +224,7 @@ dialog[open]:where(:not([data-closing])) {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgb(15 23 42 / 0);
+  background-color: rgb(9 10 12 / 0);
   backdrop-filter: blur(0px);
   transition-property: background-color, backdrop-filter, display, overlay;
   transition-duration: 0.22s;
@@ -221,11 +233,11 @@ dialog::backdrop {
 }
 
 dialog[open]:where(:not([data-closing]))::backdrop {
-  background-color: rgb(15 23 42 / 0.55);
+  background-color: rgb(9 10 12 / 0.6);
   backdrop-filter: blur(2px);
 
   @starting-style {
-    background-color: rgb(15 23 42 / 0);
+    background-color: rgb(9 10 12 / 0);
     backdrop-filter: blur(0px);
   }
 }

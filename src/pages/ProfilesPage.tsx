@@ -601,7 +601,7 @@ export function ProfilesPage() {
               setAcceptModalOpen(true);
             }}
           >
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            <KeyRound className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
             공유 코드 등록
           </Button>
           <Button onClick={handleOpenCreate}>
@@ -677,7 +677,7 @@ export function ProfilesPage() {
                           size="sm"
                           onClick={() => void selectProfile(profile.profileId)}
                         >
-                          <Users className="h-4 w-4" aria-hidden="true" />
+                          <Users className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
                           선택
                         </Button>
                       )}
@@ -689,7 +689,7 @@ export function ProfilesPage() {
                           setShareTarget(profile);
                         }}
                       >
-                        <Share2 className="h-4 w-4" aria-hidden="true" />
+                        <Share2 className="h-4 w-4 text-icon-muted" aria-hidden="true" />
                         {profile.myRole === 'OWNER' ? '공유 관리' : '공유 현황'}
                       </Button>
                       <Button
@@ -699,7 +699,7 @@ export function ProfilesPage() {
                         aria-busy={loadingProfileId === profile.profileId}
                         onClick={() => void handleOpenEdit(profile)}
                       >
-                        <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        <Edit3 className="h-4 w-4 text-icon-muted" aria-hidden="true" />
                         {loadingProfileId === profile.profileId
                           ? '불러오는 중...'
                           : profile.myRole === 'VIEWER'

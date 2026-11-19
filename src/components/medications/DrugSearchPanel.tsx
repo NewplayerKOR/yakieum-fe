@@ -111,7 +111,7 @@ export function DrugSearchPanel({
           src={trimmedImageUrl}
           alt={item.itemName}
           className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
-          fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary"
+          fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-icon-on-sage"
         />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -242,7 +242,7 @@ export function DrugSearchPanel({
             disabled={searchQuery.isFetching}
             onClick={() => void searchQuery.refetch()}
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />
             다시 시도
           </Button>
         </div>
@@ -305,7 +305,7 @@ export function DrugSearchPanel({
               disabled={searchQuery.data.page <= 0 || searchQuery.isFetching}
               onClick={() => setPage((prev) => Math.max(0, prev - 1))}
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <ChevronLeft className="h-4 w-4 text-icon-muted" aria-hidden="true" />
               이전
             </Button>
             <Button
@@ -316,7 +316,7 @@ export function DrugSearchPanel({
               onClick={() => setPage((prev) => prev + 1)}
             >
               다음
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              <ChevronRight className="h-4 w-4 text-icon-muted" aria-hidden="true" />
             </Button>
           </div>
         </div>

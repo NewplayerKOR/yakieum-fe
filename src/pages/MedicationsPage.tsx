@@ -294,13 +294,13 @@ export function MedicationsPage() {
         {selectedProfileId !== null && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setDurCheckOpen(true)}>
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 text-icon-brand" aria-hidden="true" />
               처방전 DUR 사전 점검
             </Button>
             {canEdit && (
               <>
                 <Button variant="secondary" onClick={() => setSearchOpen(true)}>
-                  <Search className="h-4 w-4" aria-hidden="true" />
+                  <Search className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
                   의약품 검색 등록
                 </Button>
                 <Button onClick={handleOpenManualCreate}>
@@ -513,7 +513,7 @@ export function MedicationsPage() {
                           src={med.drugInfo?.itemImageUrl}
                           alt={med.drugInfo?.itemName ?? med.displayName}
                           className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
-                          fallbackClassName="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary"
+                          fallbackClassName="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-icon-on-sage"
                           iconClassName="h-6 w-6"
                         />
 
@@ -559,7 +559,7 @@ export function MedicationsPage() {
                         {canEdit && (
                           <>
                             <Button variant="outline" size="sm" onClick={() => handleOpenEdit(med)}>
-                              <Edit3 className="h-4 w-4" aria-hidden="true" />
+                              <Edit3 className="h-4 w-4 text-icon-muted" aria-hidden="true" />
                               수정
                             </Button>
                             <Button

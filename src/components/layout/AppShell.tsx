@@ -81,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               end
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-1 text-xl font-bold tracking-tight text-primary transition-transform active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:justify-start"
             >
-              <Pill className="h-6 w-6 shrink-0" aria-hidden="true" />
+              <Pill className="h-6 w-6 shrink-0 text-icon-brand" aria-hidden="true" />
               <span className="sr-only sm:not-sr-only">필로그</span>
             </NavLink>
 
@@ -93,15 +93,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                      'group inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                       isActive
                         ? 'bg-sage text-sage-foreground'
                         : 'text-muted-foreground hover:bg-subtle hover:text-foreground',
                     )
                   }
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{label}</span>
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        className={cn(
+                          'h-4 w-4 shrink-0 transition-colors',
+                          isActive ? 'text-icon-on-sage' : 'text-icon-muted group-hover:text-icon',
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>{label}</span>
+                    </>
+                  )}
                 </NavLink>
               ))}
             </nav>
@@ -151,15 +161,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                    'group flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                     isActive
                       ? 'bg-sage text-sage-foreground'
                       : 'text-muted-foreground hover:text-foreground',
                   )
                 }
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span>{label}</span>
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className={cn(
+                        'h-5 w-5 transition-colors',
+                        isActive ? 'text-icon-on-sage' : 'text-icon-muted group-hover:text-icon',
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                  </>
+                )}
               </NavLink>
             </li>
           ))}

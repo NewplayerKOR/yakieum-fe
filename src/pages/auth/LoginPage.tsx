@@ -99,7 +99,7 @@ export function LoginPage() {
     <main className="safe-viewport-padding flex min-h-dvh flex-col items-center justify-center bg-canvas">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-primary">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-icon-on-sage">
             <Pill className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">필로그 로그인</h1>

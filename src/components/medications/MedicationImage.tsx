@@ -20,7 +20,7 @@ export function MedicationImage({
   src,
   alt,
   className,
-  fallbackClassName = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-primary',
+  fallbackClassName = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage text-icon-on-sage',
   iconClassName = 'h-5 w-5',
   hideFallbackWhenMissing = false,
 }: MedicationImageProps) {

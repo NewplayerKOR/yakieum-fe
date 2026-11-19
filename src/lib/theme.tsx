@@ -40,7 +40,7 @@ function getSystemTheme(): 'light' | 'dark' {
 
 const THEME_META_COLORS: Record<'light' | 'dark', string> = {
   light: '#faf9f6',
-  dark: '#0f172a',
+  dark: '#121314',
 };
 
 function syncColorSchemeMeta(theme: ThemePreference, resolvedTheme: 'light' | 'dark') {

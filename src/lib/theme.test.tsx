@@ -39,7 +39,7 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     fireEvent.click(screen.getByRole('button', { name: '다크 테마' }));
     expect(localStorage.getItem('phill-log-theme')).toBe('dark');
     expect(meta).toHaveAttribute('content', 'dark');
-    expect(themeColorMeta).toHaveAttribute('content', '#0f172a');
+    expect(themeColorMeta).toHaveAttribute('content', '#121314');
 
     fireEvent.click(screen.getByRole('button', { name: '라이트 테마' }));
     expect(localStorage.getItem('phill-log-theme')).toBe('light');
@@ -90,7 +90,7 @@ describe('ThemeProvider 및 ThemeToggle', () => {
       listeners.forEach((cb) => cb(event));
     });
 
-    expect(themeColorMeta).toHaveAttribute('content', '#0f172a');
+    expect(themeColorMeta).toHaveAttribute('content', '#121314');
     expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
       'content',
       'light dark',
@@ -173,6 +173,33 @@ describe('ThemeProvider 및 ThemeToggle', () => {
 
     const surface = parseLightDark('--bg-surface');
     const subtle = parseLightDark('--bg-subtle');
+    const canvas = parseLightDark('--bg-canvas');
+    const sageBg = parseLightDark('--brand-sage-bg');
+
+    expect(canvas.dark.toLowerCase()).toBe('#121314');
+    expect(surface.dark.toLowerCase()).toBe('#1a1b1e');
+    expect(subtle.dark.toLowerCase()).toBe('#242629');
+    expect(sageBg.dark.toLowerCase()).toBe('#1b2a27');
+
+    for (const textToken of ['--text-primary', '--text-secondary', '--text-muted']) {
+      const text = parseLightDark(textToken);
+      expect(contrastRatio(text.light, surface.light)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text.light, subtle.light)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text.dark, surface.dark)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text.dark, subtle.dark)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    for (const iconToken of ['--icon-default', '--icon-muted', '--icon-brand']) {
+      const icon = parseLightDark(iconToken);
+      expect(contrastRatio(icon.light, surface.light)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(icon.light, subtle.light)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(icon.dark, surface.dark)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(icon.dark, subtle.dark)).toBeGreaterThanOrEqual(3);
+    }
+
+    const iconOnSage = parseLightDark('--icon-on-sage');
+    expect(contrastRatio(iconOnSage.light, sageBg.light)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(iconOnSage.dark, sageBg.dark)).toBeGreaterThanOrEqual(3);
 
     for (const fillToken of ['--status-taken-fg', '--status-pending-fg', '--status-missed-fg']) {
       const fill = parseLightDark(fillToken);
@@ -181,5 +208,10 @@ describe('ThemeProvider 및 ThemeToggle', () => {
       expect(contrastRatio(fill.dark, surface.dark)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(fill.dark, subtle.dark)).toBeGreaterThanOrEqual(3);
     }
+
+    expect(css).toContain(
+      'scrollbar-color: light-dark(#94a3b8, #52525b) light-dark(#f1f5f9, #1a1b1e);',
+    );
+    expect(css).toContain('rgb(9 10 12 / 0.6)');
   });
 });

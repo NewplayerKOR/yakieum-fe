@@ -364,7 +364,7 @@ export function TodayIntakeSection({
           aria-label="묶음 복약 알림 안내"
           className="flex items-start gap-2.5 rounded-xl border border-primary/40 bg-sage/50 px-4 py-3 text-sm font-medium text-sage-foreground"
         >
-          <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-icon-on-sage" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">
             {normalizedHighlightGroup
               ? `묶음 복약 알림 ('${normalizedHighlightGroup}' 그룹${matchedBundleCount > 0 ? ` · ${matchedBundleCount}건` : ''})으로 이동했습니다. 강조 표시된 약물을 확인해 주세요.`
@@ -547,7 +547,7 @@ export function TodayIntakeSection({
 
                             {log.checkedByUserName && (
                               <p className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <UserCheck className="h-3.5 w-3.5 shrink-0 text-icon-muted" aria-hidden="true" />
                                 <span className="min-w-0 break-words">
                                   체크: {log.checkedByUserName}
                                   {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
@@ -623,7 +623,7 @@ export function TodayIntakeSection({
                                 disabled={isBusy}
                                 onClick={() => handleStatusChange(log, 'PENDING')}
                               >
-                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                <RotateCcw className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />
                                 복용 취소
                               </Button>
                             )}

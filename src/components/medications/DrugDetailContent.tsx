@@ -137,7 +137,7 @@ export function DrugDetailContent({
             src={trimmedImageUrl}
             alt={detail.itemName}
             className="h-16 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface object-cover"
-            fallbackClassName="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-primary"
+            fallbackClassName="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-icon-brand"
             iconClassName="h-6 w-6"
           />
           <div className="min-w-0 flex-1 space-y-1">

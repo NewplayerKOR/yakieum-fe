@@ -218,7 +218,7 @@ export function SelectedDateLogsCard({
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-foreground">
-                          <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          <Clock className="h-3.5 w-3.5 text-icon-brand" aria-hidden="true" />
                           {formatIsoTime(log.scheduledDateTime)}
                         </span>
                         {displayGroupName && (
@@ -255,7 +255,7 @@ export function SelectedDateLogsCard({
 
                       {log.checkedByUserName && (
                         <p className="inline-flex min-w-0 flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
-                          <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <UserCheck className="h-3.5 w-3.5 shrink-0 text-icon-muted" aria-hidden="true" />
                           <span className="min-w-0 break-words">
                             체크: {log.checkedByUserName}
                             {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
@@ -301,7 +301,7 @@ export function SelectedDateLogsCard({
                               });
                             }}
                           >
-                            <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                            <SkipForward className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />
                             건너뛰기
                           </Button>
                         </>
@@ -321,7 +321,7 @@ export function SelectedDateLogsCard({
                             });
                           }}
                         >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <RotateCcw className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />
                           복용 취소
                         </Button>
                       )}
