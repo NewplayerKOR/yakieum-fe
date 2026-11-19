@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
 import { useAuth } from '@/lib/auth';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import type { ProfileSummary } from '@/services/profile.service';
 import * as shareService from '@/services/share.service';
@@ -118,25 +123,42 @@ export function ProfileShareModal({
   });
 
   const updateShareMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       shareId,
       payload,
     }: {
       shareId: number;
       payload: UpdateProfileShareRequest;
-    }) => shareService.updateProfileShare(profileId!, shareId, payload),
+    }) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('공유 설정 변경');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return shareService.updateProfileShare(profileId!, shareId, payload);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['shares', profileId] });
       setModalError(null);
     },
     onError: (error) => {
-      setModalError(getErrorMessage(error, '공유 설정을 수정하지 못했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(
+          error,
+          '공유 설정 변경',
+          '공유 설정을 수정하지 못했습니다.',
+        ),
+      );
     },
   });
 
   const deleteShareMutation = useMutation({
-    mutationFn: ({ shareId }: { shareId: number; isLeaving: boolean }) =>
-      shareService.deleteProfileShare(profileId!, shareId),
+    mutationFn: async ({ shareId }: { shareId: number; isLeaving: boolean }) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('공유 해제');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return shareService.deleteProfileShare(profileId!, shareId);
+    },
     onSuccess: async (_data, variables) => {
       if (variables.isLeaving) {
         const remaining = profiles.filter((item) => item.profileId !== profileId);
@@ -160,7 +182,9 @@ export function ProfileShareModal({
       setModalError(null);
     },
     onError: (error) => {
-      setModalError(getErrorMessage(error, '공유 해제에 실패했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(error, '공유 해제', '공유 해제에 실패했습니다.'),
+      );
     },
   });
 
@@ -169,6 +193,11 @@ export function ProfileShareModal({
       return;
     }
     setModalError(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('공유 코드 발급');
+    if (offlineMessage) {
+      setModalError(offlineMessage);
+      return;
+    }
     try {
       const created = await shareService.createShareInvite(profileId, {
         shareRole: values.shareRole,
@@ -178,7 +207,9 @@ export function ProfileShareModal({
       setIssuedInvite(created);
       await queryClient.invalidateQueries({ queryKey: ['shares', profileId] });
     } catch (error) {
-      setModalError(getErrorMessage(error, '초대 코드를 발급하지 못했습니다.'));
+      setModalError(
+        getOfflineWriteErrorMessage(error, '공유 코드 발급', '공유 코드를 발급하지 못했습니다.'),
+      );
     }
   };
 
@@ -202,12 +233,13 @@ export function ProfileShareModal({
       title={profile ? `${profile.name} 프로필 공유 관리` : '프로필 공유 관리'}
       description={
         isOwner
-          ? '초대 코드를 발급하고 공유 중인 보호자의 권한과 미복용 알림 수신 여부를 관리합니다.'
+          ? '공유 코드를 발급하고 이 프로필을 함께 보는 보호자(공유 대상자)의 권한과 미복용 알림 수신 여부를 관리합니다.'
           : '공유 중인 보호자 현황과 본인의 미복용 케어 알림 설정을 확인합니다.'
       }
       className="max-w-2xl"
     >
       <div className="space-y-5">
+        <OfflineNotice actionLabel="공유 코드 발급 및 공유 설정 변경" />
         {modalError && (
           <div
             role="alert"
@@ -222,7 +254,7 @@ export function ProfileShareModal({
           <section className="space-y-4 rounded-xl border border-border-subtle bg-subtle p-4">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
-              <h3 className="text-base font-bold text-foreground">보호자 초대 코드 발급</h3>
+              <h3 className="text-base font-bold text-foreground">프로필 공유 코드 발급</h3>
             </div>
 
             <form onSubmit={handleSubmit(onCreateInvite)} noValidate className="space-y-3">
@@ -231,6 +263,8 @@ export function ProfileShareModal({
                   <Label htmlFor="invite-share-role">부여할 권한</Label>
                   <select
                     id="invite-share-role"
+                    autoFocus={isOwner}
+                    data-autofocus={isOwner ? 'true' : undefined}
                     className="flex min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                     {...register('shareRole')}
                   >
@@ -246,13 +280,18 @@ export function ProfileShareModal({
                   <Input
                     id="invite-valid-hours"
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={168}
                     aria-invalid={Boolean(errors.validHours)}
+                    aria-describedby={errors.validHours ? 'invite-valid-hours-error' : undefined}
                     {...register('validHours')}
                   />
                   {errors.validHours && (
-                    <p className="text-xs font-medium text-missed-fg">
+                    <p
+                      id="invite-valid-hours-error"
+                      className="text-xs font-medium text-missed-fg"
+                    >
                       {errors.validHours.message}
                     </p>
                   )}
@@ -264,7 +303,7 @@ export function ProfileShareModal({
                 className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5"
               >
                 <span className="text-sm font-medium text-foreground">
-                  초대 대상자 미복용 케어 알림 기본 수신
+                  공유 대상자 미복용 케어 알림 기본 수신
                 </span>
                 <input
                   id="invite-receive-missed"
@@ -275,7 +314,7 @@ export function ProfileShareModal({
               </label>
 
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? '발급 중...' : '초대 코드 발급'}
+                {isSubmitting ? '발급 중...' : '공유 코드 발급'}
               </Button>
             </form>
 
@@ -284,7 +323,7 @@ export function ProfileShareModal({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <span className="block text-xs font-semibold text-sage-foreground">
-                      새로 발급된 초대 코드 ({SHARE_ROLE_LABELS[issuedInvite.shareRole]})
+                      새로 발급된 공유 코드 ({SHARE_ROLE_LABELS[issuedInvite.shareRole]})
                     </span>
                     <span className="font-mono text-lg font-bold tracking-wide text-foreground">
                       {issuedInvite.inviteCode}
@@ -303,18 +342,20 @@ export function ProfileShareModal({
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h3 className="text-base font-bold text-foreground">공유 보호자 및 대기 초대</h3>
+            <h3 className="text-base font-bold text-foreground">공유 대상자 및 대기 중인 코드</h3>
           </div>
 
           {sharesQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">공유 목록을 불러오는 중...</p>
+            <p role="status" className="text-sm text-muted-foreground">
+              공유 목록을 불러오는 중...
+            </p>
           ) : sharesQuery.isError ? (
-            <p className="text-sm font-medium text-missed-fg">
+            <p role="alert" className="text-sm font-medium text-missed-fg">
               {getErrorMessage(sharesQuery.error, '공유 목록을 불러오지 못했습니다.')}
             </p>
           ) : shares.length === 0 ? (
             <div className="rounded-xl border border-border-subtle bg-subtle px-4 py-5 text-center text-sm text-muted-foreground">
-              아직 공유 중인 보호자나 대기 중인 초대가 없습니다.
+              아직 공유 대상자나 등록 대기 중인 코드가 없습니다.
             </div>
           ) : (
             <ul className="space-y-3">
@@ -333,7 +374,7 @@ export function ProfileShareModal({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="min-w-0 break-words text-sm font-bold text-foreground">
                             {item.status === ShareStatus.PENDING
-                              ? '초대 수락 대기'
+                              ? '공유 등록 대기'
                               : (item.sharedUserName ?? '공유 보호자')}
                           </span>
                           {mine && <Badge variant="taken">내 공유</Badge>}
@@ -382,7 +423,7 @@ export function ProfileShareModal({
                           <UserMinus className="h-4 w-4" aria-hidden="true" />
                           {isOwner
                             ? item.status === ShareStatus.PENDING
-                              ? '초대 취소'
+                              ? '발급 취소'
                               : '권한 회수'
                             : '공유 나가기'}
                         </Button>
@@ -410,7 +451,7 @@ export function ProfileShareModal({
                                 },
                               });
                             }}
-                            className="min-h-10 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                            className="min-h-11 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
                             <option value={ShareRole.CAREGIVER_EDITOR}>공동 관리자</option>
                             <option value={ShareRole.VIEWER}>열람 전용</option>
@@ -421,7 +462,7 @@ export function ProfileShareModal({
                       {canToggleAlert ? (
                         <label
                           htmlFor={`share-alert-${item.shareId}`}
-                          className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border-subtle bg-subtle px-3 py-1.5 text-xs font-medium text-foreground"
+                          className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border-subtle bg-subtle px-3 py-1.5 text-xs font-medium text-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
                         >
                           <Bell className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                           <span>미복용 케어 알림 수신</span>
@@ -458,7 +499,13 @@ export function ProfileShareModal({
         </section>
 
         <div className="flex justify-end">
-          <Button type="button" variant="outline" onClick={() => handleDialogOpenChange(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            autoFocus={!isOwner}
+            data-autofocus={!isOwner ? 'true' : undefined}
+            onClick={() => handleDialogOpenChange(false)}
+          >
             닫기
           </Button>
         </div>

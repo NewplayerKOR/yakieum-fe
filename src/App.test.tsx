@@ -458,5 +458,20 @@ describe('App 라우팅 및 홈 대시보드', () => {
     expect(await screen.findByRole('heading', { name: '본인 비타민' })).toBeInTheDocument();
     expect(switcher.value).toBe('10');
     expect(screen.queryByRole('region', { name: '묶음 복약 알림 안내' })).not.toBeInTheDocument();
+
+    const profileLink = screen.getByRole('link', { name: '프로필 관리' });
+    expect(profileLink.querySelector('button')).toBeNull();
+  });
+
+  it('OAuth 콜백 실패 시 main 랜드마크·h1 제목과 중첩 버튼 없는 로그인 링크를 렌더링한다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
+
+    renderApp(['/auth/callback/unknown']);
+
+    expect(await screen.findByRole('main')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '소셜 로그인 처리' })).toBeInTheDocument();
+    const backLink = screen.getByRole('link', { name: '로그인 화면으로 돌아가기' });
+    expect(backLink).toHaveAttribute('href', '/login');
+    expect(backLink.querySelector('button')).toBeNull();
   });
 });

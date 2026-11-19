@@ -1,6 +1,6 @@
 import { addDays, addMonths, format } from 'date-fns';
 import { Calendar, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { DayPicker, type Matcher } from 'react-day-picker';
 import { ko } from 'react-day-picker/locale';
 import 'react-day-picker/style.css';
@@ -17,6 +17,7 @@ export interface DatePickerPreset {
 
 export interface DatePickerProps {
   id?: string;
+  ref?: Ref<HTMLButtonElement>;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -33,7 +34,9 @@ export interface DatePickerProps {
 }
 
 const SUPPORTS_POPOVER =
-  typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
+  typeof HTMLElement !== 'undefined' &&
+  Object.hasOwn(HTMLElement.prototype, 'popover') &&
+  'showPopover' in HTMLElement.prototype;
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -139,6 +142,7 @@ function clampDate(date: Date, min: Date, max: Date): Date {
  */
 export function DatePicker({
   id,
+  ref,
   value,
   onChange,
   onBlur,
@@ -154,9 +158,21 @@ export function DatePicker({
   className,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  const [isInlineFallback, setIsInlineFallback] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const setTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref],
+  );
   const popoverRef = useRef<HTMLDivElement>(null);
   const closingFromTriggerRef = useRef(false);
   const pendingBlurRef = useRef(false);
@@ -355,6 +371,7 @@ export function DatePicker({
       return;
     }
     pendingBlurRef.current = true;
+    setIsInlineFallback(!SUPPORTS_POPOVER && Boolean(containerRef.current?.closest('dialog')));
     setDisplayMonth(clampDate(selectedDate ?? new Date(), bounds.min, bounds.max));
     setOpen(true);
   };
@@ -374,68 +391,71 @@ export function DatePicker({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={cn(
-        'relative flex min-h-12 w-full min-w-0 items-center rounded-xl border border-border bg-surface transition-colors focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary',
-        disabled && 'cursor-not-allowed opacity-50',
-        className,
-      )}
-    >
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-describedby={ariaDescribedBy}
-        aria-invalid={ariaInvalid}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? popoverId : undefined}
-        data-value={value}
-        onPointerDown={() => {
-          if (open) {
-            closingFromTriggerRef.current = true;
-            if (typeof window !== 'undefined') {
-              const clearClosingFlag = () => {
-                window.setTimeout(() => {
-                  closingFromTriggerRef.current = false;
-                }, 0);
-              };
-              window.addEventListener('pointerup', clearClosingFlag, {
-                once: true,
-                capture: true,
-              });
-              window.addEventListener('pointercancel', clearClosingFlag, {
-                once: true,
-                capture: true,
-              });
-            }
-          }
-        }}
-        onClick={handleToggleTrigger}
-        className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-base text-foreground focus-visible:outline-none disabled:cursor-not-allowed"
+    <div className="w-full min-w-0">
+      <div
+        ref={containerRef}
+        className={cn(
+          'relative flex min-h-12 w-full min-w-0 items-center rounded-xl border border-border bg-surface transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+          ariaInvalid && 'border-missed-border',
+          disabled && 'cursor-not-allowed opacity-50',
+          className,
+        )}
       >
-        <span className={cn('min-w-0 truncate tabular-nums', !value && 'text-caption')}>
-          {value || placeholder}
-        </span>
-        <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </button>
-
-      {allowClear && !disabled && value && (
         <button
+          ref={setTriggerRef}
+          id={id}
           type="button"
-          onClick={() => {
-            onChange('');
-            onBlur?.();
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
+          aria-invalid={ariaInvalid}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? popoverId : undefined}
+          data-value={value}
+          onPointerDown={() => {
+            if (open) {
+              closingFromTriggerRef.current = true;
+              if (typeof window !== 'undefined') {
+                const clearClosingFlag = () => {
+                  window.setTimeout(() => {
+                    closingFromTriggerRef.current = false;
+                  }, 0);
+                };
+                window.addEventListener('pointerup', clearClosingFlag, {
+                  once: true,
+                  capture: true,
+                });
+                window.addEventListener('pointercancel', clearClosingFlag, {
+                  once: true,
+                  capture: true,
+                });
+              }
+            }
           }}
-          aria-label="날짜 지우기"
-          className="mr-1.5 inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={handleToggleTrigger}
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-base text-foreground focus-visible:outline-none disabled:cursor-not-allowed"
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <span className={cn('min-w-0 truncate tabular-nums', !value && 'text-caption')}>
+            {value || placeholder}
+          </span>
+          <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
-      )}
+
+        {allowClear && !disabled && value && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange('');
+              onBlur?.();
+            }}
+            aria-label="날짜 지우기"
+            className="mr-0.5 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
       {open && (
         <div
@@ -444,6 +464,7 @@ export function DatePicker({
           {...(SUPPORTS_POPOVER ? { popover: 'auto' as const } : {})}
           data-datepicker-popover="true"
           data-open={open ? 'true' : 'false'}
+          data-inline-fallback={isInlineFallback ? 'true' : undefined}
           role="dialog"
           aria-label={ariaLabel ? `${ariaLabel} 달력` : '날짜 선택 달력'}
           onToggle={(event) => {
@@ -454,17 +475,26 @@ export function DatePicker({
               notifyBlurOnce();
             }
           }}
-          style={{
-            top: `${position.top}px`,
-            left: `${position.left}px`,
-            right: 'auto',
-            bottom: 'auto',
-          }}
-          className="phillog-day-picker fixed z-50 m-0 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-border bg-surface p-3 text-foreground shadow-xl"
+          style={
+            isInlineFallback
+              ? undefined
+              : {
+                  top: `${position.top}px`,
+                  left: `${position.left}px`,
+                  right: 'auto',
+                  bottom: 'auto',
+                }
+          }
+          className={cn(
+            'phillog-day-picker m-0 overflow-y-auto rounded-2xl border border-border bg-surface p-3 text-foreground',
+            isInlineFallback
+              ? 'mt-2 w-full shadow-md'
+              : 'fixed z-50 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] shadow-xl',
+          )}
         >
           {presets && presets.length > 0 && (
             <div
-              className="mb-2.5 flex flex-wrap gap-1.5 border-b border-border-subtle pb-2.5"
+              className="mb-2.5 flex flex-wrap gap-2 border-b border-border-subtle pb-2.5"
               role="group"
               aria-label="빠른 날짜 선택"
             >
@@ -483,7 +513,7 @@ export function DatePicker({
                     disabled={isOutOfBounds}
                     onClick={() => handleSelectPreset(preset.value)}
                     className={cn(
-                      'min-h-8 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40',
+                      'touch-target-expand min-h-10 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 [@media(pointer:coarse)]:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40',
                       isActive
                         ? 'border-primary bg-sage text-sage-foreground'
                         : 'border-border bg-subtle text-foreground hover:bg-surface',

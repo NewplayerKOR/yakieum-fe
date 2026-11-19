@@ -89,6 +89,13 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(screen.getByLabelText('생활 슬롯')).toBeInTheDocument();
     expect(screen.getByLabelText('식전/식후 오프셋')).toBeInTheDocument();
     expect(screen.getByLabelText('사용자 지정 시각 (선택)')).toBeInTheDocument();
+    expect(screen.getByText('선택 사항')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('복약 알림 활성화')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('스케줄 유형'), {
       target: { value: 'EXACT_TIME' },
@@ -616,6 +623,33 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
       expect((screen.getByLabelText('스케줄 유형') as HTMLSelectElement).value).toBe('EXACT_TIME');
       expect(screen.getByRole('button', { name: '월' })).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByLabelText('복용 시각 2 (HH:mm)')).toBeInTheDocument();
+    });
+  });
+
+  it('복용 요일 group 역할, INTERVAL_HOURS inputMode 및 검증 실패 시 aria-describedby·포커스 이동을 적용한다', async () => {
+    renderModal();
+
+    const daysGroup = screen.getByRole('group', { name: '복용 요일' });
+    expect(daysGroup).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('스케줄 유형'), {
+      target: { value: 'INTERVAL_HOURS' },
+    });
+
+    const intervalInput = await screen.findByLabelText('복용 간격 (시간)');
+    expect(intervalInput).toHaveAttribute('inputmode', 'numeric');
+    fireEvent.change(intervalInput, { target: { value: '8' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '스케줄 등록' }));
+
+    await waitFor(() => {
+      const startTimeSelect = document.getElementById('schedule-interval-start');
+      expect(startTimeSelect).toHaveAttribute('aria-invalid', 'true');
+      expect(startTimeSelect).toHaveAttribute('aria-describedby', 'schedule-interval-start-error');
+      expect(document.getElementById('schedule-interval-start-error')).toHaveTextContent(
+        '초회 복용 시각(HH:mm)을 입력해 주세요.',
+      );
+      expect(document.activeElement).toBe(startTimeSelect);
     });
   });
 });

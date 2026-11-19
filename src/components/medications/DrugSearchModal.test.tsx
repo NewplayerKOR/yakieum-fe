@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
 import * as drugService from '@/services/drug.service';
+import { ApiError, TransientErrorCode } from '@/types/error-codes';
 
 function renderDrugSearchModal(profileId = 12) {
   const queryClient = new QueryClient({
@@ -39,6 +40,13 @@ describe('DrugSearchModal 통합 검색 필터·페이지네이션·PERMIT_INFO/
         this.dispatchEvent(new Event('close'));
       });
     }
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
   });
 
   it('etcOtc 필터(ETC/OTC)·includeCanceled 토글·페이지네이션 및 nullable PERMIT_INFO 항목을 안전하게 처리한다', async () => {
@@ -259,5 +267,136 @@ describe('DrugSearchModal 통합 검색 필터·페이지네이션·PERMIT_INFO/
     expect(
       screen.getByText('금기·주의가 감지된 의약품은 반드시 담당 의사 또는 약사와 상담하세요.'),
     ).toBeInTheDocument();
+  });
+
+  it('Tier 3 상세 지연 로드 실패 시 [다시 시도]로 재조회하고 상세 본문·durSummary null 응답을 안전하게 렌더링한다', async () => {
+    vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: null,
+          itemSeq: '200009001',
+          itemName: '신규경량약물정',
+          entpName: null,
+          etcOtcName: '전문의약품',
+          mainIngredient: null,
+          chart: null,
+          efcyQesitm: null,
+          itemImageUrl: null,
+          dataSource: 'PERMIT_INFO',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    const detailSpy = vi
+      .spyOn(drugService, 'getDrugDetail')
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 503,
+          code: TransientErrorCode.HTTP_503,
+          message: '서버가 일시적으로 혼잡합니다.',
+        }),
+      )
+      .mockResolvedValueOnce({
+        drugCacheId: 201,
+        itemSeq: '200009001',
+        itemName: '신규경량약물정',
+        entpName: null,
+        etcOtcName: '전문의약품',
+        mainIngredient: null,
+        chart: null,
+        cancelName: '정상',
+        dataSource: 'PERMIT_INFO',
+        efcyQesitm: null,
+        useMethodQesitm: null,
+        atpnWarnQesitm: null,
+        atpnQesitm: null,
+        intrcQesitm: null,
+        seQesitm: null,
+        depositMethodQesitm: null,
+        pnDocText: null,
+        itemImageUrl: null,
+        durSummary: null,
+        consultationNotice: null,
+        warnings: [],
+        lastSyncedAt: null,
+      });
+
+    renderDrugSearchModal();
+
+    fireEvent.change(screen.getByLabelText('의약품 검색어'), { target: { value: '신규' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByText('신규경량약물정'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      '의약품 상세 조회 작업은 오프라인 임시 저장을 지원하지 않으므로 연결 복구 후 다시 시도해 주세요.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => {
+      expect(detailSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(
+      await screen.findByText('식약처에서 제공된 상세 효능·용법·주의사항 본문이 아직 등록되어 있지 않습니다.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('식약처 DUR 요약 정보가 등록되어 있지 않거나 해당 사항이 없습니다.'),
+    ).toBeInTheDocument();
+  });
+
+  it('오프라인 상태에서 의약품 검색 시도 시 비차단 안내 메시지를 노출하고 검색 입력값을 유지한다', async () => {
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+    const searchSpy = vi.spyOn(drugService, 'searchDrugs');
+
+    renderDrugSearchModal();
+
+    expect(
+      screen.getByText(
+        /오프라인 또는 서버 연결 대기 상태입니다\. 의약품 온라인 검색 작업은 연결이 복구된 뒤 다시 시도해 주세요\./,
+      ),
+    ).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText('의약품 검색어');
+    fireEvent.change(searchInput, { target: { value: '타이레놀' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+
+    expect(
+      await screen.findByText(
+        '현재 오프라인 상태여서 의약품 검색 작업을 진행할 수 없습니다. 입력 내용은 유지되며, 연결이 복구된 뒤 다시 시도해 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(searchInput).toHaveValue('타이레놀');
+    expect(searchSpy).not.toHaveBeenCalled();
+  });
+
+  it('시맨틱 <search> 랜드마크와 검색 검증 실패 시 role="alert"·aria-describedby·포커스 이동을 제공한다', async () => {
+    renderDrugSearchModal();
+
+    const searchRegion = document.querySelector('search[aria-label="의약품 통합 검색"]');
+    expect(searchRegion).not.toBeNull();
+    const formEl = searchRegion?.querySelector('form');
+    expect(formEl).toHaveAttribute('novalidate');
+
+    const searchInput = screen.getByLabelText('의약품 검색어') as HTMLInputElement;
+    expect(searchInput).toHaveAttribute('type', 'search');
+    expect(searchInput).toHaveAttribute('enterkeyhint', 'search');
+
+    fireEvent.change(searchInput, { target: { value: '타' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+
+    const alertEl = await screen.findByRole('alert');
+    expect(alertEl).toHaveTextContent('검색어는 2자 이상 입력해 주세요.');
+    expect(searchInput).toHaveAttribute('aria-invalid', 'true');
+    expect(searchInput).toHaveAttribute('aria-describedby', alertEl.id);
+    expect(document.activeElement).toBe(searchInput);
   });
 });

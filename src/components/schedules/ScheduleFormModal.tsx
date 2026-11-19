@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DatePicker,
@@ -15,6 +16,11 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TimePicker } from '@/components/ui/time-picker';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { getLocalDateString } from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
@@ -31,7 +37,6 @@ import {
   type IntakeSchedule,
 } from '@/services/schedule.service';
 import { MealTiming, ScheduleType, TimeSlot } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 const dayEnum = z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
 const timeSlotEnum = z.enum([
@@ -232,7 +237,7 @@ export function ScheduleFormModal({
     reset,
     getValues,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<ScheduleFormInput, unknown, ScheduleFormValues>({
     resolver: zodResolver(scheduleSchema),
     mode: 'onTouched',
@@ -256,12 +261,17 @@ export function ScheduleFormModal({
 
   const scheduleType = useWatch({ control, name: 'scheduleType' });
   const selectedDays = useWatch({ control, name: 'daysOfWeek' }) ?? [];
-  const selectedTimeSlots = useWatch({ control, name: 'timeSlots' }) ?? [];
+  const watchedTimeSlots = useWatch({ control, name: 'timeSlots' });
   const slotCustomTimes = useWatch({ control, name: 'slotCustomTimes' }) ?? {};
-  const exactTimes = useWatch({ control, name: 'exactTimes' }) ?? [''];
+  const watchedExactTimes = useWatch({ control, name: 'exactTimes' });
   const watchedStartDate = useWatch({ control, name: 'startDate' });
 
-  const selectedSlotsOrdered = ALL_TIME_SLOTS.filter((slot) => selectedTimeSlots.includes(slot));
+  const selectedTimeSlots = useMemo(() => watchedTimeSlots ?? [], [watchedTimeSlots]);
+  const exactTimes = useMemo(() => watchedExactTimes ?? [''], [watchedExactTimes]);
+  const selectedSlotsOrdered = useMemo(
+    () => ALL_TIME_SLOTS.filter((slot) => selectedTimeSlots.includes(slot)),
+    [selectedTimeSlots],
+  );
   const batchScheduleCount =
     isEditMode
       ? 1
@@ -412,6 +422,12 @@ export function ScheduleFormModal({
 
   const onSubmit = async (values: ScheduleFormValues) => {
     setServerError(null);
+    const actionLabel = editingSchedule ? '복약 스케줄 수정' : '복약 스케줄 등록';
+    const offlineMessage = assertOnlineForUnsupportedAction(actionLabel);
+    if (offlineMessage) {
+      setServerError(offlineMessage);
+      return;
+    }
 
     if (editingSchedule) {
       const isTimeSlot = values.scheduleType === ScheduleType.TIME_SLOT;
@@ -438,7 +454,9 @@ export function ScheduleFormModal({
         onSaved(saved, false);
         handleDialogOpenChange(false);
       } catch (error) {
-        setServerError(getErrorMessage(error, '스케줄 저장에 실패했습니다.'));
+        setServerError(
+          getOfflineWriteErrorMessage(error, '복약 스케줄 수정', '스케줄 저장에 실패했습니다.'),
+        );
       }
       return;
     }
@@ -513,7 +531,11 @@ export function ScheduleFormModal({
       }
       handleDialogOpenChange(false);
     } catch (error) {
-      const baseMessage = getErrorMessage(error, '스케줄 저장에 실패했습니다.');
+      const baseMessage = getOfflineWriteErrorMessage(
+        error,
+        '복약 스케줄 등록',
+        '스케줄 저장에 실패했습니다.',
+      );
       setServerError(
         isBatchRequest
           ? `${baseMessage} (원자적 일괄 등록 오류로 전체 항목이 저장되지 않고 롤백되었습니다.)`
@@ -525,6 +547,48 @@ export function ScheduleFormModal({
   const exactErrors = errors.exactTimes as
     | (Record<number, { message?: string }> & { message?: string })
     | undefined;
+  const slotCustomTimeErrors = errors.slotCustomTimes as
+    | Record<string, { message?: string } | undefined>
+    | undefined;
+
+  useEffect(() => {
+    if (!open || submitCount === 0) {
+      return;
+    }
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && activeEl.getAttribute('aria-invalid') === 'true') {
+      return;
+    }
+
+    if (errors.timeSlots) {
+      document.getElementById('schedule-time-slots-group')?.querySelector<HTMLElement>('input')?.focus();
+      return;
+    }
+    if (errors.slotCustomTimes && typeof errors.slotCustomTimes === 'object') {
+      const failedSlot = selectedSlotsOrdered.find((slot) =>
+        Boolean((errors.slotCustomTimes as Record<string, unknown>)[slot]),
+      );
+      if (failedSlot) {
+        const targetId =
+          selectedSlotsOrdered.length <= 1
+            ? 'schedule-custom-time'
+            : `schedule-custom-time-${failedSlot}`;
+        document.getElementById(targetId)?.focus();
+        return;
+      }
+    }
+    if (errors.exactTimes && typeof errors.exactTimes === 'object') {
+      const failedIdx = exactTimes.findIndex((_, index) =>
+        Boolean((errors.exactTimes as Record<number, unknown>)[index]),
+      );
+      const targetId = failedIdx > 0 ? `schedule-exact-time-${failedIdx}` : 'schedule-exact-time';
+      document.getElementById(targetId)?.focus();
+      return;
+    }
+    if (errors.daysOfWeek) {
+      document.getElementById('schedule-days-group')?.querySelector<HTMLElement>('button')?.focus();
+    }
+  }, [errors.daysOfWeek, errors.exactTimes, errors.slotCustomTimes, errors.timeSlots, exactTimes, open, selectedSlotsOrdered, submitCount]);
 
   return (
     <Dialog
@@ -532,9 +596,11 @@ export function ScheduleFormModal({
       onOpenChange={handleDialogOpenChange}
       title={editingSchedule ? '복약 스케줄 수정' : '하이브리드 복약 스케줄 등록'}
       description="생활 슬롯, 절대 시각 또는 시간 간격 방식으로 복약 알림을 설정합니다."
-      className="max-w-xl"
+      className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <OfflineNotice actionLabel={editingSchedule ? '복약 스케줄 수정' : '복약 스케줄 등록'} />
+
         {serverError && (
           <div
             role="alert"
@@ -549,7 +615,11 @@ export function ScheduleFormModal({
           <Label htmlFor="schedule-medication">복용 약물</Label>
           <select
             id="schedule-medication"
+            autoFocus={!editingSchedule}
+            data-autofocus={!editingSchedule ? 'true' : undefined}
             disabled={Boolean(editingSchedule)}
+            aria-invalid={Boolean(errors.medicationId)}
+            aria-describedby={errors.medicationId ? 'schedule-medication-error' : undefined}
             className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
             {...register('medicationId')}
           >
@@ -560,7 +630,9 @@ export function ScheduleFormModal({
             ))}
           </select>
           {errors.medicationId && (
-            <p className="text-sm font-medium text-missed-fg">{errors.medicationId.message}</p>
+            <p id="schedule-medication-error" className="text-sm font-medium text-missed-fg">
+              {errors.medicationId.message}
+            </p>
           )}
         </div>
 
@@ -568,6 +640,8 @@ export function ScheduleFormModal({
           <Label htmlFor="schedule-type">스케줄 유형</Label>
           <select
             id="schedule-type"
+            autoFocus={Boolean(editingSchedule)}
+            data-autofocus={editingSchedule ? 'true' : undefined}
             className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
             {...register('scheduleType')}
           >
@@ -586,6 +660,8 @@ export function ScheduleFormModal({
                 <Label htmlFor="schedule-time-slot">생활 슬롯</Label>
                 <select
                   id="schedule-time-slot"
+                  aria-invalid={Boolean(errors.timeSlot)}
+                  aria-describedby={errors.timeSlot ? 'schedule-time-slot-error' : undefined}
                   className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   {...register('timeSlot')}
                 >
@@ -596,7 +672,9 @@ export function ScheduleFormModal({
                   ))}
                 </select>
                 {errors.timeSlot && (
-                  <p className="text-sm font-medium text-missed-fg">{errors.timeSlot.message}</p>
+                  <p id="schedule-time-slot-error" className="text-sm font-medium text-missed-fg">
+                    {errors.timeSlot.message}
+                  </p>
                 )}
               </div>
 
@@ -615,25 +693,42 @@ export function ScheduleFormModal({
                 </select>
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+              <div className="space-y-2 rounded-xl border border-dashed border-border bg-surface/60 p-3.5 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                  <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                    선택 사항
+                  </Badge>
+                </div>
+                <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                  비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
+                </p>
                 <Controller
                   control={control}
                   name="customPlannedTime"
                   render={({ field }) => (
                     <TimePicker
+                      ref={field.ref}
                       id="schedule-custom-time"
                       labelPrefix="사용자 지정"
                       allowClear
+                      ariaInvalid={Boolean(errors.customPlannedTime)}
+                      ariaDescribedBy={
+                        errors.customPlannedTime
+                          ? 'schedule-custom-time-desc schedule-custom-time-error'
+                          : 'schedule-custom-time-desc'
+                      }
                       value={field.value ?? ''}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
                     />
                   )}
                 />
-                <p className="text-xs text-caption">
-                  비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
-                </p>
+                {errors.customPlannedTime && (
+                  <p id="schedule-custom-time-error" className="text-sm font-medium text-missed-fg">
+                    {errors.customPlannedTime.message}
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -650,8 +745,10 @@ export function ScheduleFormModal({
                   </span>
                 </div>
                 <div
+                  id="schedule-time-slots-group"
                   role="group"
                   aria-label="생활 슬롯"
+                  aria-describedby={errors.timeSlots ? 'schedule-timeslots-error' : undefined}
                   className="grid grid-cols-2 gap-2 sm:grid-cols-4"
                 >
                   {ALL_TIME_SLOTS.map((slot) => {
@@ -662,7 +759,7 @@ export function ScheduleFormModal({
                         className={
                           checked
                             ? 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-primary bg-sage px-3 py-2 text-sm font-semibold text-sage-foreground'
-                            : 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-background'
+                            : 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-subtle'
                         }
                       >
                         <input
@@ -677,7 +774,9 @@ export function ScheduleFormModal({
                   })}
                 </div>
                 {errors.timeSlots && (
-                  <p className="text-sm font-medium text-missed-fg">{errors.timeSlots.message}</p>
+                  <p id="schedule-timeslots-error" className="text-sm font-medium text-missed-fg">
+                    {errors.timeSlots.message}
+                  </p>
                 )}
               </div>
 
@@ -697,46 +796,89 @@ export function ScheduleFormModal({
               </div>
 
               {selectedSlotsOrdered.length <= 1 ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
-                  <TimePicker
-                    id="schedule-custom-time"
-                    labelPrefix="사용자 지정"
-                    allowClear
-                    value={
-                      selectedSlotsOrdered[0]
-                        ? (slotCustomTimes[selectedSlotsOrdered[0]] ?? '')
-                        : ''
-                    }
-                    onChange={(nextValue) => {
-                      const targetSlot = selectedSlotsOrdered[0] ?? TimeSlot.MORNING;
-                      updateSlotCustomTime(targetSlot, nextValue);
-                    }}
-                  />
-                  <p className="text-xs text-caption">
-                    비워 두면 프로필 슬롯 기본 시각과 식전/식후 오프셋으로 자동 계산됩니다.
-                  </p>
-                </div>
+                (() => {
+                  const singleSlot = selectedSlotsOrdered[0];
+                  const singleSlotError = singleSlot
+                    ? slotCustomTimeErrors?.[singleSlot]?.message
+                    : undefined;
+                  return (
+                    <div className="space-y-2 rounded-xl border border-dashed border-border bg-surface/60 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label htmlFor="schedule-custom-time">사용자 지정 시각 (선택)</Label>
+                        <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                          선택 사항
+                        </Badge>
+                      </div>
+                      <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                        비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
+                      </p>
+                      <TimePicker
+                        id="schedule-custom-time"
+                        labelPrefix="사용자 지정"
+                        allowClear
+                        ariaInvalid={Boolean(singleSlotError)}
+                        ariaDescribedBy={
+                          singleSlotError
+                            ? 'schedule-custom-time-desc schedule-custom-time-error'
+                            : 'schedule-custom-time-desc'
+                        }
+                        value={singleSlot ? (slotCustomTimes[singleSlot] ?? '') : ''}
+                        onChange={(nextValue) => {
+                          const targetSlot = singleSlot ?? TimeSlot.MORNING;
+                          updateSlotCustomTime(targetSlot, nextValue);
+                        }}
+                      />
+                      {singleSlotError && (
+                        <p id="schedule-custom-time-error" className="text-sm font-medium text-missed-fg">
+                          {singleSlotError}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()
               ) : (
-                <div className="space-y-2.5">
-                  <p className="text-xs font-medium text-caption">
-                    선택한 슬롯별 사용자 지정 시각 (선택 · 비워 두면 프로필 기본 시각 자동 적용)
+                <div className="space-y-3 rounded-xl border border-dashed border-border bg-surface/60 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      선택한 슬롯별 사용자 지정 시각
+                    </span>
+                    <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                      선택 사항
+                    </Badge>
+                  </div>
+                  <p id="schedule-custom-time-desc" className="text-xs text-caption break-words">
+                    비워 두면 프로필에 설정한 기본 시각과 식전/식후 오프셋이 자동 적용됩니다. 특정 시각으로 지정할 때만 선택하세요.
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {selectedSlotsOrdered.map((slot) => (
-                      <div key={slot} className="space-y-1.5">
-                        <Label htmlFor={`schedule-custom-time-${slot}`}>
-                          {TIME_SLOT_LABELS[slot]} 사용자 지정 시각 (선택)
-                        </Label>
-                        <TimePicker
-                          id={`schedule-custom-time-${slot}`}
-                          labelPrefix={TIME_SLOT_LABELS[slot]}
-                          allowClear
-                          value={slotCustomTimes[slot] ?? ''}
-                          onChange={(nextValue) => updateSlotCustomTime(slot, nextValue)}
-                        />
-                      </div>
-                    ))}
+                    {selectedSlotsOrdered.map((slot) => {
+                      const slotError = slotCustomTimeErrors?.[slot]?.message;
+                      const slotErrorId = `schedule-custom-time-${slot}-error`;
+                      return (
+                        <div key={slot} className="min-w-0 space-y-1.5">
+                          <Label htmlFor={`schedule-custom-time-${slot}`}>
+                            {TIME_SLOT_LABELS[slot]} 사용자 지정 시각 (선택)
+                          </Label>
+                          <TimePicker
+                            id={`schedule-custom-time-${slot}`}
+                            labelPrefix={TIME_SLOT_LABELS[slot]}
+                            allowClear
+                            ariaInvalid={Boolean(slotError)}
+                            ariaDescribedBy={
+                              slotError
+                                ? `schedule-custom-time-desc ${slotErrorId}`
+                                : 'schedule-custom-time-desc'
+                            }
+                            value={slotCustomTimes[slot] ?? ''}
+                            onChange={(nextValue) => updateSlotCustomTime(slot, nextValue)}
+                          />
+                          {slotError && (
+                            <p id={slotErrorId} className="text-xs font-medium text-missed-fg">
+                              {slotError}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -753,9 +895,13 @@ export function ScheduleFormModal({
                   name="customPlannedTime"
                   render={({ field }) => (
                     <TimePicker
+                      ref={field.ref}
                       id="schedule-exact-time"
                       labelPrefix="복용"
                       ariaInvalid={Boolean(errors.customPlannedTime)}
+                      ariaDescribedBy={
+                        errors.customPlannedTime ? 'schedule-exact-time-error' : undefined
+                      }
                       value={field.value ?? ''}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
@@ -763,7 +909,7 @@ export function ScheduleFormModal({
                   )}
                 />
                 {errors.customPlannedTime && (
-                  <p className="text-sm font-medium text-missed-fg">
+                  <p id="schedule-exact-time-error" className="text-sm font-medium text-missed-fg">
                     {errors.customPlannedTime.message}
                   </p>
                 )}
@@ -836,10 +982,15 @@ export function ScheduleFormModal({
                         id={fieldId}
                         labelPrefix={index === 0 ? '복용' : `복용 ${index + 1}`}
                         ariaInvalid={Boolean(rowError)}
+                        ariaDescribedBy={rowError ? `${fieldId}-error` : undefined}
                         value={timeValue}
                         onChange={(nextValue) => updateExactTime(index, nextValue)}
                       />
-                      {rowError && <p className="text-sm font-medium text-missed-fg">{rowError}</p>}
+                      {rowError && (
+                        <p id={`${fieldId}-error`} className="text-sm font-medium text-missed-fg">
+                          {rowError}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -871,9 +1022,13 @@ export function ScheduleFormModal({
                 name="customPlannedTime"
                 render={({ field }) => (
                   <TimePicker
+                    ref={field.ref}
                     id="schedule-interval-start"
                     labelPrefix="초회 복용"
                     ariaInvalid={Boolean(errors.customPlannedTime)}
+                    ariaDescribedBy={
+                      errors.customPlannedTime ? 'schedule-interval-start-error' : undefined
+                    }
                     value={field.value ?? ''}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -881,7 +1036,7 @@ export function ScheduleFormModal({
                 )}
               />
               {errors.customPlannedTime && (
-                <p className="text-sm font-medium text-missed-fg">
+                <p id="schedule-interval-start-error" className="text-sm font-medium text-missed-fg">
                   {errors.customPlannedTime.message}
                 </p>
               )}
@@ -892,14 +1047,16 @@ export function ScheduleFormModal({
               <Input
                 id="schedule-interval-hours"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={24}
                 placeholder="예: 8"
                 aria-invalid={Boolean(errors.intervalHours)}
+                aria-describedby={errors.intervalHours ? 'schedule-interval-hours-error' : undefined}
                 {...register('intervalHours')}
               />
               {errors.intervalHours && (
-                <p className="text-sm font-medium text-missed-fg">
+                <p id="schedule-interval-hours-error" className="text-sm font-medium text-missed-fg">
                   {errors.intervalHours.message}
                 </p>
               )}
@@ -909,7 +1066,13 @@ export function ScheduleFormModal({
 
         <div className="space-y-2">
           <Label>복용 요일</Label>
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            id="schedule-days-group"
+            role="group"
+            aria-label="복용 요일"
+            aria-describedby={errors.daysOfWeek ? 'schedule-days-error' : undefined}
+            className="flex flex-wrap gap-1.5"
+          >
             {ALL_DAYS_OF_WEEK.map((day) => {
               const checked = selectedDays.includes(day);
               return (
@@ -930,7 +1093,9 @@ export function ScheduleFormModal({
             })}
           </div>
           {errors.daysOfWeek && (
-            <p className="text-sm font-medium text-missed-fg">{errors.daysOfWeek.message}</p>
+            <p id="schedule-days-error" className="text-sm font-medium text-missed-fg">
+              {errors.daysOfWeek.message}
+            </p>
           )}
         </div>
 
@@ -942,17 +1107,21 @@ export function ScheduleFormModal({
               name="startDate"
               render={({ field }) => (
                 <DatePicker
+                  ref={field.ref}
                   id="schedule-start-date"
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
                   ariaInvalid={Boolean(errors.startDate)}
+                  ariaDescribedBy={errors.startDate ? 'schedule-start-date-error' : undefined}
                   presets={startDatePresets}
                 />
               )}
             />
             {errors.startDate && (
-              <p className="text-sm font-medium text-missed-fg">{errors.startDate.message}</p>
+              <p id="schedule-start-date-error" className="text-sm font-medium text-missed-fg">
+                {errors.startDate.message}
+              </p>
             )}
           </div>
 
@@ -963,6 +1132,7 @@ export function ScheduleFormModal({
               name="endDate"
               render={({ field }) => (
                 <DatePicker
+                  ref={field.ref}
                   id="schedule-end-date"
                   value={field.value ?? ''}
                   onChange={field.onChange}
@@ -970,12 +1140,15 @@ export function ScheduleFormModal({
                   allowClear
                   placeholder="종료일 없음"
                   ariaInvalid={Boolean(errors.endDate)}
+                  ariaDescribedBy={errors.endDate ? 'schedule-end-date-error' : undefined}
                   presets={endDatePresets}
                 />
               )}
             />
             {errors.endDate && (
-              <p className="text-sm font-medium text-missed-fg">{errors.endDate.message}</p>
+              <p id="schedule-end-date-error" className="text-sm font-medium text-missed-fg">
+                {errors.endDate.message}
+              </p>
             )}
           </div>
         </div>
@@ -984,7 +1157,7 @@ export function ScheduleFormModal({
           htmlFor="schedule-alarm-enabled"
           className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-subtle px-4 py-2.5"
         >
-          <span className="text-sm font-semibold text-foreground">푸시 복약 알림 활성화</span>
+          <span className="text-sm font-semibold text-foreground">복약 알림 활성화</span>
           <input
             id="schedule-alarm-enabled"
             type="checkbox"

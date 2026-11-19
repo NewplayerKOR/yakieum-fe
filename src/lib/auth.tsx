@@ -8,11 +8,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { isExplicitAuthError, isTransientNetworkOrServerError } from '@/lib/api-client';
 import {
   clearAccessToken,
   getAccessToken,
   setOnAuthExpired,
+  setOnAuthRefreshTransientFailure,
 } from '@/lib/auth-token';
+import { clearOfflineIntakeQueue } from '@/lib/offline-intake-queue';
+import { clearAllOfflineSnapshots } from '@/lib/offline-snapshots';
 import * as pushNotifications from '@/lib/push-notifications';
 import * as authService from '@/services/auth.service';
 import type {
@@ -25,6 +29,7 @@ import * as userService from '@/services/user.service';
 import type { UserMe } from '@/services/user.service';
 
 const ACTIVE_PROFILE_STORAGE_KEY = 'phill-log-active-profile-id';
+export const LAST_USER_STORAGE_KEY = 'phill-log-last-user';
 
 function readStoredProfileId(): number | null {
   try {
@@ -45,6 +50,49 @@ function writeStoredProfileId(profileId: number | null) {
       localStorage.removeItem(ACTIVE_PROFILE_STORAGE_KEY);
     } else {
       localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, String(profileId));
+    }
+  } catch {
+    // 저장소 접근 제한 환경 무시
+  }
+}
+
+function isValidStoredUser(value: unknown): value is UserMe {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as Partial<UserMe>;
+  return (
+    typeof candidate.userId === 'number' &&
+    Number.isInteger(candidate.userId) &&
+    candidate.userId > 0 &&
+    typeof candidate.email === 'string' &&
+    typeof candidate.name === 'string'
+  );
+}
+
+function readStoredLastUser(): UserMe | null {
+  try {
+    const raw = localStorage.getItem(LAST_USER_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (isValidStoredUser(parsed)) {
+      return parsed;
+    }
+    localStorage.removeItem(LAST_USER_STORAGE_KEY);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLastUser(nextUser: UserMe | null) {
+  try {
+    if (nextUser === null) {
+      localStorage.removeItem(LAST_USER_STORAGE_KEY);
+    } else {
+      localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(nextUser));
     }
   } catch {
     // 저장소 접근 제한 환경 무시
@@ -75,14 +123,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isInitializing, setIsInitializing] = useState(true);
   const [activeProfileId, setActiveProfileIdState] = useState<number | null>(readStoredProfileId);
   const prevUserIdRef = useRef<number | null>(null);
+  const userRef = useRef<UserMe | null>(user);
+  const isInitializingRef = useRef(isInitializing);
+  const needsSessionRecoveryRef = useRef(false);
+  const recoveryPromiseRef = useRef<Promise<void> | null>(null);
+  const authEpochRef = useRef(0);
+
+  useEffect(() => {
+    userRef.current = user;
+    isInitializingRef.current = isInitializing;
+  }, [user, isInitializing]);
 
   const setActiveProfileId = useCallback((profileId: number | null) => {
     setActiveProfileIdState(profileId);
     writeStoredProfileId(profileId);
   }, []);
 
+  const persistUserSession = useCallback((nextUser: UserMe) => {
+    setUser(nextUser);
+    writeStoredLastUser(nextUser);
+  }, []);
+
   const clearSession = useCallback(() => {
+    authEpochRef.current += 1;
+    needsSessionRecoveryRef.current = false;
     clearAccessToken();
+    writeStoredLastUser(null);
+    clearAllOfflineSnapshots();
+    clearOfflineIntakeQueue();
     setUser(null);
     setActiveProfileId(null);
   }, [setActiveProfileId]);
@@ -99,7 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient?.clear();
       return;
     }
-    // 로그아웃을 거치지 않은 직접 계정 전환 시에도 이전 사용자 캐시만 제거
+    // 로그아웃을 거치지 않은 직접 계정 전환 시에도 이전 사용자 캐시 및 오프라인 큐 제거
+    clearOfflineIntakeQueue(prevUserId);
     queryClient?.removeQueries({
       predicate: (query) => {
         const key = query.queryKey;
@@ -115,19 +184,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
     const me = await userService.getMyInfo();
-    setUser(me);
+    persistUserSession(me);
     return me;
-  }, []);
+  }, [persistUserSession]);
 
   const completeAuth = useCallback(
     async (authResult: AuthTokenResponse): Promise<AuthTokenResponse> => {
+      authEpochRef.current += 1;
+      needsSessionRecoveryRef.current = false;
       setActiveProfileId(authResult.defaultProfileId);
       try {
         const me = await userService.getMyInfo();
-        setUser(me);
+        persistUserSession(me);
       } catch {
         // 사용자 상세 조회가 일시 실패해도 토큰 기반 기본 정보로 세션 유지
-        setUser({
+        persistUserSession({
           userId: authResult.userId,
           email: authResult.email,
           name: authResult.name,
@@ -139,30 +210,117 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return authResult;
     },
-    [setActiveProfileId],
+    [persistUserSession, setActiveProfileId],
+  );
+
+  const retrySessionRecovery = useCallback(
+    async (source: 'online' | 'focus') => {
+      if (isInitializingRef.current || !userRef.current) {
+        return;
+      }
+      if (!needsSessionRecoveryRef.current && getAccessToken()) {
+        return;
+      }
+      if (
+        source === 'focus' &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false
+      ) {
+        return;
+      }
+      if (recoveryPromiseRef.current) {
+        return recoveryPromiseRef.current;
+      }
+
+      const epoch = authEpochRef.current;
+      const task = (async () => {
+        try {
+          await authService.refreshSession();
+          if (authEpochRef.current !== epoch) {
+            return;
+          }
+          const me = await userService.getMyInfo();
+          if (authEpochRef.current !== epoch) {
+            return;
+          }
+          needsSessionRecoveryRef.current = false;
+          persistUserSession(me);
+          await queryClient?.invalidateQueries({ queryKey: ['profiles', me.userId] });
+        } catch (error) {
+          if (authEpochRef.current !== epoch) {
+            return;
+          }
+          if (isExplicitAuthError(error)) {
+            clearSession();
+          }
+        } finally {
+          recoveryPromiseRef.current = null;
+        }
+      })();
+
+      recoveryPromiseRef.current = task;
+      return task;
+    },
+    [clearSession, persistUserSession, queryClient],
   );
 
   useEffect(() => {
     setOnAuthExpired(() => {
       clearSession();
     });
-    return () => setOnAuthExpired(null);
+    setOnAuthRefreshTransientFailure(() => {
+      needsSessionRecoveryRef.current = true;
+    });
+    return () => {
+      setOnAuthExpired(null);
+      setOnAuthRefreshTransientFailure(null);
+    };
   }, [clearSession]);
 
   useEffect(() => {
+    const handleOnline = () => {
+      void retrySessionRecovery('online');
+    };
+    const handleFocus = () => {
+      void retrySessionRecovery('focus');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [retrySessionRecovery]);
+
+  useEffect(() => {
     let cancelled = false;
+    const epoch = authEpochRef.current;
 
     async function bootstrapSession() {
       try {
         await authService.refreshSession();
         const me = await userService.getMyInfo();
-        if (!cancelled) {
-          setUser(me);
+        if (!cancelled && authEpochRef.current === epoch) {
+          needsSessionRecoveryRef.current = false;
+          persistUserSession(me);
         }
-      } catch {
-        if (!cancelled) {
+      } catch (error) {
+        if (cancelled || authEpochRef.current !== epoch) {
+          return;
+        }
+        const cachedUser = readStoredLastUser();
+        if (isTransientNetworkOrServerError(error) && cachedUser) {
+          needsSessionRecoveryRef.current = true;
+          setUser(cachedUser);
+          return;
+        }
+        if (isExplicitAuthError(error) || !cachedUser) {
           clearSession();
+          return;
         }
+        clearAccessToken();
+        setUser(null);
       } finally {
         if (!cancelled) {
           setIsInitializing(false);
@@ -175,7 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [clearSession]);
+  }, [clearSession, persistUserSession]);
 
   const login = useCallback(
     async (payload: LoginRequest) => {
@@ -202,6 +360,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    authEpochRef.current += 1;
+    needsSessionRecoveryRef.current = false;
     try {
       await pushNotifications.unsubscribeWebPush().catch(() => false);
       await authService.logout();
@@ -228,6 +388,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+/** AuthProvider 미포함 격리 테스트 등에서도 안전하게 사용할 수 있는 선택적 인증 컨텍스트 훅 */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
 }
 
 /** 인증 상태 및 인증 액션 접근 훅 */

@@ -172,7 +172,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     });
   });
 
-  it('초대 코드 수락 시 만료 오류(SHARE_INVITE_INVALID)를 표시하고 유효 코드 입력 시 공유 프로필을 추가한다', async () => {
+  it('공유 코드 등록 시 만료 오류(SHARE_INVITE_INVALID)를 표시하고 유효 코드 입력 시 공유 프로필을 추가한다', async () => {
     const acceptSpy = vi
       .spyOn(shareService, 'acceptShareInvite')
       .mockRejectedValueOnce(
@@ -195,15 +195,18 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     renderProfilesPage();
     await screen.findByText('홍길동');
 
-    fireEvent.click(screen.getByRole('button', { name: '초대 코드 수락' }));
-    fireEvent.change(screen.getByLabelText('초대 코드'), { target: { value: 'pl-9f8a-2c4b' } });
-    fireEvent.click(screen.getByRole('button', { name: '공유 수락' }));
+    fireEvent.click(screen.getByRole('button', { name: '공유 코드 등록' }));
+    expect(screen.getByRole('dialog', { name: '공유 코드로 프로필 등록' })).toHaveAttribute('open');
+    fireEvent.change(screen.getByLabelText('전달받은 공유 코드'), {
+      target: { value: 'pl-9f8a-2c4b' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '프로필 공유받기' }));
 
     expect(
-      await screen.findByText('유효하지 않거나 만료된 초대 코드입니다.'),
+      await screen.findByText('유효하지 않거나 만료된 공유 코드입니다.'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '공유 수락' }));
+    fireEvent.click(screen.getByRole('button', { name: '프로필 공유받기' }));
 
     await waitFor(() => {
       expect(acceptSpy).toHaveBeenNthCalledWith(2, { inviteCode: 'PL-9F8A-2C4B' });
@@ -415,22 +418,27 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
 
     renderProfilesPage(queryClient);
 
-    expect(await screen.findAllByText('임신·수유 중')).toHaveLength(2);
+    expect(await screen.findAllByText('임신·수유·임신 계획')).toHaveLength(2);
 
-    // VIEWER 상세 모달에서는 체크박스 비활성화
+    // VIEWER 상세 모달에서는 체크박스 비활성화 및 임신 계획 안내 문구 노출
     fireEvent.click(screen.getByRole('button', { name: '상세' }));
-    const viewerToggle = await screen.findByLabelText('임신 또는 수유 중');
+    const viewerToggle = await screen.findByLabelText('임신·수유 중 또는 임신 계획 중');
     await waitFor(() => {
       expect(viewerToggle).toBeChecked();
       expect(viewerToggle).toBeDisabled();
     });
+    expect(
+      screen.getByText(
+        '임신·수유 중이거나 임신을 계획(준비) 중인 경우 켜 두세요. 활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.',
+      ),
+    ).toBeInTheDocument();
     const closeButtons = screen.getAllByRole('button', { name: '닫기' });
     fireEvent.click(closeButtons[closeButtons.length - 1]);
 
     // 신규 생성 시 pregnantOrNursing: true 전송
     fireEvent.click(screen.getByRole('button', { name: '프로필 추가' }));
     fireEvent.change(screen.getByLabelText('이름 (별칭)'), { target: { value: '예비맘' } });
-    const createToggle = screen.getByLabelText('임신 또는 수유 중');
+    const createToggle = screen.getByLabelText('임신·수유 중 또는 임신 계획 중');
     expect(createToggle).not.toBeDisabled();
     fireEvent.click(createToggle);
     fireEvent.click(screen.getByRole('button', { name: '프로필 생성' }));
@@ -450,7 +458,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     invalidateSpy.mockClear();
     const editButtons = screen.getAllByRole('button', { name: '수정' });
     fireEvent.click(editButtons[1]);
-    const editToggle = await screen.findByLabelText('임신 또는 수유 중');
+    const editToggle = await screen.findByLabelText('임신·수유 중 또는 임신 계획 중');
     await waitFor(() => {
       expect(editToggle).toBeChecked();
     });
@@ -466,6 +474,32 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       );
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications'] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['drugs'] });
+    });
+  });
+
+  it('ProfileFormModal 검증 실패 시 유예 시간·allergyMemo 속성과 첫 오류 포커스·aria-describedby를 제공한다', async () => {
+    renderProfilesPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '프로필 추가' }));
+
+    const nameInput = await screen.findByLabelText('이름 (별칭)');
+    const allergyInput = screen.getByLabelText('알레르기 · 기저질환 메모');
+    const thresholdInput = screen.getByLabelText('미복용 판정 유예 시간 (분)');
+
+    expect(allergyInput).toHaveAttribute('maxlength', '500');
+    expect(thresholdInput).toHaveAttribute('inputmode', 'numeric');
+
+    fireEvent.change(nameInput, { target: { value: '어머니' } });
+    fireEvent.change(thresholdInput, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: '프로필 생성' }));
+
+    await waitFor(() => {
+      expect(thresholdInput).toHaveAttribute('aria-invalid', 'true');
+      expect(thresholdInput).toHaveAttribute('aria-describedby', 'profile-missed-threshold-error');
+      expect(document.getElementById('profile-missed-threshold-error')).toHaveTextContent(
+        '최소 10분 이상이어야 합니다.',
+      );
+      expect(document.activeElement).toBe(thresholdInput);
     });
   });
 });

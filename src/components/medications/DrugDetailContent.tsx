@@ -1,5 +1,6 @@
-import { AlertTriangle, Info, Pill, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import {
@@ -108,72 +109,81 @@ export function DrugDetailContent({
   showHeader?: boolean;
   sectionsMaxHeightClass?: string;
 }) {
-  const hasDangerWarning = detail.warnings.some(
+  const warnings = detail.warnings ?? [];
+  const hasDangerWarning = warnings.some(
     (warning) => resolveWarningSeverity(warning) === WarningSeverity.DANGER,
   );
-  const hasWarning = detail.warnings.length > 0;
-  const isCanceledStatus = Boolean(detail.cancelName && detail.cancelName !== '정상');
+  const hasWarning = warnings.length > 0;
+  const trimmedCancelName = detail.cancelName?.trim() || null;
+  const trimmedEtcOtcName = detail.etcOtcName?.trim() || null;
+  const trimmedMainIngredient = detail.mainIngredient?.trim() || null;
+  const trimmedChart = detail.chart?.trim() || null;
+  const trimmedEntpName = detail.entpName?.trim() || null;
+  const trimmedImageUrl = detail.itemImageUrl?.trim() || null;
+  const isCanceledStatus = Boolean(trimmedCancelName && trimmedCancelName !== '정상');
+  const populatedSections = DETAIL_SECTIONS.flatMap(({ key, label }) => {
+    const raw = detail[key];
+    if (typeof raw !== 'string' || !raw.trim()) {
+      return [];
+    }
+    return [{ key, label, value: raw.trim() }];
+  });
 
   return (
     <div className="space-y-3">
       {showHeader ? (
         <div className="flex items-start gap-3">
-          {detail.itemImageUrl ? (
-            <img
-              src={detail.itemImageUrl}
-              alt={detail.itemName}
-              className="h-16 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface object-cover"
-            />
-          ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-primary">
-              <Pill className="h-6 w-6" aria-hidden="true" />
-            </div>
-          )}
+          <MedicationImage
+            src={trimmedImageUrl}
+            alt={detail.itemName}
+            className="h-16 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface object-cover"
+            fallbackClassName="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface text-primary"
+            iconClassName="h-6 w-6"
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="text-base font-bold text-foreground break-words">{detail.itemName}</h3>
-            {detail.entpName && (
-              <p className="text-xs text-muted-foreground break-words">{detail.entpName}</p>
+            {trimmedEntpName && (
+              <p className="text-xs text-muted-foreground break-words">{trimmedEntpName}</p>
             )}
           </div>
         </div>
       ) : (
-        detail.itemImageUrl && (
-          <img
-            src={detail.itemImageUrl}
-            alt={detail.itemName}
-            className="h-24 w-36 rounded-xl border border-border-subtle object-cover"
-          />
-        )
+        <MedicationImage
+          src={trimmedImageUrl}
+          alt={detail.itemName}
+          className="h-24 w-36 rounded-xl border border-border-subtle object-cover"
+          hideFallbackWhenMissing
+        />
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {detail.etcOtcName && <Badge variant="outline">{detail.etcOtcName}</Badge>}
+        {trimmedEtcOtcName && <Badge variant="outline">{trimmedEtcOtcName}</Badge>}
         <Badge variant="default">
           {DRUG_DATA_SOURCE_LABELS[detail.dataSource] ?? detail.dataSource}
         </Badge>
-        {detail.cancelName && (
+        {trimmedCancelName && (
           <Badge variant={isCanceledStatus ? 'warning' : 'outline'}>
-            허가상태: {detail.cancelName}
+            허가상태: {trimmedCancelName}
           </Badge>
         )}
       </div>
 
-      {(detail.mainIngredient || detail.chart) && (
+      {(trimmedMainIngredient || trimmedChart) && (
         <div className="space-y-1 rounded-lg bg-surface px-3 py-2 text-xs text-muted-foreground">
-          {detail.mainIngredient && (
+          {trimmedMainIngredient && (
             <p>
-              <span className="font-semibold text-foreground">주성분:</span> {detail.mainIngredient}
+              <span className="font-semibold text-foreground">주성분:</span> {trimmedMainIngredient}
             </p>
           )}
-          {detail.chart && (
+          {trimmedChart && (
             <p>
-              <span className="font-semibold text-foreground">성상:</span> {detail.chart}
+              <span className="font-semibold text-foreground">성상:</span> {trimmedChart}
             </p>
           )}
         </div>
       )}
 
-      <WarningBadges warnings={detail.warnings} showDetails />
+      <WarningBadges warnings={warnings} showDetails />
 
       <ConsultationNoticeBanner
         notice={detail.consultationNotice}
@@ -181,24 +191,24 @@ export function DrugDetailContent({
         hasWarning={hasWarning}
       />
 
-      <DrugDurSummarySection durSummary={detail.durSummary} />
+      <DrugDurSummarySection durSummary={detail.durSummary ?? null} />
 
-      <dl className={`${sectionsMaxHeightClass} space-y-2.5 overflow-y-auto pr-1 text-sm`}>
-        {DETAIL_SECTIONS.map(({ key, label }) => {
-          const value = detail[key];
-          if (!value || typeof value !== 'string') {
-            return null;
-          }
-          return (
+      {populatedSections.length > 0 ? (
+        <dl className={`${sectionsMaxHeightClass} space-y-2.5 overflow-y-auto pr-1 text-sm`}>
+          {populatedSections.map(({ key, label, value }) => (
             <div key={key} className="rounded-lg bg-surface p-3">
               <dt className="font-semibold text-foreground">{label}</dt>
               <dd className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
                 {value}
               </dd>
             </div>
-          );
-        })}
-      </dl>
+          ))}
+        </dl>
+      ) : (
+        <div className="rounded-lg bg-surface p-3 text-xs text-muted-foreground">
+          식약처에서 제공된 상세 효능·용법·주의사항 본문이 아직 등록되어 있지 않습니다.
+        </div>
+      )}
     </div>
   );
 }

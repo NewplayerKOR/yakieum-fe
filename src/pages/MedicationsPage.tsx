@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Edit3,
-  Pill,
   Plus,
   Search,
   ShieldCheck,
@@ -12,6 +11,7 @@ import {
 import { useMemo, useState } from 'react';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import {
   ConsultationNoticeBanner,
   WARNING_CONSULTATION_NOTICE,
@@ -24,6 +24,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { useOptionalAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import { useProfileContext } from '@/lib/profile';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail } from '@/services/drug.service';
@@ -38,6 +44,7 @@ const UNGROUPED_FILTER = '';
 
 export function MedicationsPage() {
   const queryClient = useQueryClient();
+  const userId = useOptionalAuth()?.user?.userId ?? null;
   const { selectedProfile, selectedProfileId } = useProfileContext();
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -46,6 +53,7 @@ export function MedicationsPage() {
   const [selectedDrug, setSelectedDrug] = useState<DrugDetail | null>(null);
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
   const [detailTarget, setDetailTarget] = useState<DrugDetail | null>(null);
+  const [loadingDrugItemSeq, setLoadingDrugItemSeq] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Medication | null>(null);
   const [filterSelection, setFilterSelection] = useState<{
     profileId: number | null;
@@ -85,19 +93,36 @@ export function MedicationsPage() {
 
   const allMedicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId],
-    queryFn: () => medicationService.getMedications(selectedProfileId!, true),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId: selectedProfileId, resource: 'medications', variant: 'active' },
+        fetcher: () => medicationService.getMedications(selectedProfileId!, true),
+      }),
     enabled: selectedProfileId !== null,
   });
 
   const groupsQuery = useQuery({
     queryKey: ['medications', selectedProfileId, 'groups'],
-    queryFn: () => medicationService.getMedicationGroups(selectedProfileId!, true),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId: selectedProfileId, resource: 'medication-groups' },
+        fetcher: () => medicationService.getMedicationGroups(selectedProfileId!, true),
+      }),
     enabled: selectedProfileId !== null,
   });
 
   const filteredMedicationsQuery = useQuery({
     queryKey: ['medications', selectedProfileId, 'list', groupFilter],
-    queryFn: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: {
+          userId,
+          profileId: selectedProfileId,
+          resource: 'medications',
+          variant: `group:${groupFilter}`,
+        },
+        fetcher: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
+      }),
     enabled: selectedProfileId !== null && isGroupFiltered,
   });
 
@@ -142,8 +167,13 @@ export function MedicationsPage() {
   const hasMedicationWarning = allMedicationWarnings.length > 0;
 
   const deleteMutation = useMutation({
-    mutationFn: (medicationId: number) =>
-      medicationService.deleteMedication(selectedProfileId!, medicationId),
+    mutationFn: async (medicationId: number) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('복용 약물 비활성화');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return medicationService.deleteMedication(selectedProfileId!, medicationId);
+    },
     onSuccess: async () => {
       await invalidateMedicationDependents();
       setDeleteTarget(null);
@@ -154,7 +184,11 @@ export function MedicationsPage() {
       setDeleteTarget(null);
       setFeedback({
         type: 'error',
-        text: getErrorMessage(error, '약물 비활성화에 실패했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '복용 약물 비활성화',
+          '약물 비활성화에 실패했습니다.',
+        ),
       });
     },
   });
@@ -172,6 +206,8 @@ export function MedicationsPage() {
     setRecentCreatedState(null);
     setSelectedDrug(drug);
     setEditingMedication(null);
+    setSearchOpen(false);
+    setDurCheckOpen(false);
     setFormOpen(true);
   };
 
@@ -184,15 +220,30 @@ export function MedicationsPage() {
   };
 
   const handleViewDrugDetail = async (itemSeq: string) => {
+    if (loadingDrugItemSeq !== null) {
+      return;
+    }
     setFeedback(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 상세 조회');
+    if (offlineMessage) {
+      setFeedback({ type: 'error', text: offlineMessage });
+      return;
+    }
+    setLoadingDrugItemSeq(itemSeq);
     try {
       const detail = await drugService.getDrugDetail(itemSeq, selectedProfileId);
       setDetailTarget(detail);
     } catch (error) {
       setFeedback({
         type: 'error',
-        text: getErrorMessage(error, '의약품 상세 정보를 불러오지 못했습니다.'),
+        text: getOfflineWriteErrorMessage(
+          error,
+          '의약품 상세 조회',
+          '의약품 상세 정보를 불러오지 못했습니다.',
+        ),
       });
+    } finally {
+      setLoadingDrugItemSeq(null);
     }
   };
 
@@ -448,7 +499,7 @@ export function MedicationsPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4">
               {displayedMedications.map((med) => (
-                <Card key={med.medicationId}>
+                <Card key={med.medicationId} className="lazy-list-item">
                   <CardHeader className="space-y-3">
                     <WarningBadges
                       warnings={med.warnings}
@@ -458,17 +509,13 @@ export function MedicationsPage() {
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 flex-1 items-start gap-3">
-                        {med.drugInfo?.itemImageUrl ? (
-                          <img
-                            src={med.drugInfo.itemImageUrl}
-                            alt={med.drugInfo.itemName}
-                            className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary">
-                            <Pill className="h-6 w-6" aria-hidden="true" />
-                          </div>
-                        )}
+                        <MedicationImage
+                          src={med.drugInfo?.itemImageUrl}
+                          alt={med.drugInfo?.itemName ?? med.displayName}
+                          className="h-14 w-20 shrink-0 rounded-xl border border-border-subtle object-cover"
+                          fallbackClassName="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sage text-primary"
+                          iconClassName="h-6 w-6"
+                        />
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -500,9 +547,13 @@ export function MedicationsPage() {
                           <Button
                             variant="outline"
                             size="sm"
+                            disabled={loadingDrugItemSeq !== null}
+                            aria-busy={loadingDrugItemSeq === med.drugInfo.itemSeq}
                             onClick={() => void handleViewDrugDetail(med.drugInfo!.itemSeq)}
                           >
-                            약품 정보
+                            {loadingDrugItemSeq === med.drugInfo.itemSeq
+                              ? '불러오는 중...'
+                              : '약품 정보'}
                           </Button>
                         )}
                         {canEdit && (
@@ -584,7 +635,12 @@ export function MedicationsPage() {
           <div className="space-y-4">
             <DrugDetailContent detail={detailTarget} showHeader={false} sectionsMaxHeightClass="max-h-72" />
             <div className="flex justify-end">
-              <Button variant="outline" onClick={() => setDetailTarget(null)}>
+              <Button
+                variant="outline"
+                autoFocus
+                data-autofocus="true"
+                onClick={() => setDetailTarget(null)}
+              >
                 닫기
               </Button>
             </div>
@@ -607,7 +663,12 @@ export function MedicationsPage() {
         }
       >
         <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+          <Button
+            variant="outline"
+            autoFocus
+            data-autofocus="true"
+            onClick={() => setDeleteTarget(null)}
+          >
             취소
           </Button>
           <Button

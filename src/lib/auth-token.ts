@@ -1,5 +1,6 @@
 let accessToken: string | null = null;
 let onAuthExpiredHandler: (() => void) | null = null;
+let onAuthRefreshTransientHandler: (() => void) | null = null;
 
 /** 메모리 내 Access Token 조회 */
 export function getAccessToken(): string | null {
@@ -24,4 +25,14 @@ export function setOnAuthExpired(handler: (() => void) | null): void {
 /** 등록된 인증 만료 콜백 실행 */
 export function notifyAuthExpired(): void {
   onAuthExpiredHandler?.();
+}
+
+/** 토큰 재발급 일시 장애 시 복구 대기를 알릴 콜백 등록 */
+export function setOnAuthRefreshTransientFailure(handler: (() => void) | null): void {
+  onAuthRefreshTransientHandler = handler;
+}
+
+/** 등록된 토큰 재발급 일시 장애 콜백 실행 */
+export function notifyAuthRefreshTransientFailure(): void {
+  onAuthRefreshTransientHandler?.();
 }

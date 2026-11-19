@@ -4,6 +4,8 @@ import { AdherenceStatsSection } from '@/components/calendar/AdherenceStatsSecti
 import { MonthlyCalendarCard } from '@/components/calendar/MonthlyCalendarCard';
 import { SelectedDateLogsCard } from '@/components/calendar/SelectedDateLogsCard';
 import { Card, CardContent } from '@/components/ui/card';
+import { useOptionalAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import { useProfileContext } from '@/lib/profile';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
 import * as statisticsService from '@/services/statistics.service';
@@ -11,6 +13,7 @@ import { formatDateKey, shiftYearMonth } from '@/services/statistics.service';
 import { getErrorMessage } from '@/types/error-codes';
 
 export function CalendarPage() {
+  const userId = useOptionalAuth()?.user?.userId ?? null;
   const { selectedProfile, selectedProfileId } = useProfileContext();
   const initialAnchor = statisticsService.getLocalCalendarAnchor();
 
@@ -25,11 +28,20 @@ export function CalendarPage() {
   const calendarQuery = useQuery({
     queryKey: ['statistics', selectedProfileId, 'calendar', viewPeriod.year, viewPeriod.month],
     queryFn: () =>
-      statisticsService.getMonthlyCalendar(
-        selectedProfileId!,
-        viewPeriod.year,
-        viewPeriod.month,
-      ),
+      fetchWithSnapshotFallback({
+        scope: {
+          userId,
+          profileId: selectedProfileId,
+          resource: 'calendar',
+          variant: `${viewPeriod.year}-${viewPeriod.month}`,
+        },
+        fetcher: () =>
+          statisticsService.getMonthlyCalendar(
+            selectedProfileId!,
+            viewPeriod.year,
+            viewPeriod.month,
+          ),
+      }),
     enabled: selectedProfileId !== null,
   });
 

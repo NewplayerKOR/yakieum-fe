@@ -1,8 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
+import {
+  OFFLINE_QUEUED_BADGE_TEXT,
+  clearOfflineIntakeQueue,
+  readOfflineIntakeQueue,
+} from '@/lib/offline-intake-queue';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
@@ -30,7 +35,12 @@ function renderCalendarPage() {
 describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    clearOfflineIntakeQueue();
     localStorage.clear();
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
     localStorage.setItem('phill-log-active-profile-id', '12');
     vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
 
@@ -206,6 +216,16 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     expect(
       screen.getByRole('button', { name: '2026년 11월 4일, 예정 없음' }),
     ).toBeInTheDocument();
+    const todayButton = screen.getByRole('button', { name: '2026년 11월 13일, 오늘, 예정 없음' });
+    expect(todayButton).toHaveAttribute('aria-current', 'date');
+    expect(todayButton).toHaveAttribute('data-calendar-today', 'true');
+    expect(screen.getAllByText('✓').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('!').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('•').length).toBeGreaterThanOrEqual(1);
+
+    const overallProgress = screen.getByRole('progressbar', { name: '전체 복약 순응도' });
+    expect(overallProgress.tagName).toBe('PROGRESS');
+    expect(overallProgress).toHaveAttribute('value', '92.5');
 
     fireEvent.click(
       screen.getByRole('button', { name: '2026년 11월 2일, 미복용 있음, 2/3건' }),
@@ -355,5 +375,117 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
       'src',
       'https://nedrug.mfds.go.kr/img/pill-cossak.jpg',
     );
+  });
+
+  afterEach(() => {
+    clearOfflineIntakeQueue();
+    localStorage.clear();
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+  });
+
+  it('SelectedDateLogsCard에서 오프라인 체크 시 낙관적 요약 갱신·임시 저장 배지 표시 후 focus 복귀 시 자동 동기화한다', async () => {
+    vi.spyOn(statisticsService, 'getMonthlyCalendar').mockResolvedValue({
+      profileId: 12,
+      year: 2026,
+      month: 11,
+      days: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceStatistics').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      overallAdherenceRate: 0,
+      totalScheduledCount: 1,
+      takenCount: 0,
+      missedCount: 1,
+      skippedCount: 0,
+      byMedication: [],
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 1,
+        takenCount: 0,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 1,
+      },
+      logs: [
+        {
+          logId: 2021,
+          scheduleId: 321,
+          medicationId: 221,
+          medicationDisplayName: '감기약',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'DINNER',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T18:00:00+09:00',
+          status: 'MISSED',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+    const updateSpy = vi
+      .spyOn(intakeService, 'updateIntakeStatus')
+      .mockResolvedValue({
+        logId: 2021,
+        previousStatus: 'MISSED',
+        currentStatus: 'TAKEN',
+        actualTakenAt: '2026-11-13T19:00:00+09:00',
+        checkedByUserId: 1,
+        checkedByUserName: '홍길동',
+        medicationRemainingQuantity: 5,
+        lowStockWarning: false,
+      });
+
+    renderCalendarPage();
+
+    expect(await screen.findByText('감기약')).toBeInTheDocument();
+    expect(
+      screen.getByText('총 1건 중 0건 복용 완료 · 미복용 1건 · 건너뜀 0건'),
+    ).toBeInTheDocument();
+    const markTakenButton = await screen.findByRole('button', { name: '먹었어요' });
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+    fireEvent.click(markTakenButton);
+
+    expect(await screen.findByText(OFFLINE_QUEUED_BADGE_TEXT)).toBeInTheDocument();
+    expect(
+      screen.getByText('총 1건 중 1건 복용 완료 · 미복용 0건 · 건너뜀 0건'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('오프라인 임시 저장 1건 · 연결 복구 시 자동 반영됩니다.'),
+    ).toBeInTheDocument();
+    expect(readOfflineIntakeQueue()).toHaveLength(1);
+    expect(readOfflineIntakeQueue()[0]?.userId).toBe(1);
+
+    Object.defineProperty(window.navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+    window.dispatchEvent(new Event('focus'));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(12, 2021, {
+        status: 'TAKEN',
+        actualTakenAt: expect.any(String),
+      });
+      expect(readOfflineIntakeQueue()).toHaveLength(0);
+    });
   });
 });

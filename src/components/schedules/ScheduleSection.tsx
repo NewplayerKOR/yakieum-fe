@@ -6,6 +6,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import { useOptionalAuth } from '@/lib/auth';
+import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import type { Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
 import * as scheduleService from '@/services/schedule.service';
@@ -35,6 +42,7 @@ export function ScheduleSection({
   onPendingScheduleHandled,
   onFeedback,
 }: ScheduleSectionProps) {
+  const userId = useOptionalAuth()?.user?.userId ?? null;
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<IntakeSchedule | null>(null);
@@ -53,11 +61,21 @@ export function ScheduleSection({
 
   const schedulesQuery = useQuery({
     queryKey: ['schedules', profileId],
-    queryFn: () => scheduleService.getSchedules(profileId, { activeOnly: true }),
+    queryFn: () =>
+      fetchWithSnapshotFallback({
+        scope: { userId, profileId, resource: 'schedules' },
+        fetcher: () => scheduleService.getSchedules(profileId, { activeOnly: true }),
+      }),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (scheduleId: number) => scheduleService.deleteSchedule(profileId, scheduleId),
+    mutationFn: async (scheduleId: number) => {
+      const offlineMessage = assertOnlineForUnsupportedAction('복약 스케줄 비활성화');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
+      return scheduleService.deleteSchedule(profileId, scheduleId);
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
@@ -66,9 +84,16 @@ export function ScheduleSection({
       setDeleteTarget(null);
       onFeedback({ type: 'success', text: '복약 스케줄을 비활성화했습니다.' });
     },
-    onError: () => {
+    onError: (error) => {
       setDeleteTarget(null);
-      onFeedback({ type: 'error', text: '스케줄 비활성화에 실패했습니다.' });
+      onFeedback({
+        type: 'error',
+        text: getOfflineWriteErrorMessage(
+          error,
+          '복약 스케줄 비활성화',
+          '스케줄 비활성화에 실패했습니다.',
+        ),
+      });
     },
   });
 
@@ -97,6 +122,8 @@ export function ScheduleSection({
           </Button>
         )}
       </div>
+
+      <OfflineNotice actionLabel="복약 스케줄 등록·수정·삭제" />
 
       {schedulesQuery.isLoading ? (
         <Card>
@@ -228,7 +255,12 @@ export function ScheduleSection({
         }
       >
         <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+          <Button
+            variant="outline"
+            autoFocus
+            data-autofocus="true"
+            onClick={() => setDeleteTarget(null)}
+          >
             취소
           </Button>
           <Button

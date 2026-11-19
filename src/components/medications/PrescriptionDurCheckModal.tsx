@@ -1,8 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Pill, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
 import { DrugSearchPanel } from '@/components/medications/DrugSearchPanel';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import {
   SEVERITY_META,
   WARNING_TYPE_LABELS,
@@ -13,6 +22,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail, DrugSearchItem } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
@@ -23,7 +37,6 @@ import {
   type DurCheckResponse,
 } from '@/services/medication.service';
 import { DosageUnit } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 interface PrescriptionDurCheckModalProps {
   open: boolean;
@@ -80,6 +93,10 @@ export function PrescriptionDurCheckModal({
       if (profileId === null) {
         throw new Error('프로필을 먼저 선택해 주세요.');
       }
+      const offlineMessage = assertOnlineForUnsupportedAction('DUR 안전 점검');
+      if (offlineMessage) {
+        throw new Error(offlineMessage);
+      }
       return medicationService.checkMedicationsDur(profileId, {
         itemSeqs: candidates.map((c) => c.itemSeq),
         includeActiveMedications,
@@ -92,7 +109,9 @@ export function PrescriptionDurCheckModal({
       setResult(data);
     },
     onError: (error) => {
-      setActionError(getErrorMessage(error, 'DUR 일괄 사전 점검에 실패했습니다.'));
+      setActionError(
+        getOfflineWriteErrorMessage(error, 'DUR 안전 점검', 'DUR 일괄 사전 점검에 실패했습니다.'),
+      );
     },
   });
 
@@ -136,6 +155,12 @@ export function PrescriptionDurCheckModal({
     if (!canEdit || profileId === null) {
       return;
     }
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 상세 조회 및 등록');
+    if (offlineMessage) {
+      setDangerConfirmTarget(null);
+      setActionError(offlineMessage);
+      return;
+    }
     setActionError(null);
     setDangerConfirmTarget(null);
     setLoadingDetailSeq(itemSeq);
@@ -144,7 +169,13 @@ export function PrescriptionDurCheckModal({
       handleClose(false);
       onSelectDrugForRegistration(detail);
     } catch (error) {
-      setActionError(getErrorMessage(error, '등록할 의약품 상세 정보를 불러오지 못했습니다.'));
+      setActionError(
+        getOfflineWriteErrorMessage(
+          error,
+          '의약품 상세 조회',
+          '등록할 의약품 상세 정보를 불러오지 못했습니다.',
+        ),
+      );
     } finally {
       setLoadingDetailSeq(null);
     }
@@ -154,8 +185,15 @@ export function PrescriptionDurCheckModal({
     if (!canEdit || profileId === null || !result) {
       return;
     }
-    const targets = result.items.filter((item) => !registeredSet.has(item.itemSeq));
+    const targets = (result.items ?? []).filter((item) => !registeredSet.has(item.itemSeq));
     if (targets.length === 0) {
+      return;
+    }
+
+    const offlineMessage = assertOnlineForUnsupportedAction('처방 약물 일괄 등록');
+    if (offlineMessage) {
+      setDangerConfirmTarget(null);
+      setActionError(offlineMessage);
       return;
     }
 
@@ -166,6 +204,7 @@ export function PrescriptionDurCheckModal({
     const trimmedGroupName = prescriptionGroupName.trim();
     const succeeded: string[] = [];
     const failedNames: string[] = [];
+    let firstFailureError: unknown = null;
 
     for (const item of targets) {
       try {
@@ -177,7 +216,10 @@ export function PrescriptionDurCheckModal({
           dosageUnit: DosageUnit.TABLET,
         });
         succeeded.push(item.itemSeq);
-      } catch {
+      } catch (error) {
+        if (firstFailureError === null) {
+          firstFailureError = error;
+        }
         failedNames.push(item.itemName);
       }
     }
@@ -190,7 +232,13 @@ export function PrescriptionDurCheckModal({
     }
 
     if (failedNames.length > 0) {
-      setActionError(`일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`);
+      setActionError(
+        getOfflineWriteErrorMessage(
+          firstFailureError,
+          '처방 약물 일괄 등록',
+          `일부 약물(${failedNames.join(', ')}) 등록에 실패했습니다.`,
+        ),
+      );
     } else if (succeeded.length > 0) {
       handleClose(false);
     }
@@ -218,8 +266,16 @@ export function PrescriptionDurCheckModal({
     void executeBatchRegistration();
   };
 
+  const dangerCancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (dangerConfirmTarget) {
+      dangerCancelButtonRef.current?.focus();
+    }
+  }, [dangerConfirmTarget]);
+
   const unregisteredItems = result
-    ? result.items.filter((item) => !registeredSet.has(item.itemSeq))
+    ? (result.items ?? []).filter((item) => !registeredSet.has(item.itemSeq))
     : [];
 
   return (
@@ -228,11 +284,44 @@ export function PrescriptionDurCheckModal({
       onOpenChange={handleClose}
       title="처방전 DUR 일괄 사전 점검"
       description="처방받은 약물을 최대 20건까지 담아 상호 충돌과 현재 복용 약물과의 병용금기·효능군중복을 미리 확인하세요."
+      dismissible={!checkMutation.isPending && !batchSubmitting}
       className="max-w-3xl"
     >
       <div className="space-y-5">
         {open && (
           <>
+            <OfflineNotice actionLabel="처방전 DUR 점검 및 일괄 등록" />
+
+            <Dialog
+              open={open && checkMutation.isPending}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen && !checkMutation.isPending) {
+                  checkMutation.reset();
+                }
+              }}
+              title="DUR 안전 점검 진행 중"
+              description={`선택한 처방 약물 ${candidates.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`}
+              dismissible={false}
+              hideCloseButton
+              className="max-w-sm"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Loader2
+                    className="h-5 w-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs font-medium text-muted-foreground">
+                    식약처 DUR 및 프로필 안전 기준을 대조하는 중입니다...
+                  </span>
+                </div>
+                <progress
+                  aria-label="DUR 안전 점검 진행률"
+                  className="h-2 w-full overflow-hidden rounded-full accent-primary"
+                />
+              </div>
+            </Dialog>
+
             <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">
@@ -293,18 +382,18 @@ export function PrescriptionDurCheckModal({
           {candidates.length > 0 && (
             <div className="space-y-2 border-t border-border-subtle pt-3">
               <p className="text-xs font-semibold text-foreground">담긴 점검 목록</p>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="flex flex-wrap gap-2.5">
                 {candidates.map((candidate) => (
                   <li
                     key={candidate.itemSeq}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-2 pl-3 text-xs font-medium text-foreground"
                   >
                     <span className="min-w-0 max-w-52 truncate">{candidate.itemName}</span>
                     <button
                       type="button"
                       aria-label={`${candidate.itemName} 목록에서 제거`}
                       onClick={() => handleRemoveCandidate(candidate.itemSeq)}
-                      className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                      className="touch-target-expand inline-flex h-6 w-6 min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -387,16 +476,16 @@ export function PrescriptionDurCheckModal({
 
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                교차 충돌 요약 ({result.conflicts.length}건)
+                교차 충돌 요약 ({(result.conflicts ?? []).length}건)
               </h4>
-              {result.conflicts.length === 0 ? (
+              {(result.conflicts ?? []).length === 0 ? (
                 <div className="flex items-center gap-2 rounded-xl border border-taken-border bg-taken-bg px-3.5 py-2.5 text-xs font-medium text-taken-fg">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>병용금기 또는 효능군 중복 교차 충돌이 감지되지 않았습니다.</span>
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {result.conflicts.map((conflict, idx) => {
+                  {(result.conflicts ?? []).map((conflict, idx) => {
                     const meta = SEVERITY_META[conflict.severity] ?? SEVERITY_META.WARNING;
                     const Icon = meta.Icon;
                     const conflictLabel = WARNING_TYPE_LABELS[conflict.type] ?? conflict.type;
@@ -430,12 +519,13 @@ export function PrescriptionDurCheckModal({
 
             <div className="space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                약품별 상세 경고 ({result.items.length}건)
+                약품별 상세 경고 ({(result.items ?? []).length}건)
               </h4>
               <div className="space-y-2.5">
-                {result.items.map((item) => {
+                {(result.items ?? []).map((item) => {
                   const candidate = candidateBySeq.get(item.itemSeq);
                   const isRegistered = registeredSet.has(item.itemSeq);
+                  const itemWarnings = item.warnings ?? [];
 
                   return (
                     <div
@@ -444,17 +534,12 @@ export function PrescriptionDurCheckModal({
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
-                          {candidate?.itemImageUrl ? (
-                            <img
-                              src={candidate.itemImageUrl}
-                              alt={item.itemName}
-                              className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary">
-                              <Pill className="h-5 w-5" aria-hidden="true" />
-                            </div>
-                          )}
+                          <MedicationImage
+                            src={candidate?.itemImageUrl}
+                            alt={item.itemName}
+                            className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
+                            fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary"
+                          />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-bold text-foreground">{item.itemName}</p>
@@ -478,8 +563,8 @@ export function PrescriptionDurCheckModal({
                         )}
                       </div>
 
-                      {item.warnings.length > 0 ? (
-                        <WarningBadges warnings={item.warnings} showDetails />
+                      {itemWarnings.length > 0 ? (
+                        <WarningBadges warnings={itemWarnings} showDetails />
                       ) : (
                         <Badge variant="taken">감지된 DUR·프로필 경고 없음</Badge>
                       )}
@@ -506,6 +591,7 @@ export function PrescriptionDurCheckModal({
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
+                    ref={dangerCancelButtonRef}
                     type="button"
                     variant="outline"
                     size="sm"

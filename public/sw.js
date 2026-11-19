@@ -1,4 +1,143 @@
-/* global self */
+/* global self, fetch */
+
+var APP_SHELL_CACHE = 'phill-log-app-shell-v1';
+var APP_SHELL_CACHE_PREFIX = 'phill-log-';
+var APP_SHELL_PRECACHE_URLS = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-512-maskable.png',
+];
+
+function isApiPath(pathname) {
+  return pathname === '/api' || pathname.indexOf('/api/') === 0;
+}
+
+function isStaticAppShellAsset(pathname) {
+  return (
+    pathname === '/manifest.webmanifest' ||
+    pathname.indexOf('/assets/') === 0 ||
+    pathname.indexOf('/icons/') === 0
+  );
+}
+
+function isDocumentShellUrl(pathname) {
+  return pathname === '/' || pathname === '/index.html';
+}
+
+function isNavigationRequest(request, url) {
+  if (request.mode === 'navigate') {
+    return true;
+  }
+  if (request.destination === 'document') {
+    return true;
+  }
+  return isDocumentShellUrl(url.pathname);
+}
+
+function isCacheableResponse(response) {
+  if (!response || !response.ok) {
+    return false;
+  }
+  return !response.type || response.type === 'basic' || response.type === 'default';
+}
+
+function precacheAppShell() {
+  if (typeof self.caches === 'undefined') {
+    return Promise.resolve();
+  }
+  return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
+    if (typeof cache.addAll === 'function') {
+      return cache.addAll(APP_SHELL_PRECACHE_URLS).catch(function () {
+        if (typeof cache.add !== 'function') {
+          return undefined;
+        }
+        return Promise.all(
+          APP_SHELL_PRECACHE_URLS.map(function (url) {
+            return cache.add(url).catch(function () {
+              return undefined;
+            });
+          }),
+        );
+      });
+    }
+    if (typeof cache.add === 'function') {
+      return Promise.all(
+        APP_SHELL_PRECACHE_URLS.map(function (url) {
+          return cache.add(url).catch(function () {
+            return undefined;
+          });
+        }),
+      );
+    }
+    return undefined;
+  });
+}
+
+function cleanupOldCaches() {
+  if (typeof self.caches === 'undefined' || typeof self.caches.keys !== 'function') {
+    return Promise.resolve();
+  }
+  return self.caches.keys().then(function (keys) {
+    return Promise.all(
+      keys.map(function (key) {
+        if (key.indexOf(APP_SHELL_CACHE_PREFIX) === 0 && key !== APP_SHELL_CACHE) {
+          return self.caches.delete(key);
+        }
+        return Promise.resolve(false);
+      }),
+    );
+  });
+}
+
+function handleStaticAssetFetch(request) {
+  return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
+    return cache.match(request).then(function (cached) {
+      if (cached) {
+        return cached;
+      }
+      return fetch(request).then(function (networkResponse) {
+        if (isCacheableResponse(networkResponse)) {
+          cache.put(request, networkResponse.clone());
+        }
+        return networkResponse;
+      });
+    });
+  });
+}
+
+function handleNavigationFetch(request, url) {
+  return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
+    return fetch(request)
+      .then(function (networkResponse) {
+        if (isCacheableResponse(networkResponse)) {
+          if (isDocumentShellUrl(url.pathname)) {
+            cache.put('/index.html', networkResponse.clone());
+          }
+          if (url.pathname === '/') {
+            cache.put('/', networkResponse.clone());
+          }
+        }
+        return networkResponse;
+      })
+      .catch(function (error) {
+        return cache.match('/index.html').then(function (cachedIndex) {
+          if (cachedIndex) {
+            return cachedIndex;
+          }
+          return cache.match('/').then(function (cachedRoot) {
+            if (cachedRoot) {
+              return cachedRoot;
+            }
+            throw error;
+          });
+        });
+      });
+  });
+}
 
 function normalizePositiveIntArray(value) {
   if (!Array.isArray(value)) {
@@ -155,12 +294,63 @@ function resolveNotificationTargetUrl(data, origin) {
   return targetUrl.toString();
 }
 
-self.addEventListener('install', function () {
+self.addEventListener('install', function (event) {
+  if (event && typeof event.waitUntil === 'function') {
+    event.waitUntil(
+      precacheAppShell().then(function () {
+        return self.skipWaiting();
+      }),
+    );
+    return;
+  }
   self.skipWaiting();
 });
 
 self.addEventListener('activate', function (event) {
-  event.waitUntil(self.clients.claim());
+  if (event && typeof event.waitUntil === 'function') {
+    event.waitUntil(
+      cleanupOldCaches().then(function () {
+        return self.clients.claim();
+      }),
+    );
+    return;
+  }
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', function (event) {
+  if (!event || !event.request || typeof self.caches === 'undefined') {
+    return;
+  }
+
+  var request = event.request;
+  if (request.method !== 'GET') {
+    return;
+  }
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') {
+    return;
+  }
+
+  var url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  // 민감 정보·인증 토큰 보호를 위해 다른 출처 요청과 /api/* 경로는 Cache Storage 대상에서 제외
+  if (url.origin !== self.location.origin || isApiPath(url.pathname)) {
+    return;
+  }
+
+  if (isStaticAppShellAsset(url.pathname)) {
+    event.respondWith(handleStaticAssetFetch(request));
+    return;
+  }
+
+  if (isNavigationRequest(request, url)) {
+    event.respondWith(handleNavigationFetch(request, url));
+  }
 });
 
 self.addEventListener('push', function (event) {

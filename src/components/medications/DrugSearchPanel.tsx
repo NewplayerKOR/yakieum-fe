@@ -1,9 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ChevronLeft, ChevronRight, Pill, Search } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { OfflineNotice } from '@/components/ui/offline-notice';
+import {
+  assertOnlineForUnsupportedAction,
+  getOfflineWriteErrorMessage,
+} from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import {
   DRUG_CLASSIFICATION_FILTER_LABELS,
@@ -11,7 +17,6 @@ import {
   type DrugSearchItem,
 } from '@/services/drug.service';
 import { DrugClassificationFilter } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
 
 interface DrugSearchPanelProps {
   active: boolean;
@@ -40,6 +45,8 @@ export function DrugSearchPanel({
 }: DrugSearchPanelProps) {
   const radioGroupName = useId();
   const includeCanceledId = useId();
+  const validationErrorId = useId();
+  const keywordInputRef = useRef<HTMLInputElement>(null);
 
   const [keywordInput, setKeywordInput] = useState('');
   const [submittedKeyword, setSubmittedKeyword] = useState('');
@@ -63,6 +70,13 @@ export function DrugSearchPanel({
     const trimmed = keywordInput.trim();
     if (trimmed.length < 2) {
       setValidationError('검색어는 2자 이상 입력해 주세요.');
+      keywordInputRef.current?.focus();
+      return;
+    }
+    const offlineMessage = assertOnlineForUnsupportedAction('의약품 검색');
+    if (offlineMessage) {
+      setValidationError(offlineMessage);
+      keywordInputRef.current?.focus();
       return;
     }
     setValidationError(null);
@@ -83,49 +97,64 @@ export function DrugSearchPanel({
     onSearchResultsChange?.();
   };
 
-  const renderItemBody = (item: DrugSearchItem) => (
-    <>
-      {item.itemImageUrl ? (
-        <img
-          src={item.itemImageUrl}
+  const renderItemBody = (item: DrugSearchItem) => {
+    const trimmedImageUrl = item.itemImageUrl?.trim() || null;
+    const trimmedEtcOtcName = item.etcOtcName?.trim() || null;
+    const trimmedEntpName = item.entpName?.trim() || null;
+    const trimmedIngredient = item.mainIngredient?.trim() || null;
+    const trimmedChart = item.chart?.trim() || null;
+    const trimmedEfcy = item.efcyQesitm?.trim() || null;
+
+    return (
+      <>
+        <MedicationImage
+          src={trimmedImageUrl}
           alt={item.itemName}
           className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
+          fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary"
         />
-      ) : (
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-primary">
-          <Pill className="h-5 w-5" aria-hidden="true" />
-        </div>
-      )}
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="min-w-0 break-words font-semibold text-foreground sm:truncate">
-            {item.itemName}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="min-w-0 break-words font-semibold text-foreground sm:truncate">
+              {item.itemName}
+            </p>
+            {trimmedEtcOtcName && <Badge variant="outline">{trimmedEtcOtcName}</Badge>}
+            <Badge variant="default">
+              {DRUG_DATA_SOURCE_LABELS[item.dataSource] ?? item.dataSource}
+            </Badge>
+          </div>
+          <p className="truncate text-xs text-muted-foreground">
+            {trimmedEntpName ?? '제조사 정보 없음'}
+            {trimmedIngredient ? ` · 주성분: ${trimmedIngredient}` : ''}
           </p>
-          {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
-          <Badge variant="default">
-            {DRUG_DATA_SOURCE_LABELS[item.dataSource] ?? item.dataSource}
-          </Badge>
+          {trimmedChart && (
+            <p className="truncate text-xs text-muted-foreground">성상: {trimmedChart}</p>
+          )}
+          <p className="truncate text-xs text-muted-foreground">
+            {trimmedEfcy ?? '상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'}
+          </p>
         </div>
-        <p className="truncate text-xs text-muted-foreground">
-          {item.entpName ?? '제조사 정보 없음'}
-          {item.mainIngredient ? ` · 주성분: ${item.mainIngredient}` : ''}
-        </p>
-        {item.chart && <p className="truncate text-xs text-muted-foreground">성상: {item.chart}</p>}
-        <p className="truncate text-xs text-muted-foreground">
-          {item.efcyQesitm ?? '상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'}
-        </p>
-      </div>
-    </>
-  );
+      </>
+    );
+  };
 
   return (
     <div className="space-y-3">
-      <div role="search" aria-label="의약품 통합 검색">
-        <form onSubmit={handleSearch} className="space-y-3">
+      <OfflineNotice actionLabel="의약품 온라인 검색" />
+
+      <search aria-label="의약품 통합 검색">
+        <form onSubmit={handleSearch} noValidate className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
+              ref={keywordInputRef}
+              type="search"
+              enterKeyHint="search"
               aria-label="의약품 검색어"
+              autoFocus={active}
+              data-autofocus={active ? 'true' : undefined}
               placeholder="약품명 2자 이상 입력 (예: 타이레놀, 리피토)"
+              aria-invalid={Boolean(validationError)}
+              aria-describedby={validationError ? validationErrorId : undefined}
               value={keywordInput}
               onChange={(e) => setKeywordInput(e.target.value)}
             />
@@ -147,8 +176,8 @@ export function DrugSearchPanel({
                     htmlFor={optionId}
                     className={
                       checked
-                        ? 'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground'
-                        : 'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground hover:bg-canvas'
+                        ? 'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-primary bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary'
+                        : 'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground transition-[color,background-color,transform] hover:bg-canvas active:scale-[0.98] motion-reduce:active:scale-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary'
                     }
                   >
                     <input
@@ -168,7 +197,7 @@ export function DrugSearchPanel({
 
             <label
               htmlFor={includeCanceledId}
-              className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
             >
               <input
                 id={includeCanceledId}
@@ -181,10 +210,14 @@ export function DrugSearchPanel({
             </label>
           </div>
         </form>
-      </div>
+      </search>
 
       {validationError && (
-        <p className="flex items-center gap-1.5 text-sm font-medium text-missed-fg">
+        <p
+          id={validationErrorId}
+          role="alert"
+          className="flex items-center gap-1.5 text-sm font-medium text-missed-fg"
+        >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{validationError}</span>
         </p>
@@ -193,15 +226,39 @@ export function DrugSearchPanel({
       {searchQuery.isError && (
         <div
           role="alert"
-          className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
         >
-          {getErrorMessage(searchQuery.error, '의약품 검색에 실패했습니다.')}
+          <span className="min-w-0 flex-1 break-words">
+            {getOfflineWriteErrorMessage(
+              searchQuery.error,
+              '의약품 검색',
+              '의약품 검색에 실패했습니다.',
+            )}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={searchQuery.isFetching}
+            onClick={() => void searchQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            다시 시도
+          </Button>
         </div>
+      )}
+
+      {searchQuery.isFetching && !searchQuery.isLoading && (
+        <p className="text-xs font-medium text-muted-foreground" role="status">
+          최신 검색 결과를 확인하는 중...
+        </p>
       )}
 
       <div className={`${listMaxHeightClass} space-y-2 overflow-y-auto`}>
         {searchQuery.isLoading && (
-          <p className="text-sm text-muted-foreground">의약품을 검색하는 중...</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            의약품을 검색하는 중...
+          </p>
         )}
         {searchQuery.data && searchQuery.data.content.length === 0 && (
           <p className="py-4 text-center text-sm text-muted-foreground">
@@ -214,14 +271,14 @@ export function DrugSearchPanel({
               key={item.itemSeq}
               type="button"
               onClick={() => onSelectItem(item)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border-subtle bg-surface p-3 text-left transition-colors hover:bg-subtle"
+              className="lazy-list-item flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border-subtle bg-surface p-3 text-left transition-colors hover:bg-subtle"
             >
               {renderItemBody(item)}
             </button>
           ) : (
             <div
               key={item.itemSeq}
-              className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-3 sm:flex-row sm:items-center sm:justify-between"
+              className="lazy-list-item flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">{renderItemBody(item)}</div>
               {renderItemAction && (

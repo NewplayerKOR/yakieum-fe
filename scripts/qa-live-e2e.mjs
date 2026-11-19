@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
 /**
  * 로컬 백엔드(http://localhost:8080) 및 Vite 프록시(/api) 실연동 E2E API·예외 시나리오 검증 스크립트.
  * 실행 전 Vite 개발 서버(http://localhost:5173)와 로컬 백엔드(http://localhost:8080)가 기동되어 있어야 한다.
@@ -60,6 +64,10 @@ async function requestApi(method, path, { token, cookie, body } = {}) {
 
 function getKstTodayString() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+}
+
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function main() {
@@ -203,6 +211,50 @@ async function main() {
     },
   });
   const seniorProfileId = seniorProfile.json?.data?.profileId;
+
+  // [Phase 08] MISSED -> TAKEN 및 중복 재전송 검증용 당일 경과 시간 스케줄 사전 생성 (1분 주기 스케줄러 대기 최소화)
+  const missedQaProfile = await requestApi('POST', '/v1/profiles', {
+    token: ownerToken,
+    body: {
+      name: '오프라인동기화QA',
+      relationship: 'OTHER',
+      birthDate: '1988-08-08',
+      gender: 'FEMALE',
+      morningSlotTime: '08:00',
+      lunchSlotTime: '12:30',
+      dinnerSlotTime: '18:30',
+      bedtimeSlotTime: '22:30',
+      missedThresholdMinutes: 10,
+    },
+  });
+  const missedQaProfileId = missedQaProfile.json?.data?.profileId;
+  const missedQaMed = await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '오프라인큐테스트약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 5,
+      remainingQuantity: 5,
+    },
+  });
+  const missedQaMedId = missedQaMed.json?.data?.medicationId;
+  const missedQaSched = await requestApi('POST', `/v1/profiles/${missedQaProfileId}/schedules`, {
+    token: ownerToken,
+    body: {
+      medicationId: missedQaMedId,
+      scheduleType: 'EXACT_TIME',
+      customPlannedTime: '00:01',
+      mealTiming: 'ANYTIME',
+      daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+      startDate: today,
+      alarmEnabled: false,
+    },
+  });
+  // 당일(today) On-Demand IntakeLog 보정 생성 유도
+  await requestApi('GET', `/v1/profiles/${missedQaProfileId}/intake-logs?date=${today}`, {
+    token: ownerToken,
+  });
 
   const drugSearch = await requestApi(
     'GET',
@@ -662,7 +714,333 @@ async function main() {
     },
   );
 
-  // 13. 캘린더·통계 조회 및 Web Push 구독 등록/해제 + 로그아웃 세션 폐기
+  // 13. [Phase 06] 약물 그룹화(groupName) CRUD·공백("") 해제·?groupName= 필터(미분류 포함)·groups 목록·필터 시 전체 교차 DUR 경고 유지 검증
+  const crestorMed = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      itemSeq: '200210097',
+      displayName: '크레스토정10밀리그램',
+      groupName: '  고지혈증약  ',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 30,
+      remainingQuantity: 30,
+      instructionsMemo: '저녁 식후 복용',
+    },
+  });
+  const rhinitisMed = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: '코싹정QA',
+      groupName: '비염약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 20,
+      remainingQuantity: 20,
+      instructionsMemo: '코막힘 완화용',
+    },
+  });
+  const rhinitisMedId = rhinitisMed.json?.data?.medicationId;
+
+  const groupsOwnerRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications/groups`,
+    { token: ownerToken },
+  );
+  const groupsViewerRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications/groups`,
+    { token: viewerToken },
+  );
+  const filteredLipidMeds = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications?groupName=${encodeURIComponent('고지혈증약')}`,
+    { token: ownerToken },
+  );
+  const filteredUngroupedMeds = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications?groupName=`,
+    { token: ownerToken },
+  );
+  const patchKeepGroup = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}`,
+    {
+      token: ownerToken,
+      body: { displayName: '코싹정QA수정' },
+    },
+  );
+  const patchClearGroup = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}`,
+    {
+      token: ownerToken,
+      body: { groupName: '' },
+    },
+  );
+  const patchRestoreGroup = await requestApi(
+    'PATCH',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}`,
+    {
+      token: ownerToken,
+      body: { groupName: '비염약' },
+    },
+  );
+  const lipidMedItem = (filteredLipidMeds.json?.data ?? [])[0];
+  const hasCrossConflictWhileFiltered = (lipidMedItem?.warnings ?? []).some(
+    (w) =>
+      w.type === 'EFFICACY_DUPLICATION' &&
+      w.conflictingMedicationId === lipitorMed.json?.data?.medicationId,
+  );
+  const ungroupedList = filteredUngroupedMeds.json?.data ?? [];
+
+  record(
+    '17. [Phase 06] 약물 groupName 등록/트림·"" 초기화·?groupName= 필터(미분류 포함)·groups 조회 및 교차 DUR 유지',
+    crestorMed.status === 201 &&
+      crestorMed.json?.data?.groupName === '고지혈증약' &&
+      rhinitisMed.status === 201 &&
+      rhinitisMed.json?.data?.groupName === '비염약' &&
+      groupsOwnerRes.status === 200 &&
+      JSON.stringify(groupsOwnerRes.json?.data) === JSON.stringify(['고지혈증약', '비염약']) &&
+      groupsViewerRes.status === 200 &&
+      (filteredLipidMeds.json?.data ?? []).length === 1 &&
+      hasCrossConflictWhileFiltered &&
+      ungroupedList.length >= 2 &&
+      ungroupedList.every((m) => m.groupName === null) &&
+      patchKeepGroup.status === 200 &&
+      patchKeepGroup.json?.data?.groupName === '비염약' &&
+      patchClearGroup.status === 200 &&
+      patchClearGroup.json?.data?.groupName === null &&
+      patchRestoreGroup.status === 200 &&
+      patchRestoreGroup.json?.data?.groupName === '비염약',
+    {
+      groups: groupsOwnerRes.json?.data,
+      filteredLipidCount: (filteredLipidMeds.json?.data ?? []).length,
+      hasCrossConflictWhileFiltered,
+      ungroupedCount: ungroupedList.length,
+      keptGroup: patchKeepGroup.json?.data?.groupName,
+      clearedGroup: patchClearGroup.json?.data?.groupName,
+      restoredGroup: patchRestoreGroup.json?.data?.groupName,
+    },
+  );
+
+  // 14. [Phase 06] 다중 시간대 스케줄 일괄 등록(POST .../schedules/batch) 및 원자적 전체 롤백·권한/유효성 검증
+  const batchRollbackFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/schedules/batch`,
+    {
+      token: ownerToken,
+      body: {
+        schedules: [
+          {
+            medicationId: rhinitisMedId,
+            scheduleType: 'TIME_SLOT',
+            timeSlot: 'MORNING',
+            mealTiming: 'AFTER_MEAL',
+            daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+            startDate: today,
+            alarmEnabled: true,
+          },
+          {
+            medicationId: rhinitisMedId,
+            scheduleType: 'TIME_SLOT',
+            timeSlot: null,
+            mealTiming: 'AFTER_MEAL',
+            daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+            startDate: today,
+            alarmEnabled: true,
+          },
+        ],
+      },
+    },
+  );
+  const schedulesAfterRollback = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/schedules?medicationId=${rhinitisMedId}`,
+    { token: ownerToken },
+  );
+  const batchEmptyFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/schedules/batch`,
+    {
+      token: ownerToken,
+      body: { schedules: [] },
+    },
+  );
+  const batchViewerFail = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/schedules/batch`,
+    {
+      token: viewerToken,
+      body: {
+        schedules: [
+          {
+            medicationId: rhinitisMedId,
+            scheduleType: 'TIME_SLOT',
+            timeSlot: 'MORNING',
+            mealTiming: 'AFTER_MEAL',
+            daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+            startDate: today,
+            alarmEnabled: true,
+          },
+        ],
+      },
+    },
+  );
+  const batchSuccess = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/schedules/batch`,
+    {
+      token: ownerToken,
+      body: {
+        schedules: [
+          {
+            medicationId: rhinitisMedId,
+            scheduleType: 'TIME_SLOT',
+            timeSlot: 'MORNING',
+            mealTiming: 'AFTER_MEAL',
+            daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+            startDate: today,
+            alarmEnabled: true,
+          },
+          {
+            medicationId: rhinitisMedId,
+            scheduleType: 'TIME_SLOT',
+            timeSlot: 'DINNER',
+            mealTiming: 'AFTER_MEAL',
+            daysOfWeek: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+            startDate: today,
+            alarmEnabled: true,
+          },
+        ],
+      },
+    },
+  );
+  const batchSchedules = batchSuccess.json?.data?.schedules ?? [];
+
+  record(
+    '18. [Phase 06] schedules/batch 다중 시간대 일괄 등록 성공 및 오류 시 원자적 전체 롤백·권한 차단 검증',
+    batchRollbackFail.status === 400 &&
+      batchRollbackFail.json?.code === 'SCHEDULE_INVALID_CONFIG' &&
+      Array.isArray(schedulesAfterRollback.json?.data) &&
+      schedulesAfterRollback.json.data.length === 0 &&
+      batchEmptyFail.status === 400 &&
+      batchEmptyFail.json?.code === 'COMMON_INVALID_INPUT' &&
+      batchViewerFail.status === 403 &&
+      batchViewerFail.json?.code === 'PROFILE_ACCESS_DENIED' &&
+      batchSuccess.status === 201 &&
+      batchSuccess.json?.data?.createdCount === 2 &&
+      batchSchedules.length === 2 &&
+      batchSchedules.every((s) => s.medicationGroupName === '비염약'),
+    {
+      rollbackStatus: batchRollbackFail.status,
+      rollbackCode: batchRollbackFail.json?.code,
+      persistedCountAfterRollback: schedulesAfterRollback.json?.data?.length,
+      emptyCode: batchEmptyFail.json?.code,
+      viewerCode: batchViewerFail.json?.code,
+      createdCount: batchSuccess.json?.data?.createdCount,
+      scheduleGroups: batchSchedules.map((s) => `${s.timeSlot}:${s.medicationGroupName}`),
+    },
+  );
+
+  // 15. [Phase 06] 체크리스트(medicationGroupName)·순응도 통계(groupName) 및 sw.js 단건/묶음 Web Push 파싱 검증
+  const checklistAfterBatch = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs?date=${today}`,
+    { token: ownerToken },
+  );
+  const rhinitisLogs = (checklistAfterBatch.json?.data?.logs ?? []).filter(
+    (item) => item.medicationId === rhinitisMedId,
+  );
+  if (rhinitisLogs[0]) {
+    await requestApi(
+      'PATCH',
+      `/v1/profiles/${seniorProfileId}/intake-logs/${rhinitisLogs[0].logId}/status`,
+      { token: ownerToken, body: { status: 'TAKEN', note: '비염약 아침 복용 완료' } },
+    );
+  }
+  const statsAfterBatch = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/statistics/adherence?startDate=${today}&endDate=${today}`,
+    { token: ownerToken },
+  );
+  const rhinitisStatItem = (statsAfterBatch.json?.data?.byMedication ?? []).find(
+    (item) => item.medicationId === rhinitisMedId,
+  );
+
+  // sw.js VM 실행으로 단건 및 동시간대 묶음 WebPushPayload 파싱/라우팅 검증
+  const swCode = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  const swContext = {
+    self: {
+      location: { origin: 'http://localhost:5173' },
+      skipWaiting: () => {},
+      clients: { claim: async () => {}, matchAll: async () => [], openWindow: async () => {} },
+      registration: { showNotification: async () => {} },
+      addEventListener: () => {},
+    },
+    URL,
+  };
+  vm.runInNewContext(swCode, swContext);
+  const logIdsForPush = rhinitisLogs.map((l) => l.logId);
+  const parsedSinglePush = swContext.parseWebPushPayload({
+    json: () => ({
+      title: '복약 시간 알림',
+      body: '어머니QA님의 [비염약 · 코싹정QA수정] 복용 시간입니다.',
+      url: `/profiles/${seniorProfileId}/intake-logs`,
+      tag: `intake-reminder-${logIdsForPush[0]}`,
+      data: {
+        type: 'INTAKE_REMINDER',
+        profileId: seniorProfileId,
+        intakeLogId: logIdsForPush[0],
+        intakeLogIds: [logIdsForPush[0]],
+        count: 1,
+        groupName: '비염약',
+      },
+    }),
+  });
+  const singlePushTargetUrl = new URL(
+    swContext.resolveNotificationTargetUrl(parsedSinglePush.data, 'http://localhost:5173'),
+  );
+  const parsedBundledPush = swContext.parseWebPushPayload({
+    json: () => ({
+      title: '복약 시간 알림',
+      body: '어머니QA님의 [비염약 · 코싹정QA수정 외 1건] 복용 시간입니다.',
+      url: `/profiles/${seniorProfileId}/intake-logs`,
+      tag: `intake-reminder-group-${logIdsForPush[0]}`,
+      data: {
+        type: 'INTAKE_REMINDER',
+        profileId: seniorProfileId,
+        intakeLogId: logIdsForPush[0],
+        intakeLogIds: logIdsForPush,
+        count: logIdsForPush.length,
+        groupName: '비염약',
+      },
+    }),
+  });
+  const bundledPushTargetUrl = new URL(
+    swContext.resolveNotificationTargetUrl(parsedBundledPush.data, 'http://localhost:5173'),
+  );
+
+  record(
+    '19. [Phase 06] 체크리스트(medicationGroupName)·순응도 통계(groupName) 및 sw.js 단건/묶음 푸시 파싱 검증',
+    rhinitisLogs.length === 2 &&
+      rhinitisLogs.every((l) => l.medicationGroupName === '비염약') &&
+      rhinitisStatItem?.groupName === '비염약' &&
+      singlePushTargetUrl.searchParams.get('intakeLogId') === String(logIdsForPush[0]) &&
+      !singlePushTargetUrl.searchParams.has('intakeLogIds') &&
+      bundledPushTargetUrl.searchParams.get('intakeLogIds') === logIdsForPush.join(',') &&
+      bundledPushTargetUrl.searchParams.get('groupName') === '비염약' &&
+      bundledPushTargetUrl.searchParams.get('notificationType') === 'INTAKE_REMINDER',
+    {
+      rhinitisLogCount: rhinitisLogs.length,
+      rhinitisLogGroups: rhinitisLogs.map((l) => l.medicationGroupName),
+      statGroupName: rhinitisStatItem?.groupName,
+      singleUrl: singlePushTargetUrl.pathname + singlePushTargetUrl.search,
+      bundledUrl: bundledPushTargetUrl.pathname + bundledPushTargetUrl.search,
+    },
+  );
+
+  // 16. 캘린더·통계 조회 및 Web Push 구독 등록/해제 + 로그아웃 세션 폐기
   const [year, month] = today.split('-').map(Number);
   const calendarRes = await requestApi(
     'GET',
@@ -690,6 +1068,145 @@ async function main() {
     body: { endpoint: fakeEndpoint },
   });
 
+  // 17. [Phase 08] MISSED -> TAKEN 전이 시 actualTakenAt 보존 및 중복 재전송 400(잔여 수량 중복 미차감) 검증
+  let missedTargetLog = null;
+  for (let attempt = 0; attempt < 33; attempt += 1) {
+    const res = await requestApi(
+      'GET',
+      `/v1/profiles/${missedQaProfileId}/intake-logs?date=${today}`,
+      { token: ownerToken },
+    );
+    const found = (res.json?.data?.logs ?? []).find(
+      (item) => item.scheduleId === missedQaSched.json?.data?.scheduleId,
+    );
+    if (found?.status === 'MISSED') {
+      missedTargetLog = found;
+      break;
+    }
+    await sleep(2000);
+  }
+
+  const clientActualTakenAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  let missedToTakenRes = null;
+  let duplicateTakenRes = null;
+  let medAfterDuplicateRes = null;
+  if (missedTargetLog) {
+    missedToTakenRes = await requestApi(
+      'PATCH',
+      `/v1/profiles/${missedQaProfileId}/intake-logs/${missedTargetLog.logId}/status`,
+      {
+        token: ownerToken,
+        body: {
+          status: 'TAKEN',
+          actualTakenAt: clientActualTakenAt,
+          note: '오프라인 뒤늦은 복용 동기화',
+        },
+      },
+    );
+    duplicateTakenRes = await requestApi(
+      'PATCH',
+      `/v1/profiles/${missedQaProfileId}/intake-logs/${missedTargetLog.logId}/status`,
+      {
+        token: ownerToken,
+        body: {
+          status: 'TAKEN',
+          actualTakenAt: clientActualTakenAt,
+          note: '중복 재전송 방어 검증',
+        },
+      },
+    );
+    medAfterDuplicateRes = await requestApi(
+      'GET',
+      `/v1/profiles/${missedQaProfileId}/medications`,
+      { token: ownerToken },
+    );
+  }
+  const persistedMed = (medAfterDuplicateRes?.json?.data ?? []).find(
+    (m) => m.medicationId === missedQaMedId,
+  );
+  const returnedTakenEpoch = missedToTakenRes?.json?.data?.actualTakenAt
+    ? new Date(missedToTakenRes.json.data.actualTakenAt).getTime()
+    : null;
+  const expectedTakenEpoch = new Date(clientActualTakenAt).getTime();
+
+  record(
+    '21. [Phase 08] MISSED -> TAKEN actualTakenAt 보존 및 중복 재전송 400(remainingQuantity 미차감) 검증',
+    Boolean(missedTargetLog) &&
+      missedToTakenRes?.status === 200 &&
+      missedToTakenRes?.json?.data?.previousStatus === 'MISSED' &&
+      missedToTakenRes?.json?.data?.currentStatus === 'TAKEN' &&
+      returnedTakenEpoch === expectedTakenEpoch &&
+      Number(missedToTakenRes?.json?.data?.medicationRemainingQuantity) === 4 &&
+      duplicateTakenRes?.status === 400 &&
+      duplicateTakenRes?.json?.code === 'INTAKE_INVALID_STATUS_TRANSITION' &&
+      Number(persistedMed?.remainingQuantity) === 4,
+    {
+      missedLogId: missedTargetLog?.logId ?? null,
+      previousStatus: missedToTakenRes?.json?.data?.previousStatus ?? null,
+      currentStatus: missedToTakenRes?.json?.data?.currentStatus ?? null,
+      clientActualTakenAt,
+      returnedActualTakenAt: missedToTakenRes?.json?.data?.actualTakenAt ?? null,
+      duplicateStatus: duplicateTakenRes?.status ?? null,
+      duplicateCode: duplicateTakenRes?.json?.code ?? null,
+      remainingAfterDuplicate: persistedMed?.remainingQuantity ?? null,
+    },
+  );
+
+  // 18. [Phase 08] Tier 1(검색) -> Tier 2(dur-check·약물 등록) -> Tier 3(상세) 선택적 조회 회귀 검증
+  const tier1Search = await requestApi(
+    'GET',
+    `/v1/drugs/search?keyword=${encodeURIComponent('타이레놀')}&etcOtc=ALL&includeCanceled=false&page=0&size=5`,
+    { token: ownerToken },
+  );
+  const tier1First = tier1Search.json?.data?.content?.[0];
+  const tier2DurCheck = tier1First
+    ? await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications/dur-check`, {
+        token: ownerToken,
+        body: { itemSeqs: [tier1First.itemSeq], includeActiveMedications: true },
+      })
+    : null;
+  const tier2CreateMed = tier1First
+    ? await requestApi('POST', `/v1/profiles/${missedQaProfileId}/medications`, {
+        token: ownerToken,
+        body: {
+          itemSeq: tier1First.itemSeq,
+          displayName: tier1First.itemName,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+        },
+      })
+    : null;
+  const tier3Detail = tier1First
+    ? await requestApi(
+        'GET',
+        `/v1/drugs/${tier1First.itemSeq}?profileId=${missedQaProfileId}`,
+        { token: ownerToken },
+      )
+    : null;
+
+  record(
+    '22. [Phase 08] Tier 1(drugs/search) -> Tier 2(dur-check·등록) -> Tier 3(drugs/{itemSeq}) 선택적 조회 회귀 검증',
+    tier1Search.status === 200 &&
+      Boolean(tier1First?.itemSeq) &&
+      Boolean(tier1First?.dataSource) &&
+      tier2DurCheck?.status === 200 &&
+      Array.isArray(tier2DurCheck?.json?.data?.items) &&
+      tier2CreateMed?.status === 201 &&
+      Boolean(tier2CreateMed?.json?.data?.medicationId) &&
+      tier3Detail?.status === 200 &&
+      tier3Detail?.json?.data?.itemSeq === tier1First?.itemSeq &&
+      Boolean(tier3Detail?.json?.data?.consultationNotice) &&
+      Array.isArray(tier3Detail?.json?.data?.warnings),
+    {
+      tier1ItemSeq: tier1First?.itemSeq ?? null,
+      tier1DataSource: tier1First?.dataSource ?? null,
+      tier2DurStatus: tier2DurCheck?.status ?? null,
+      tier2MedStatus: tier2CreateMed?.status ?? null,
+      tier3DetailStatus: tier3Detail?.status ?? null,
+      tier3HasConsultationNotice: Boolean(tier3Detail?.json?.data?.consultationNotice),
+    },
+  );
+
   const logoutRes = await requestApi('POST', '/v1/auth/logout', {
     token: ownerToken,
     cookie: `refresh_token=${ownerCookie}`,
@@ -699,7 +1216,7 @@ async function main() {
   });
 
   record(
-    '17. 캘린더·순응도 통계, Web Push 구독 API 및 로그아웃 후 Refresh 차단',
+    '20. 캘린더·순응도 통계, Web Push 구독 API 및 로그아웃 후 Refresh 차단',
     calendarRes.status === 200 &&
       Array.isArray(calendarRes.json?.data?.days) &&
       statsRes.status === 200 &&

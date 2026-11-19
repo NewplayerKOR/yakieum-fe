@@ -38,11 +38,21 @@ function getSystemTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function syncColorSchemeMeta(theme: ThemePreference) {
-  const meta = document.querySelector('meta[name="color-scheme"]');
+const THEME_META_COLORS: Record<'light' | 'dark', string> = {
+  light: '#faf9f6',
+  dark: '#0f172a',
+};
+
+function syncColorSchemeMeta(theme: ThemePreference, resolvedTheme: 'light' | 'dark') {
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
   const content = theme === 'system' ? 'light dark' : theme;
-  if (meta) {
-    meta.setAttribute('content', content);
+  if (colorSchemeMeta) {
+    colorSchemeMeta.setAttribute('content', content);
+  }
+
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', THEME_META_COLORS[resolvedTheme]);
   }
 }
 
@@ -50,23 +60,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemePreference>(readStoredTheme);
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(getSystemTheme);
 
-  const setTheme = useCallback((next: ThemePreference) => {
-    setThemeState(next);
-    syncColorSchemeMeta(next);
-    try {
-      if (next === 'system') {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, next);
+  const setTheme = useCallback(
+    (next: ThemePreference) => {
+      const nextResolved = next === 'system' ? systemTheme : next;
+      setThemeState(next);
+      syncColorSchemeMeta(next, nextResolved);
+      try {
+        if (next === 'system') {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, next);
+        }
+      } catch {
+        // 저장소 쓰기 실패 시에도 현재 세션 테마는 유지
       }
-    } catch {
-      // 저장소 쓰기 실패 시에도 현재 세션 테마는 유지
-    }
-  }, []);
+    },
+    [systemTheme],
+  );
+
+  const resolvedTheme = theme === 'system' ? systemTheme : theme;
 
   useEffect(() => {
-    syncColorSchemeMeta(theme);
-  }, [theme]);
+    syncColorSchemeMeta(theme, resolvedTheme);
+  }, [theme, resolvedTheme]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -87,14 +103,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
       const next =
         event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : 'system';
+      const nextResolved = next === 'system' ? getSystemTheme() : next;
       setThemeState(next);
-      syncColorSchemeMeta(next);
+      syncColorSchemeMeta(next, nextResolved);
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
-
-  const resolvedTheme = theme === 'system' ? systemTheme : theme;
 
   return (
     <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>

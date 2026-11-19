@@ -1,9 +1,10 @@
 import { AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/error-codes';
 
 export function OAuthCallbackPage() {
@@ -58,10 +59,10 @@ export function OAuthCallbackPage() {
   }, [navigate, oauth2Login, provider, searchParams]);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
+    <main className="safe-viewport-padding flex min-h-dvh items-center justify-center bg-canvas">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>소셜 로그인 처리</CardTitle>
+          <CardTitle as="h1">소셜 로그인 처리</CardTitle>
           <CardDescription>
             {errorMessage
               ? '로그인 중 문제가 발생했습니다.'
@@ -78,8 +79,8 @@ export function OAuthCallbackPage() {
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{errorMessage}</span>
               </div>
-              <Link to="/login" className="block">
-                <Button className="w-full">로그인 화면으로 돌아가기</Button>
+              <Link to="/login" className={cn(buttonVariants(), 'w-full')}>
+                로그인 화면으로 돌아가기
               </Link>
             </>
           ) : (
@@ -87,6 +88,6 @@ export function OAuthCallbackPage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

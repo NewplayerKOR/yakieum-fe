@@ -7,6 +7,7 @@ interface CopyButtonProps {
   text: string;
   label?: string;
   copiedLabel?: string;
+  failedLabel?: string;
   className?: string;
 }
 
@@ -52,17 +53,22 @@ export function CopyButton({
   text,
   label = '복사',
   copiedLabel = '복사됨',
+  failedLabel = '복사 실패',
   className,
 }: CopyButtonProps) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [liveMessage, setLiveMessage] = useState('');
   const timerRef = useRef<number | null>(null);
   const lastAnnouncementRef = useRef('');
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
     };
   }, []);
@@ -70,9 +76,14 @@ export function CopyButton({
   const handleCopy = async () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
 
     const ok = await copyText(text);
+    if (!isMountedRef.current) {
+      return;
+    }
+
     const baseMessage = ok ? '클립보드에 복사되었습니다.' : '클립보드 복사에 실패했습니다.';
     const message =
       baseMessage === lastAnnouncementRef.current ? `${baseMessage}\u00A0` : baseMessage;
@@ -82,10 +93,17 @@ export function CopyButton({
     setLiveMessage(message);
 
     timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      if (!isMountedRef.current) {
+        return;
+      }
       setStatus('idle');
       setLiveMessage('');
     }, 2200);
   };
+
+  const displayLabel =
+    status === 'copied' ? copiedLabel : status === 'failed' ? failedLabel : label;
 
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
@@ -96,7 +114,10 @@ export function CopyButton({
         onClick={() => void handleCopy()}
         data-copied={status === 'copied' ? 'true' : undefined}
         data-failed={status === 'failed' ? 'true' : undefined}
-        className="min-h-10 min-w-10"
+        className={cn(
+          'min-h-11 min-w-11',
+          status === 'failed' && 'border-missed-border bg-missed-bg text-missed-fg hover:bg-missed-bg',
+        )}
       >
         {status === 'copied' ? (
           <Check className="h-4 w-4 text-taken-fg" aria-hidden="true" />
@@ -105,7 +126,7 @@ export function CopyButton({
         ) : (
           <Copy className="h-4 w-4" aria-hidden="true" />
         )}
-        <span>{status === 'copied' ? copiedLabel : label}</span>
+        <span>{displayLabel}</span>
       </Button>
       <span
         role="status"

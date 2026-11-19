@@ -5,6 +5,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 type ListenerFn = (event: unknown) => void;
 
+function createMockResponse(body: string, init?: { status?: number; ok?: boolean; type?: string }) {
+  return {
+    body,
+    status: init?.status ?? 200,
+    ok: init?.ok ?? true,
+    type: init?.type ?? 'basic',
+    clone() {
+      return createMockResponse(body, init);
+    },
+  };
+}
+
 function loadServiceWorker() {
   const swPath = path.resolve(process.cwd(), 'public/sw.js');
   const code = fs.readFileSync(swPath, 'utf8');
@@ -19,6 +31,48 @@ function loadServiceWorker() {
   const matchAllMock = vi.fn().mockResolvedValue([]);
   const openWindowMock = vi.fn().mockResolvedValue(undefined);
 
+  const cacheStores = new Map<string, Map<string, ReturnType<typeof createMockResponse>>>();
+  const getOrCreateStore = (cacheName: string) => {
+    let store = cacheStores.get(cacheName);
+    if (!store) {
+      store = new Map();
+      cacheStores.set(cacheName, store);
+    }
+    return store;
+  };
+  const normalizeRequestKey = (reqOrUrl: string | { url: string }) => {
+    const raw = typeof reqOrUrl === 'string' ? reqOrUrl : reqOrUrl.url;
+    return new URL(raw, 'https://phillog.example').toString();
+  };
+
+  const mockCaches = {
+    open: vi.fn(async (cacheName: string) => {
+      const store = getOrCreateStore(cacheName);
+      return {
+        addAll: vi.fn(async (urls: string[]) => {
+          for (const url of urls) {
+            store.set(normalizeRequestKey(url), createMockResponse(`cached:${url}`));
+          }
+        }),
+        add: vi.fn(async (url: string) => {
+          store.set(normalizeRequestKey(url), createMockResponse(`cached:${url}`));
+        }),
+        match: vi.fn(async (reqOrUrl: string | { url: string }) => {
+          return store.get(normalizeRequestKey(reqOrUrl));
+        }),
+        put: vi.fn(async (reqOrUrl: string | { url: string }, res: ReturnType<typeof createMockResponse>) => {
+          store.set(normalizeRequestKey(reqOrUrl), res);
+        }),
+      };
+    }),
+    keys: vi.fn(async () => Array.from(cacheStores.keys())),
+    delete: vi.fn(async (cacheName: string) => cacheStores.delete(cacheName)),
+  };
+
+  const fetchMock = vi.fn(async (req: { url: string }) =>
+    createMockResponse(`network:${req.url}`),
+  );
+
   const mockSelf = {
     location: { origin: 'https://phillog.example' },
     skipWaiting: vi.fn(),
@@ -30,6 +84,7 @@ function loadServiceWorker() {
     registration: {
       showNotification,
     },
+    caches: mockCaches,
     addEventListener(type: string, handler: ListenerFn) {
       listeners.set(type, handler);
     },
@@ -37,6 +92,7 @@ function loadServiceWorker() {
 
   vm.runInNewContext(code, {
     self: mockSelf,
+    fetch: fetchMock,
     URL,
   });
 
@@ -47,6 +103,9 @@ function loadServiceWorker() {
     openWindowMock,
     navigateMock,
     focusMock,
+    cacheStores,
+    mockCaches,
+    fetchMock,
   };
 }
 
@@ -231,5 +290,95 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(secondUrl.searchParams.get('intakeLogIds')).toBe('2001,2002');
     expect(secondUrl.searchParams.has('groupName')).toBe(false);
     expect(secondUrl.searchParams.get('notificationType')).toBe('CAREGIVER_MISSED_ALERT');
+  });
+
+  it('install·activate 시 App Shell 자산을 프리캐싱하고 이전 버전 phill-log-* 캐시를 정리한다', async () => {
+    const sw = loadServiceWorker();
+    sw.cacheStores.set('phill-log-app-shell-v0', new Map());
+    sw.cacheStores.set('third-party-cache', new Map());
+
+    const installHandler = sw.listeners.get('install');
+    const activateHandler = sw.listeners.get('activate');
+    expect(installHandler).toBeDefined();
+    expect(activateHandler).toBeDefined();
+
+    const installWaits: Promise<unknown>[] = [];
+    installHandler!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
+    await Promise.all(installWaits);
+
+    const activeStore = sw.cacheStores.get('phill-log-app-shell-v1');
+    expect(activeStore).toBeDefined();
+    expect(activeStore!.has('https://phillog.example/')).toBe(true);
+    expect(activeStore!.has('https://phillog.example/index.html')).toBe(true);
+    expect(activeStore!.has('https://phillog.example/manifest.webmanifest')).toBe(true);
+    expect(activeStore!.has('https://phillog.example/icons/icon-192.png')).toBe(true);
+
+    const activateWaits: Promise<unknown>[] = [];
+    activateHandler!({ waitUntil: (p: Promise<unknown>) => activateWaits.push(p) });
+    await Promise.all(activateWaits);
+
+    expect(sw.cacheStores.has('phill-log-app-shell-v0')).toBe(false);
+    expect(sw.cacheStores.has('phill-log-app-shell-v1')).toBe(true);
+    expect(sw.cacheStores.has('third-party-cache')).toBe(true);
+  });
+
+  it('fetch 핸들러는 정적 App Shell·오프라인 SPA 내비게이션을 캐시/폴백하고 /api/* 경로는 캐싱에서 제외한다', async () => {
+    const sw = loadServiceWorker();
+    const installWaits: Promise<unknown>[] = [];
+    sw.listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
+    await Promise.all(installWaits);
+
+    const fetchHandler = sw.listeners.get('fetch');
+    expect(fetchHandler).toBeDefined();
+
+    // 1. /api/* GET 요청 및 비-GET 요청은 respondWith를 호출하지 않아야 한다 (민감정보 캐싱 제외)
+    const apiRespond = vi.fn();
+    fetchHandler!({
+      request: { method: 'GET', url: 'https://phillog.example/api/v1/profiles', mode: 'cors' },
+      respondWith: apiRespond,
+    });
+    expect(apiRespond).not.toHaveBeenCalled();
+
+    const postRespond = vi.fn();
+    fetchHandler!({
+      request: { method: 'POST', url: 'https://phillog.example/assets/app.js', mode: 'cors' },
+      respondWith: postRespond,
+    });
+    expect(postRespond).not.toHaveBeenCalled();
+
+    // 2. /assets/* 정적 번들은 최초 네트워크 응답 후 Cache Storage에 저장되고 이후 캐시 히트된다
+    let assetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
+    fetchHandler!({
+      request: { method: 'GET', url: 'https://phillog.example/assets/index-123.js', mode: 'cors' },
+      respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
+        assetPromise = p;
+      },
+    });
+    const firstAsset = await assetPromise!;
+    expect(firstAsset.body).toBe('network:https://phillog.example/assets/index-123.js');
+    expect(sw.cacheStores.get('phill-log-app-shell-v1')!.has('https://phillog.example/assets/index-123.js')).toBe(true);
+
+    sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
+    let cachedAssetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
+    fetchHandler!({
+      request: { method: 'GET', url: 'https://phillog.example/assets/index-123.js', mode: 'cors' },
+      respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
+        cachedAssetPromise = p;
+      },
+    });
+    const secondAsset = await cachedAssetPromise!;
+    expect(secondAsset.body).toBe('network:https://phillog.example/assets/index-123.js');
+
+    // 3. 오프라인 상태 SPA 내비게이션(/medications)은 캐시된 /index.html로 폴백된다
+    sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
+    let navPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
+    fetchHandler!({
+      request: { method: 'GET', url: 'https://phillog.example/medications', mode: 'navigate' },
+      respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
+        navPromise = p;
+      },
+    });
+    const navFallback = await navPromise!;
+    expect(navFallback.body).toBe('cached:/index.html');
   });
 });
