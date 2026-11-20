@@ -13,6 +13,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
+import { PrnIntakeSection } from '@/components/intake/PrnIntakeSection';
 import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -186,6 +187,7 @@ export function TodayIntakeSection({
         queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
         queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
         queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
       ]);
 
       const remainingText =
@@ -243,6 +245,7 @@ export function TodayIntakeSection({
         queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
         queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
         queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
       ]);
 
       const hasLowStock = result.items.some((item) => item.lowStockWarning);
@@ -771,6 +774,13 @@ export function TodayIntakeSection({
           })}
         </div>
       )}
+
+      <PrnIntakeSection
+        profileId={profileId}
+        selectedDate={selectedDate}
+        canEdit={canEdit}
+        medications={medicationsQuery.data ?? []}
+      />
     </section>
   );
 }

@@ -3,6 +3,7 @@ import {
   ApiError,
   ERROR_MESSAGES,
   ErrorCode,
+  RATE_LIMIT_ERROR_CODE,
   TRANSIENT_ERROR_MESSAGES,
   TransientErrorCode,
   getErrorMessage,
@@ -13,9 +14,9 @@ describe('표준 ErrorCode 및 에러 메시지 매핑', () => {
     vi.restoreAllMocks();
   });
 
-  it('25개 표준 ErrorCode 모두 비어 있지 않은 사용자 친화 메시지를 가진다', () => {
+  it('33개 표준 ErrorCode 모두 비어 있지 않은 사용자 친화 메시지를 가진다', () => {
     const codes = Object.values(ErrorCode);
-    expect(codes).toHaveLength(25);
+    expect(codes).toHaveLength(33);
 
     for (const code of codes) {
       expect(ERROR_MESSAGES[code]).toBeTruthy();
@@ -59,6 +60,41 @@ describe('표준 ErrorCode 및 에러 메시지 매핑', () => {
       message: 'mfds timeout',
     });
     expect(getErrorMessage(mfdsErr)).toBe(ERROR_MESSAGES.DRUG_EXTERNAL_API_ERROR);
+
+    const prnGuardErr = new ApiError({
+      status: 409,
+      code: ErrorCode.PRN_SAFETY_GUARD_TRIGGERED,
+      message: 'too soon',
+    });
+    expect(getErrorMessage(prnGuardErr)).toBe(ERROR_MESSAGES.PRN_SAFETY_GUARD_TRIGGERED);
+
+    const ocrErr = new ApiError({
+      status: 400,
+      code: ErrorCode.OCR_INVALID_IMAGE,
+      message: 'invalid image',
+    });
+    expect(getErrorMessage(ocrErr)).toBe(ERROR_MESSAGES.OCR_INVALID_IMAGE);
+  });
+
+  it('429 COMMON_TOO_MANY_REQUESTS 응답은 Retry-After 초 단위 안내 메시지를 반환한다', () => {
+    const rateLimitWithRetry = new ApiError({
+      status: 429,
+      code: RATE_LIMIT_ERROR_CODE,
+      message: 'Too Many Requests',
+      retryAfterSeconds: 45,
+    });
+    expect(getErrorMessage(rateLimitWithRetry)).toBe(
+      '요청이 너무 많습니다. 45초 후 다시 시도해 주세요.',
+    );
+
+    const rateLimitWithoutRetry = new ApiError({
+      status: 429,
+      code: RATE_LIMIT_ERROR_CODE,
+      message: 'Too Many Requests',
+    });
+    expect(getErrorMessage(rateLimitWithoutRetry)).toBe(
+      '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+    );
   });
 
   it('오프라인·타임아웃·502/503/504 일시 장애에 대해 상황별 사용자 친화 메시지를 반환한다', () => {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Flame, Lightbulb, Trophy } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import { TIME_SLOT_LABELS } from '@/services/schedule.service';
 import * as statisticsService from '@/services/statistics.service';
 import { addDaysToDateKey, getMonthDateRange } from '@/services/statistics.service';
 import { getErrorMessage } from '@/types/error-codes';
@@ -95,6 +96,23 @@ export function AdherenceStatsSection({
             resolvedRange.endDate,
           ),
       }),
+    enabled: isRangeValid,
+  });
+
+  const insightsQuery = useQuery({
+    queryKey: [
+      'statistics',
+      profileId,
+      'insights',
+      resolvedRange.startDate,
+      resolvedRange.endDate,
+    ],
+    queryFn: () =>
+      statisticsService.getAdherenceInsights(
+        profileId,
+        resolvedRange.startDate,
+        resolvedRange.endDate,
+      ),
     enabled: isRangeValid,
   });
 
@@ -256,6 +274,114 @@ export function AdherenceStatsSection({
                   </div>
                 </div>
               </div>
+
+              {insightsQuery.data && (
+                <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-bold text-foreground">
+                      복약 스트릭 · 시간대별 패턴 인사이트
+                    </h3>
+                    <span className="text-xs text-caption">
+                      {insightsQuery.data.startDate} ~ {insightsQuery.data.endDate}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface p-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-icon-on-sage">
+                        <Flame className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <span className="block text-xs text-caption">현재 연속 달성일</span>
+                        <span className="text-xl font-extrabold tabular-nums text-foreground">
+                          {insightsQuery.data.currentStreakDays}일
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface p-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-taken-bg text-taken-fg">
+                        <Trophy className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <span className="block text-xs text-caption">최장 연속 달성일</span>
+                        <span className="text-xl font-extrabold tabular-nums text-foreground">
+                          {insightsQuery.data.longestStreakDays}일
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {insightsQuery.data.weakestTimeSlot && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+                    >
+                      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold">
+                          취약 시간대:{' '}
+                          {TIME_SLOT_LABELS[insightsQuery.data.weakestTimeSlot] ??
+                            insightsQuery.data.weakestTimeSlot}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed">
+                          이 시간대의 미복용 비율이 가장 높습니다. 프로필 생활 시간대 슬롯이나
+                          스케줄 알림 시각을 15~30분 조정해 보세요.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {insightsQuery.data.byTimeSlot.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-sm font-semibold text-foreground">시간대별 달성률 · 미복용률</h4>
+                      <ul className="space-y-2">
+                        {insightsQuery.data.byTimeSlot.map((slot) => {
+                          const slotRate = Math.min(100, Math.max(0, slot.adherenceRate));
+                          const isWeakest = insightsQuery.data?.weakestTimeSlot === slot.timeSlot;
+                          return (
+                            <li
+                              key={slot.timeSlot}
+                              className="rounded-xl border border-border-subtle bg-surface px-3.5 py-3"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-foreground">
+                                    {TIME_SLOT_LABELS[slot.timeSlot] ?? slot.timeSlot}
+                                  </span>
+                                  {isWeakest && (
+                                    <Badge variant="warning" className="px-2 py-0.5 text-xs">
+                                      집중 관리 필요
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                                  <span className="font-bold text-foreground">
+                                    달성률 {slot.adherenceRate.toFixed(1)}%
+                                  </span>
+                                  <span className="text-missed-fg">
+                                    미복용률 {slot.missRate.toFixed(1)}% ({slot.missedCount}/
+                                    {slot.totalCount}건)
+                                  </span>
+                                </div>
+                              </div>
+                              <progress
+                                aria-label={`${TIME_SLOT_LABELS[slot.timeSlot] ?? slot.timeSlot} 복약 달성률`}
+                                aria-valuetext={`${slot.adherenceRate.toFixed(1)}%`}
+                                value={slotRate}
+                                max={100}
+                                data-track="subtle"
+                                data-adherence-tier={getAdherenceTier(slotRate)}
+                                className="adherence-progress mt-2 block h-2.5 w-full"
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <h3 className="text-base font-bold text-foreground">약물별 복약 순응도</h3>

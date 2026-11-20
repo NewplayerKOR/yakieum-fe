@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { FamilyDashboardSection } from '@/components/intake/FamilyDashboardSection';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
 import { buttonVariants } from '@/components/ui/button';
@@ -14,11 +15,14 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
 import { CalendarPage } from '@/pages/CalendarPage';
+import { MedicalReportPage } from '@/pages/MedicalReportPage';
 import { MedicationsPage } from '@/pages/MedicationsPage';
 import { ProfilesPage } from '@/pages/ProfilesPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { RELATIONSHIP_LABELS, formatTimeForInput } from '@/services/profile.service';
 
@@ -52,7 +56,7 @@ function HomePage({
   checkedByUserName?: string | null;
 } = {}) {
   const { user } = useAuth();
-  const { selectedProfileId, selectedProfile, profileDetail } = useProfileContext();
+  const { selectedProfileId, selectedProfile, profileDetail, selectProfile } = useProfileContext();
   const [searchParams] = useSearchParams();
 
   const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
@@ -93,6 +97,11 @@ function HomePage({
           프로필 관리
         </Link>
       </section>
+
+      <FamilyDashboardSection
+        selectedProfileId={selectedProfileId}
+        onSelectProfile={(nextProfileId) => selectProfile(nextProfileId)}
+      />
 
       {selectedProfileId !== null && (
         <TodayIntakeSection
@@ -199,6 +208,41 @@ function ProfileIntakeRoutePage() {
   );
 }
 
+function ProfileMedicationsRoutePage() {
+  const { profileId } = useParams();
+  const navigate = useNavigate();
+  const { selectedProfileId, selectProfile } = useProfileContext();
+  const syncedRouteProfileIdRef = useRef<number | null>(null);
+  const hasMatchedRouteProfileRef = useRef(false);
+
+  const parsedProfileId = Number(profileId);
+  const validProfileId =
+    Number.isInteger(parsedProfileId) && parsedProfileId > 0 ? parsedProfileId : null;
+
+  useEffect(() => {
+    if (validProfileId === null) {
+      return;
+    }
+    if (syncedRouteProfileIdRef.current !== validProfileId) {
+      syncedRouteProfileIdRef.current = validProfileId;
+      hasMatchedRouteProfileRef.current = selectedProfileId === validProfileId;
+      if (selectedProfileId !== validProfileId) {
+        void selectProfile(validProfileId);
+      }
+      return;
+    }
+    if (selectedProfileId === validProfileId) {
+      hasMatchedRouteProfileRef.current = true;
+      return;
+    }
+    if (hasMatchedRouteProfileRef.current && selectedProfileId !== null) {
+      void navigate('/medications', { replace: true });
+    }
+  }, [navigate, selectProfile, selectedProfileId, validProfileId]);
+
+  return <MedicationsPage />;
+}
+
 function ProtectedShellLayout() {
   return (
     <AppShell>
@@ -213,6 +257,8 @@ export default function App() {
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Route>
       <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
 
@@ -221,8 +267,10 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/profiles/:profileId/intake-logs" element={<ProfileIntakeRoutePage />} />
+          <Route path="/profiles/:profileId/medications" element={<ProfileMedicationsRoutePage />} />
           <Route path="/medications" element={<MedicationsPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/report" element={<MedicalReportPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

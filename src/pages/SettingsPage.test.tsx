@@ -12,6 +12,7 @@ import {
 import { buildSnapshotStorageKey, writeSnapshot } from '@/lib/offline-snapshots';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
+import * as notificationService from '@/services/notification.service';
 import * as pushNotifications from '@/lib/push-notifications';
 import * as userService from '@/services/user.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
@@ -57,6 +58,17 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       pushEnabled: true,
       timezone: 'Asia/Seoul',
       createdAt: '2026-11-13T09:00:00+09:00',
+    });
+    vi.spyOn(notificationService, 'getNotificationPreferences').mockResolvedValue({
+      pushEnabled: true,
+      quietHoursEnabled: true,
+      quietStartTime: '22:00:00',
+      quietEndTime: '07:00:00',
+      receiveIntakeReminder: true,
+      receiveMissedAlert: true,
+      receiveCaregiverTakenAlert: true,
+      receiveLowStockAlert: true,
+      timezone: 'Asia/Seoul',
     });
   });
 
@@ -364,5 +376,66 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     });
     expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
     expect(deleteSpy).toHaveBeenCalledWith({});
+  });
+
+  it('알림 세부 설정에서 방해 금지 동일 시각을 차단하고 자정 경계(22:00~07:00)와 4종 수신 토글을 저장한다', async () => {
+    vi.spyOn(notificationService, 'getNotificationPreferences').mockResolvedValue({
+      pushEnabled: true,
+      quietHoursEnabled: true,
+      quietStartTime: '22:00:00',
+      quietEndTime: '22:00:00',
+      receiveIntakeReminder: true,
+      receiveMissedAlert: true,
+      receiveCaregiverTakenAlert: true,
+      receiveLowStockAlert: true,
+      timezone: 'Asia/Seoul',
+    });
+
+    const updatePrefsSpy = vi
+      .spyOn(notificationService, 'updateNotificationPreferences')
+      .mockResolvedValue({
+        pushEnabled: true,
+        quietHoursEnabled: true,
+        quietStartTime: '22:00:00',
+        quietEndTime: '07:00:00',
+        receiveIntakeReminder: true,
+        receiveMissedAlert: true,
+        receiveCaregiverTakenAlert: false,
+        receiveLowStockAlert: true,
+        timezone: 'Asia/Seoul',
+      });
+
+    renderSettings();
+
+    const savePrefsBtn = await screen.findByRole('button', { name: '알림 세부 설정 저장' });
+    fireEvent.click(savePrefsBtn);
+    expect(
+      await screen.findByText('방해 금지 시작 시각과 종료 시각은 서로 다르게 설정해 주세요.'),
+    ).toBeInTheDocument();
+    expect(updatePrefsSpy).not.toHaveBeenCalled();
+
+    // 종료 시각을 오전 7시로 변경해 자정 경계(22:00~07:00) 구성
+    const endPeriodSelect = screen.getByLabelText('방해 금지 종료 시각');
+    const endHourSelect = screen.getByLabelText('방해 금지 종료 시각 시');
+    fireEvent.change(endPeriodSelect, { target: { value: 'AM' } });
+    fireEvent.change(endHourSelect, { target: { value: '7' } });
+
+    fireEvent.click(screen.getByLabelText(/가족 대리 복약 완료 알림/));
+    fireEvent.click(savePrefsBtn);
+
+    await waitFor(() => {
+      expect(updatePrefsSpy).toHaveBeenCalledWith({
+        quietHoursEnabled: true,
+        quietStartTime: '22:00',
+        quietEndTime: '07:00',
+        receiveIntakeReminder: true,
+        receiveMissedAlert: true,
+        receiveCaregiverTakenAlert: false,
+        receiveLowStockAlert: true,
+      });
+    });
+    expect(
+      await screen.findByText('알림 세부 설정 및 방해 금지 시간이 저장되었습니다.'),
+    ).toBeInTheDocument();
   });
 });

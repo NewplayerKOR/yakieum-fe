@@ -108,3 +108,85 @@ export function getDrugDetail(itemSeq: string, profileId?: number | null): Promi
     params: profileId ? { profileId } : undefined,
   });
 }
+
+export const PILL_SHAPE_PRESETS = [
+  '원형',
+  '타원형',
+  '장방형',
+  '반원형',
+  '삼각형',
+  '사각형',
+  '마름모형',
+  '오각형',
+  '육각형',
+  '팔각형',
+  '기타',
+] as const;
+
+export const PILL_COLOR_PRESETS = [
+  '하양',
+  '노랑',
+  '주황',
+  '분홍',
+  '빨강',
+  '갈색',
+  '연두',
+  '초록',
+  '청록',
+  '파랑',
+  '남색',
+  '자주',
+  '보라',
+  '회색',
+  '검정',
+  '투명',
+] as const;
+
+export interface PillIdentifyParams {
+  shape?: string;
+  color?: string;
+  printFront?: string;
+  printBack?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface PillIdentifyItem {
+  itemSeq: string;
+  itemName: string;
+  entpName: string | null;
+  drugShape: string | null;
+  colorClass1: string | null;
+  colorClass2: string | null;
+  printFront: string | null;
+  printBack: string | null;
+  chart: string | null;
+  className: string | null;
+  itemImageUrl: string | null;
+}
+
+export function identifyPills(
+  params: PillIdentifyParams,
+): Promise<PageResponse<PillIdentifyItem>> {
+  const shape = params.shape?.trim() || undefined;
+  const color = params.color?.trim() || undefined;
+  const printFront = params.printFront?.trim() || undefined;
+  const printBack = params.printBack?.trim() || undefined;
+
+  if (!shape && !color && !printFront && !printBack) {
+    return Promise.reject(
+      new Error('모양, 색상, 앞면 각인, 뒷면 각인 중 최소 1개 이상 입력해 주세요.'),
+    );
+  }
+
+  return apiGet<PageResponse<PillIdentifyItem>>('/v1/drugs/identify', {
+    params: {
+      ...(shape ? { shape } : {}),
+      ...(color ? { color } : {}),
+      ...(printFront ? { printFront } : {}),
+      ...(printBack ? { printBack } : {}),
+      page: params.page ?? 0,
+      size: params.size ?? 20,
+    },
+  });
+}

@@ -1,6 +1,6 @@
 import { apiGet } from '@/lib/api-client';
 import { getLocalDateString } from '@/services/intake.service';
-import type { DailyCalendarBadge } from '@/types/enums';
+import type { DailyCalendarBadge, TimeSlot } from '@/types/enums';
 
 export interface CalendarDaySummary {
   date: string;
@@ -193,5 +193,38 @@ export function getAdherenceStatistics(
 ): Promise<AdherenceStatisticsResponse> {
   return apiGet<AdherenceStatisticsResponse>(`/v1/profiles/${profileId}/statistics/adherence`, {
     params: { startDate, endDate },
+  });
+}
+
+export interface TimeSlotInsight {
+  timeSlot: TimeSlot;
+  totalCount: number;
+  takenCount: number;
+  missedCount: number;
+  skippedCount: number;
+  adherenceRate: number;
+  missRate: number;
+}
+
+export interface AdherenceInsightsResponse {
+  profileId: number;
+  startDate: string;
+  endDate: string;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  weakestTimeSlot: TimeSlot | null;
+  byTimeSlot: TimeSlotInsight[];
+}
+
+export function getAdherenceInsights(
+  profileId: number,
+  startDate?: string,
+  endDate?: string,
+): Promise<AdherenceInsightsResponse> {
+  return apiGet<AdherenceInsightsResponse>(`/v1/profiles/${profileId}/statistics/insights`, {
+    params: {
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
+    },
   });
 }

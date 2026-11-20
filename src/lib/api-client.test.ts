@@ -1,12 +1,14 @@
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, ErrorCode, TransientErrorCode } from '@/types/error-codes';
+import { ApiError, ErrorCode, RATE_LIMIT_ERROR_CODE, TransientErrorCode } from '@/types/error-codes';
 import {
   DEFAULT_API_TIMEOUT_MS,
   apiClient,
   apiGet,
+  apiPost,
   isExplicitAuthError,
   isTransientNetworkOrServerError,
+  parseRetryAfterSeconds,
 } from './api-client';
 import {
   clearAccessToken,
@@ -291,5 +293,50 @@ describe('apiClient 공통 클라이언트 및 토큰 재발급', () => {
         new ApiError({ status: 503, code: TransientErrorCode.HTTP_503, message: '503' }),
       ),
     ).toBe(false);
+  });
+
+  it('429 COMMON_TOO_MANY_REQUESTS 응답의 Retry-After 헤더(초·HTTP-date)를 파싱하고 password-reset 경로는 refresh를 건너뛴다', async () => {
+    expect(parseRetryAfterSeconds('60')).toBe(60);
+    expect(parseRetryAfterSeconds('Wed, 19 Nov 2026 12:01:00 GMT', Date.parse('Wed, 19 Nov 2026 12:00:30 GMT'))).toBe(30);
+    expect(parseRetryAfterSeconds('invalid')).toBeNull();
+
+    let refreshCalled = false;
+    apiClient.defaults.adapter = async (config) => {
+      if (config.url?.includes('/v1/auth/refresh')) {
+        refreshCalled = true;
+      }
+      if (config.url?.includes('/v1/auth/password-reset/confirm')) {
+        throw createAxiosError(config, 401, ErrorCode.AUTH_UNAUTHORIZED, 'unauthorized');
+      }
+      const headers = new AxiosHeaders({ 'Retry-After': '42' });
+      throw new AxiosError(
+        'Too Many Requests',
+        'ERR_BAD_REQUEST',
+        config,
+        {},
+        {
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers,
+          config,
+          data: {
+            success: false,
+            code: RATE_LIMIT_ERROR_CODE,
+            message: '요청 한도 초과',
+          },
+        },
+      );
+    };
+
+    const rateErr = await apiGet('/v1/drugs/search').catch((err) => err);
+    expect(rateErr).toBeInstanceOf(ApiError);
+    expect((rateErr as ApiError).status).toBe(429);
+    expect((rateErr as ApiError).code).toBe(RATE_LIMIT_ERROR_CODE);
+    expect((rateErr as ApiError).retryAfterSeconds).toBe(42);
+
+    await expect(
+      apiPost('/v1/auth/password-reset/confirm', { token: 't', newPassword: 'Password123!' }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(refreshCalled).toBe(false);
   });
 });

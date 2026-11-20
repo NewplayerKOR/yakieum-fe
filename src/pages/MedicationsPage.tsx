@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  Camera,
   CheckCircle2,
   Edit3,
+  FileText,
+  PackagePlus,
   Plus,
   Search,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchModal } from '@/components/medications/DrugSearchModal';
 import { MedicationImage } from '@/components/medications/MedicationImage';
@@ -17,11 +21,13 @@ import {
   WARNING_CONSULTATION_NOTICE,
 } from '@/components/medications/ConsultationNoticeBanner';
 import { MedicationFormModal } from '@/components/medications/MedicationFormModal';
+import { MedicationRefillModal } from '@/components/medications/MedicationRefillModal';
 import { PrescriptionDurCheckModal } from '@/components/medications/PrescriptionDurCheckModal';
+import { PrescriptionOcrModal } from '@/components/medications/PrescriptionOcrModal';
 import { WarningBadges, resolveWarningSeverity } from '@/components/medications/WarningBadges';
 import { ScheduleSection } from '@/components/schedules/ScheduleSection';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { useOptionalAuth } from '@/lib/auth';
@@ -49,7 +55,9 @@ export function MedicationsPage() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [durCheckOpen, setDurCheckOpen] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [refillTarget, setRefillTarget] = useState<Medication | null>(null);
   const [selectedDrug, setSelectedDrug] = useState<DrugDetail | null>(null);
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
   const [detailTarget, setDetailTarget] = useState<DrugDetail | null>(null);
@@ -156,6 +164,7 @@ export function MedicationsPage() {
       queryClient.invalidateQueries({ queryKey: ['intake-logs', selectedProfileId] }),
       queryClient.invalidateQueries({ queryKey: ['statistics', selectedProfileId] }),
       queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
     ]);
   };
 
@@ -293,12 +302,20 @@ export function MedicationsPage() {
 
         {selectedProfileId !== null && (
           <div className="flex flex-wrap gap-2">
+            <Link to="/report" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <FileText className="h-4 w-4 text-icon-brand" aria-hidden="true" />
+              진료 요약 리포트
+            </Link>
             <Button variant="outline" onClick={() => setDurCheckOpen(true)}>
               <ShieldCheck className="h-4 w-4 text-icon-brand" aria-hidden="true" />
               처방전 DUR 사전 점검
             </Button>
             {canEdit && (
               <>
+                <Button variant="outline" onClick={() => setOcrOpen(true)}>
+                  <Camera className="h-4 w-4 text-icon-brand" aria-hidden="true" />
+                  처방전 OCR 등록
+                </Button>
                 <Button variant="secondary" onClick={() => setSearchOpen(true)}>
                   <Search className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
                   의약품 검색 등록
@@ -528,11 +545,31 @@ export function MedicationsPage() {
                               1회 {med.dosageAmount}
                               {DOSAGE_UNIT_LABELS[med.dosageUnit]}
                             </Badge>
+                            {med.prn && <Badge variant="info">필요시 복용(PRN)</Badge>}
+                            {med.daysRemaining != null && (
+                              <Badge
+                                variant={med.daysRemaining <= 3 ? 'danger' : 'warning'}
+                                data-testid={`depletion-badge-${med.medicationId}`}
+                              >
+                                소진 D-{med.daysRemaining}
+                                {med.estimatedDepletionDate
+                                  ? ` (${med.estimatedDepletionDate})`
+                                  : ''}
+                              </Badge>
+                            )}
                           </div>
                           <CardDescription className="break-words">
                             {med.drugInfo ? med.drugInfo.itemName : '수기 등록 약물/영양제'}
                             {med.remainingQuantity !== null &&
                               ` · 잔여 ${med.remainingQuantity}${DOSAGE_UNIT_LABELS[med.dosageUnit]}`}
+                            {med.prn &&
+                              (med.minIntervalHours || med.maxDailyDoses) &&
+                              ` · ${[
+                                med.minIntervalHours ? `최소 ${med.minIntervalHours}시간 간격` : null,
+                                med.maxDailyDoses ? `1일 최대 ${med.maxDailyDoses}회` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(', ')}`}
                           </CardDescription>
                           {med.instructionsMemo && (
                             <p className="text-sm text-foreground break-words">
@@ -543,6 +580,14 @@ export function MedicationsPage() {
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRefillTarget(med)}
+                        >
+                          <PackagePlus className="h-4 w-4 text-icon-brand" aria-hidden="true" />
+                          {canEdit ? '리필' : '리필 이력'}
+                        </Button>
                         {med.drugInfo?.itemSeq && (
                           <Button
                             variant="outline"
@@ -610,14 +655,49 @@ export function MedicationsPage() {
       />
 
       {selectedProfileId !== null && (
-        <MedicationFormModal
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          profileId={selectedProfileId}
-          selectedDrug={selectedDrug}
-          editingMedication={editingMedication}
-          onSaved={(saved, isNew) => void handleSaved(saved, isNew)}
-        />
+        <>
+          <MedicationFormModal
+            open={formOpen}
+            onOpenChange={setFormOpen}
+            profileId={selectedProfileId}
+            selectedDrug={selectedDrug}
+            editingMedication={editingMedication}
+            onSaved={(saved, isNew) => void handleSaved(saved, isNew)}
+          />
+
+          <MedicationRefillModal
+            open={refillTarget !== null}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) {
+                setRefillTarget(null);
+              }
+            }}
+            profileId={selectedProfileId}
+            medication={refillTarget}
+            canEdit={canEdit}
+          />
+
+          <PrescriptionOcrModal
+            open={ocrOpen}
+            onOpenChange={setOcrOpen}
+            profileId={selectedProfileId}
+            onRegistered={async ({ medicationCount, scheduleCount, failedNames }) => {
+              await invalidateMedicationDependents();
+              setRecentCreatedState(null);
+              if (failedNames.length > 0) {
+                setFeedback({
+                  type: 'error',
+                  text: `OCR 초안 ${medicationCount}개 약물(스케줄 ${scheduleCount}건)을 등록했으나 일부(${failedNames.join(', ')}) 저장에 실패했습니다.`,
+                });
+              } else {
+                setFeedback({
+                  type: 'success',
+                  text: `처방전 OCR 약물 ${medicationCount}개와 스케줄 ${scheduleCount}건을 일괄 등록했습니다.`,
+                });
+              }
+            }}
+          />
+        </>
       )}
 
       <Dialog

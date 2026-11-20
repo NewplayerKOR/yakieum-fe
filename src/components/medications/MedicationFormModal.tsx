@@ -37,6 +37,14 @@ const optionalNonNegativeNumber = z.preprocess((value) => {
   return Number(value);
 }, z.number().min(0, '0 이상이어야 합니다.').optional());
 
+const optionalBoundedInt = (min: number, max: number, label: string) =>
+  z.preprocess((value) => {
+    if (value === '' || value === null || value === undefined) {
+      return undefined;
+    }
+    return Number(value);
+  }, z.number().int(`${label}은 정수로 입력해 주세요.`).min(min, `${label}은 ${min} 이상이어야 합니다.`).max(max, `${label}은 ${max} 이하로 입력해 주세요.`).optional());
+
 const medicationSchema = z.object({
   displayName: z
     .string()
@@ -61,6 +69,9 @@ const medicationSchema = z.object({
   totalQuantity: optionalNonNegativeNumber,
   remainingQuantity: optionalNonNegativeNumber,
   instructionsMemo: z.string().max(500, '메모는 500자 이하로 입력해 주세요.').optional(),
+  prn: z.boolean().default(false),
+  minIntervalHours: optionalBoundedInt(1, 72, '최소 복용 간격'),
+  maxDailyDoses: optionalBoundedInt(1, 24, '1일 최대 복용 횟수'),
 });
 
 type MedicationFormInput = z.input<typeof medicationSchema>;
@@ -111,10 +122,14 @@ export function MedicationFormModal({
       totalQuantity: '',
       remainingQuantity: '',
       instructionsMemo: '',
+      prn: false,
+      minIntervalHours: '',
+      maxDailyDoses: '',
     },
   });
 
   const watchedGroupName = useWatch({ control, name: 'groupName' }) ?? '';
+  const watchedPrn = useWatch({ control, name: 'prn' }) ?? false;
 
   const groupSuggestions = useMemo(() => {
     const existing = groupsQuery.data ?? [];
@@ -131,6 +146,9 @@ export function MedicationFormModal({
         totalQuantity: editingMedication.totalQuantity ?? '',
         remainingQuantity: editingMedication.remainingQuantity ?? '',
         instructionsMemo: editingMedication.instructionsMemo ?? '',
+        prn: Boolean(editingMedication.prn),
+        minIntervalHours: editingMedication.minIntervalHours ?? '',
+        maxDailyDoses: editingMedication.maxDailyDoses ?? '',
       });
     } else if (selectedDrug) {
       reset({
@@ -141,6 +159,9 @@ export function MedicationFormModal({
         totalQuantity: '',
         remainingQuantity: '',
         instructionsMemo: '',
+        prn: false,
+        minIntervalHours: '',
+        maxDailyDoses: '',
       });
     } else {
       reset({
@@ -151,6 +172,9 @@ export function MedicationFormModal({
         totalQuantity: '',
         remainingQuantity: '',
         instructionsMemo: '',
+        prn: false,
+        minIntervalHours: '',
+        maxDailyDoses: '',
       });
     }
   }, [editingMedication, open, reset, selectedDrug]);
@@ -187,6 +211,9 @@ export function MedicationFormModal({
             instructionsMemo: values.instructionsMemo?.trim()
               ? values.instructionsMemo.trim()
               : null,
+            prn: values.prn,
+            minIntervalHours: values.prn ? (values.minIntervalHours ?? null) : null,
+            maxDailyDoses: values.prn ? (values.maxDailyDoses ?? null) : null,
           },
         );
         await Promise.all([
@@ -195,6 +222,7 @@ export function MedicationFormModal({
           queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
           queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
           queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+          queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
         ]);
         onSaved(updated, false);
       } else {
@@ -209,6 +237,9 @@ export function MedicationFormModal({
           instructionsMemo: values.instructionsMemo?.trim()
             ? values.instructionsMemo.trim()
             : null,
+          prn: values.prn,
+          minIntervalHours: values.prn ? (values.minIntervalHours ?? null) : null,
+          maxDailyDoses: values.prn ? (values.maxDailyDoses ?? null) : null,
         });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
@@ -216,6 +247,7 @@ export function MedicationFormModal({
           queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
           queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
           queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+          queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
         ]);
         onSaved(created, true);
       }
@@ -451,6 +483,74 @@ export function MedicationFormModal({
               </p>
             )}
           </div>
+        </div>
+
+        <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/50 p-3.5">
+          <label
+            htmlFor="med-prn"
+            className="flex min-h-11 cursor-pointer items-center justify-between gap-3"
+          >
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <span className="block text-sm font-semibold text-foreground">
+                필요시 복용(PRN) 약물
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                진통제·해열제처럼 증상이 있을 때만 복용하는 약물이라면 켜고 안전 간격을 설정하세요.
+              </span>
+            </div>
+            <input
+              id="med-prn"
+              type="checkbox"
+              className="h-5 w-5 shrink-0 cursor-pointer"
+              {...register('prn')}
+            />
+          </label>
+
+          {watchedPrn && (
+            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="med-min-interval">최소 복용 간격 (시간, 1~72)</Label>
+                <Input
+                  id="med-min-interval"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={72}
+                  step={1}
+                  placeholder="예: 4"
+                  aria-invalid={Boolean(errors.minIntervalHours)}
+                  aria-describedby={errors.minIntervalHours ? 'med-min-interval-error' : undefined}
+                  {...register('minIntervalHours')}
+                />
+                {errors.minIntervalHours && (
+                  <p id="med-min-interval-error" className="text-sm font-medium text-missed-fg">
+                    {errors.minIntervalHours.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="med-max-daily">1일 최대 복용 횟수 (1~24)</Label>
+                <Input
+                  id="med-max-daily"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={24}
+                  step={1}
+                  placeholder="예: 4"
+                  aria-invalid={Boolean(errors.maxDailyDoses)}
+                  aria-describedby={errors.maxDailyDoses ? 'med-max-daily-error' : undefined}
+                  {...register('maxDailyDoses')}
+                />
+                {errors.maxDailyDoses && (
+                  <p id="med-max-daily-error" className="text-sm font-medium text-missed-fg">
+                    {errors.maxDailyDoses.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">

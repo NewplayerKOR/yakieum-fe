@@ -1,8 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
+import { Download, FileText } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { AdherenceStatsSection } from '@/components/calendar/AdherenceStatsSection';
+import { IntakeExportModal } from '@/components/calendar/IntakeExportModal';
 import { MonthlyCalendarCard } from '@/components/calendar/MonthlyCalendarCard';
 import { SelectedDateLogsCard } from '@/components/calendar/SelectedDateLogsCard';
+import { SymptomLogSection } from '@/components/symptoms/SymptomLogSection';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
@@ -22,6 +27,7 @@ export function CalendarPage() {
     month: initialAnchor.month,
   });
   const [selectedDate, setSelectedDate] = useState(initialAnchor.todayKey);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const canEdit = selectedProfile ? selectedProfile.myRole !== 'VIEWER' : false;
 
@@ -63,13 +69,33 @@ export function CalendarPage() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">월간 복약 캘린더 · 통계</h1>
-        <p className="text-sm text-muted-foreground">
-          {selectedProfile
-            ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 일별 복약 달성 현황과 기간별 순응도`
-            : '일자별 복약 달성 현황과 기간별·약물별 복약 순응도를 확인합니다.'}
-        </p>
+      <section className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">월간 복약 캘린더 · 통계</h1>
+          <p className="text-sm text-muted-foreground">
+            {selectedProfile
+              ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 일별 복약 달성 현황과 기간별 순응도`
+              : '일자별 복약 달성 현황과 기간별·약물별 복약 순응도를 확인합니다.'}
+          </p>
+        </div>
+
+        {selectedProfileId !== null && (
+          <div className="flex flex-wrap gap-2">
+            <Link to="/report" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <FileText className="h-4 w-4 text-icon-brand" aria-hidden="true" />
+              진료 요약 리포트
+            </Link>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setExportOpen(true)}
+            >
+              <Download className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
+              복약 이력 백업
+            </Button>
+          </div>
+        )}
       </section>
 
       {selectedProfile?.myRole === 'VIEWER' && (
@@ -115,6 +141,15 @@ export function CalendarPage() {
             profileId={selectedProfileId}
             calendarYear={viewPeriod.year}
             calendarMonth={viewPeriod.month}
+            todayKey={initialAnchor.todayKey}
+          />
+
+          <SymptomLogSection profileId={selectedProfileId} canEdit={canEdit} />
+
+          <IntakeExportModal
+            open={exportOpen}
+            onOpenChange={setExportOpen}
+            profileId={selectedProfileId}
             todayKey={initialAnchor.todayKey}
           />
         </>

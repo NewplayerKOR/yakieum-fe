@@ -1,8 +1,12 @@
-import { QueryClientContext } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, Pill, Settings, WifiOff } from 'lucide-react';
-import { useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { QueryClientContext, useQuery } from '@tanstack/react-query';
+import { Bell, CalendarDays, CheckCircle2, Pill, Settings, WifiOff } from 'lucide-react';
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import {
+  NOTIFICATION_DRAWER_ID,
+  NotificationDrawer,
+} from '@/components/layout/NotificationDrawer';
 import { ProfileSwitcher } from '@/components/layout/ProfileSwitcher';
 import { useOptionalAuth } from '@/lib/auth';
 import {
@@ -15,6 +19,7 @@ import {
   subscribeSnapshotFallback,
 } from '@/lib/offline-snapshots';
 import { cn } from '@/lib/utils';
+import * as notificationService from '@/services/notification.service';
 
 const OFFLINE_BANNER_MESSAGE =
   '오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다';
@@ -39,8 +44,49 @@ const NAV_ITEMS = [
   { to: '/settings', label: '설정', Icon: Settings, end: false },
 ];
 
+function NotificationBellControl({ enabled }: { enabled: boolean }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const unreadQuery = useQuery({
+    queryKey: ['notifications', 'unread-summary'],
+    queryFn: () => notificationService.getNotifications({ unreadOnly: true, page: 0, size: 1 }),
+    enabled,
+    staleTime: 30_000,
+  });
+
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+  const badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-controls={NOTIFICATION_DRAWER_ID}
+        aria-expanded={drawerOpen}
+        aria-label={
+          unreadCount > 0 ? `알림 이력함 열기 (미읽음 ${badgeLabel}건)` : '알림 이력함 열기'
+        }
+        onClick={() => setDrawerOpen((prev) => !prev)}
+        className="relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-surface text-icon transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <Bell className="h-5 w-5" aria-hidden="true" />
+        {unreadCount > 0 && (
+          <span
+            data-testid="notification-unread-badge"
+            className="absolute -top-1 -right-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-missed-fg px-1 text-[11px] leading-none font-bold text-surface tabular-nums"
+          >
+            {badgeLabel}
+          </span>
+        )}
+      </button>
+
+      <NotificationDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
+    </>
+  );
+}
+
 /**
- * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 연결 상태 배너 + 모바일 하단 탭 바 공통 셸
+ * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 알림 이력함 + 연결 상태 배너 + 모바일 하단 탭 바 공통 셸
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const queryClient = useContext(QueryClientContext);
@@ -68,12 +114,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-canvas text-foreground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-xl focus:border focus:border-primary focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-primary"
+        className="sr-only print:hidden focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-xl focus:border focus:border-primary focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-primary"
       >
         본문으로 건너뛰기
       </a>
 
-      <header className="safe-header-padding sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
+      <header className="safe-header-padding sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm print:hidden">
         <div className="mx-auto flex min-h-16 max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
           <div className="flex shrink-0 items-center gap-4">
             <NavLink
@@ -119,6 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
             <ProfileSwitcher />
+            {queryClient && <NotificationBellControl enabled={Boolean(auth?.user ?? true)} />}
             <ThemeToggle compact />
           </div>
         </div>
@@ -146,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="모바일 하단 메뉴"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface/95 backdrop-blur-sm md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface/95 backdrop-blur-sm md:hidden print:hidden"
         style={{
           paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
           paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',

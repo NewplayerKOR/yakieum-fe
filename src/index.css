@@ -546,3 +546,109 @@ dialog[open]:where(:not([data-closing]))::backdrop {
     border: 1px solid CanvasText;
   }
 }
+
+/* 네이티브 <dialog> 기반 인앱 알림 슬라이드 드로어 (오른쪽 정렬, 100svh) */
+dialog.notification-drawer-dialog {
+  inset: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  width: min(26rem, 92dvw);
+  max-width: none;
+  height: 100svh;
+  max-height: 100svh;
+  border: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.notification-drawer-dialog {
+    transform: translateX(100%);
+  }
+
+  dialog.notification-drawer-dialog[open]:where(:not([data-closing])) {
+    transform: translateX(0);
+
+    @starting-style {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* 접근성 준수 탭 선택 언더라인 (Forced Colors 모드 대응: box-shadow 대신 border 사용) */
+.pill-search-tab {
+  position: relative;
+}
+
+.pill-search-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0.75rem;
+  inset-block-end: 0;
+  border-block-end: 3px solid var(--brand-primary);
+  border-radius: 9999px;
+}
+
+@media (forced-colors: active) {
+  .pill-search-tab[aria-selected='true']::after {
+    border-block-end-color: Highlight;
+  }
+}
+
+/* 병원·약국 진료 요약 리포트 인쇄 전용 라이트 강제 스타일 (다크 모드에서도 선명한 가독성 보장) */
+@media print {
+  :root,
+  html,
+  body,
+  .medical-report-print-area {
+    color-scheme: light !important;
+    --bg-canvas: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f8fafc;
+    --text-primary: #111827;
+    --text-secondary: #374151;
+    --text-muted: #4b5563;
+    --border-subtle: #cbd5e1;
+    --border-default: #94a3b8;
+    --brand-primary: #0f766e;
+    --brand-sage-bg: #ecfdf5;
+    --brand-sage-fg: #065f46;
+    --brand-sage-border: #a7f3d0;
+    --status-taken-bg: #ecfdf5;
+    --status-taken-fg: #065f46;
+    --status-taken-border: #6ee7b7;
+    --status-pending-bg: #fffbeb;
+    --status-pending-fg: #92400e;
+    --status-pending-border: #fcd34d;
+    --status-missed-bg: #fef2f2;
+    --status-missed-fg: #991b1b;
+    --status-missed-border: #fca5a5;
+    --status-skipped-bg: #f1f5f9;
+    --status-skipped-fg: #334155;
+    --status-skipped-border: #cbd5e1;
+    --severity-danger-bg: #fef2f2;
+    --severity-danger-fg: #991b1b;
+    --severity-danger-border: #ef4444;
+    --severity-warning-bg: #fff7ed;
+    --severity-warning-fg: #9a3412;
+    --severity-warning-border: #ea580c;
+    --severity-info-bg: #eff6ff;
+    --severity-info-fg: #1e40af;
+    --severity-info-border: #2563eb;
+    background-color: #ffffff !important;
+    color: #111827 !important;
+    accent-color: #0f766e !important;
+  }
+
+  .medical-report-print-area {
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

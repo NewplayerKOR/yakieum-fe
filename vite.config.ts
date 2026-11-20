@@ -12,10 +12,13 @@ export default defineConfig({
     },
   },
   server: {
+    host: true,
+    port: 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true,
+        // 브라우저의 Host와 Origin(localhost:5173)을 일치시켜 Spring CorsFilter가 Same-Origin으로 인식하도록 유지
+        changeOrigin: false,
       },
     },
   },

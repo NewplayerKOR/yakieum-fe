@@ -1,9 +1,18 @@
-import { EXTENDED_API_TIMEOUT_MS, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
+import {
+  EXTENDED_API_TIMEOUT_MS,
+  OCR_API_TIMEOUT_MS,
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+} from '@/lib/api-client';
 import type { DrugWarning } from '@/services/drug.service';
-import type { DosageUnit, DrugWarningType, WarningSeverity } from '@/types/enums';
+import type { DosageUnit, DrugWarningType, TimeSlot, WarningSeverity } from '@/types/enums';
 
 export const MAX_DUR_CHECK_ITEMS = 20;
 export const MAX_GROUP_NAME_LENGTH = 50;
+export const MAX_OCR_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+export const ALLOWED_OCR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const SUGGESTED_MEDICATION_GROUPS = [
   '고혈압약',
   '당뇨약',
@@ -34,6 +43,12 @@ export interface Medication {
   instructionsMemo: string | null;
   active: boolean;
   warnings: DrugWarning[];
+  prn?: boolean;
+  minIntervalHours?: number | null;
+  maxDailyDoses?: number | null;
+  estimatedDailyConsumption?: number | null;
+  daysRemaining?: number | null;
+  estimatedDepletionDate?: string | null;
 }
 
 export interface CreateMedicationRequest {
@@ -45,6 +60,9 @@ export interface CreateMedicationRequest {
   totalQuantity?: number | null;
   remainingQuantity?: number | null;
   instructionsMemo?: string | null;
+  prn?: boolean;
+  minIntervalHours?: number | null;
+  maxDailyDoses?: number | null;
 }
 
 export interface UpdateMedicationRequest {
@@ -56,6 +74,52 @@ export interface UpdateMedicationRequest {
   remainingQuantity?: number | null;
   instructionsMemo?: string | null;
   active?: boolean;
+  prn?: boolean;
+  minIntervalHours?: number | null;
+  maxDailyDoses?: number | null;
+}
+
+export interface CreateMedicationRefillRequest {
+  addedQuantity: number;
+  updateTotalQuantity?: boolean;
+  memo?: string | null;
+}
+
+export interface MedicationRefillLog {
+  refillLogId: number;
+  medicationId: number;
+  addedQuantity: number;
+  previousRemaining: number | null;
+  newRemaining: number;
+  daysRemaining: number | null;
+  estimatedDepletionDate: string | null;
+  recordedByUserName: string | null;
+  memo: string | null;
+  refilledAt: string;
+}
+
+export interface PrescriptionOcrMatchedDrug {
+  itemSeq: string;
+  itemName: string;
+  entpName: string | null;
+  etcOtcName: string | null;
+}
+
+export interface PrescriptionOcrDraftItem {
+  rawMedicationName: string;
+  dosageAmount: number | null;
+  dosageUnit: DosageUnit | null;
+  dailyDoseCount: number | null;
+  durationDays: number | null;
+  suggestedTimeSlots: TimeSlot[];
+  confidence: number;
+  matchedDrug: PrescriptionOcrMatchedDrug | null;
+}
+
+export interface PrescriptionOcrDraftResponse {
+  provider: string;
+  items: PrescriptionOcrDraftItem[];
+  durCheck: DurCheckResponse | null;
 }
 
 export interface DurCheckRequest {
@@ -176,5 +240,67 @@ export function checkMedicationsDur(
       includeActiveMedications: payload.includeActiveMedications ?? true,
     },
     { timeout: EXTENDED_API_TIMEOUT_MS },
+  );
+}
+
+export function refillMedication(
+  profileId: number,
+  medicationId: number,
+  payload: CreateMedicationRefillRequest,
+): Promise<MedicationRefillLog> {
+  return apiPost<MedicationRefillLog, CreateMedicationRefillRequest>(
+    `/v1/profiles/${profileId}/medications/${medicationId}/refill`,
+    {
+      addedQuantity: payload.addedQuantity,
+      updateTotalQuantity: payload.updateTotalQuantity ?? true,
+      memo: payload.memo ?? null,
+    },
+  );
+}
+
+export function getMedicationRefills(
+  profileId: number,
+  medicationId: number,
+): Promise<MedicationRefillLog[]> {
+  return apiGet<MedicationRefillLog[]>(
+    `/v1/profiles/${profileId}/medications/${medicationId}/refills`,
+  );
+}
+
+/** 처방전·약봉투 OCR 업로드 이미지의 MIME 형식과 크기(최대 10MB)를 사전 검증한다 */
+export function validateOcrImageFile(file: File): string | null {
+  if (!file || file.size <= 0) {
+    return '분석할 처방전 또는 약봉투 이미지 파일을 선택해 주세요.';
+  }
+  const normalizedType = file.type.toLowerCase();
+  if (!ALLOWED_OCR_MIME_TYPES.includes(normalizedType as (typeof ALLOWED_OCR_MIME_TYPES)[number])) {
+    return 'JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다.';
+  }
+  if (file.size > MAX_OCR_FILE_SIZE_BYTES) {
+    return '이미지 파일 크기는 최대 10MB까지 업로드할 수 있습니다.';
+  }
+  return null;
+}
+
+export function createPrescriptionOcrDraft(
+  profileId: number,
+  file: File,
+): Promise<PrescriptionOcrDraftResponse> {
+  const validationError = validateOcrImageFile(file);
+  if (validationError) {
+    return Promise.reject(new Error(validationError));
+  }
+  const formData = new FormData();
+  formData.append('file', file);
+  return apiPost<PrescriptionOcrDraftResponse, FormData>(
+    `/v1/profiles/${profileId}/medications/ocr-draft`,
+    formData,
+    {
+      timeout: OCR_API_TIMEOUT_MS,
+      headers: {
+        // apiClient 기본 application/json 헤더를 제거해 브라우저가 multipart boundary를 자동 지정하게 한다
+        'Content-Type': undefined,
+      },
+    },
   );
 }

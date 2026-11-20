@@ -4,7 +4,12 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import type { ApiErrorResponse, ApiResponse } from '@/types/api';
-import { ApiError, ErrorCode, TransientErrorCode } from '@/types/error-codes';
+import {
+  ApiError,
+  ErrorCode,
+  RATE_LIMIT_ERROR_CODE,
+  TransientErrorCode,
+} from '@/types/error-codes';
 import {
   clearAccessToken,
   getAccessToken,
@@ -15,6 +20,7 @@ import {
 
 export const DEFAULT_API_TIMEOUT_MS = 8000;
 export const EXTENDED_API_TIMEOUT_MS = 15000;
+export const OCR_API_TIMEOUT_MS = 60000;
 
 const TRANSIENT_HTTP_STATUSES = new Set([0, 502, 503, 504]);
 const TRANSIENT_NETWORK_CODES = new Set<string>([
@@ -43,7 +49,53 @@ const SKIP_REFRESH_PATHS = [
   '/v1/auth/login',
   '/v1/auth/signup',
   '/v1/auth/oauth2/',
+  '/v1/auth/password-reset/',
 ];
+
+/** HTTP Retry-After 헤더(정수 초 또는 HTTP-date)를 양의 초 단위로 파싱한다 */
+export function parseRetryAfterSeconds(rawHeader: unknown, nowMs = Date.now()): number | null {
+  if (typeof rawHeader === 'number') {
+    return Number.isFinite(rawHeader) && rawHeader > 0 ? Math.ceil(rawHeader) : null;
+  }
+  if (typeof rawHeader !== 'string') {
+    return null;
+  }
+  const trimmed = rawHeader.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const parsedSeconds = Number.parseInt(trimmed, 10);
+    return parsedSeconds > 0 ? parsedSeconds : null;
+  }
+  const parsedDateMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedDateMs)) {
+    const diffSeconds = Math.ceil((parsedDateMs - nowMs) / 1000);
+    return diffSeconds > 0 ? diffSeconds : null;
+  }
+  return null;
+}
+
+function readHeaderValue(headers: unknown, name: string): unknown {
+  if (!headers || typeof headers !== 'object') {
+    return undefined;
+  }
+  if ('get' in headers && typeof (headers as { get?: unknown }).get === 'function') {
+    const getter = (headers as { get: (key: string) => unknown }).get;
+    const found = getter.call(headers, name);
+    if (found !== undefined && found !== null) {
+      return found;
+    }
+  }
+  const record = headers as Record<string, unknown>;
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(record)) {
+    if (key.toLowerCase() === target) {
+      return value;
+    }
+  }
+  return undefined;
+}
 
 function shouldSkipRefresh(url?: string): boolean {
   if (!url) {
@@ -171,6 +223,9 @@ function toApiError(error: unknown): ApiError {
     const axiosError = error as AxiosError<ApiErrorResponse>;
     const status = axiosError.response?.status ?? 0;
     const payload = axiosError.response?.data;
+    const retryAfterSeconds = parseRetryAfterSeconds(
+      readHeaderValue(axiosError.response?.headers, 'retry-after'),
+    );
 
     if (payload && typeof payload.code === 'string') {
       return new ApiError({
@@ -179,6 +234,17 @@ function toApiError(error: unknown): ApiError {
         message: payload.message || axiosError.message,
         errors: payload.errors,
         networkCode: axiosError.code,
+        retryAfterSeconds,
+      });
+    }
+
+    if (status === 429) {
+      return new ApiError({
+        status,
+        code: RATE_LIMIT_ERROR_CODE,
+        message: axiosError.message || '요청이 너무 많습니다.',
+        networkCode: axiosError.code,
+        retryAfterSeconds,
       });
     }
 
@@ -188,6 +254,7 @@ function toApiError(error: unknown): ApiError {
       code: transientCode ?? ErrorCode.COMMON_INTERNAL_ERROR,
       message: axiosError.message || '네트워크 오류가 발생했습니다.',
       networkCode: axiosError.code,
+      retryAfterSeconds,
     });
   }
 

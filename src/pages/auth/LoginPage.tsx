@@ -150,7 +150,15 @@ export function LoginPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="login-password">비밀번호</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="login-password">비밀번호</Label>
+                  <Link
+                    to="/forgot-password"
+                    className="rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    비밀번호 찾기
+                  </Link>
+                </div>
                 <div className="relative">
                   <Input
                     id="login-password"

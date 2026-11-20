@@ -380,6 +380,60 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(batchUrl.searchParams.get('checkedByUserName')).toBe('김보호');
   });
 
+  it('v1.8.0 LOW_STOCK_ALERT 페이로드의 medicationId·daysRemaining을 파싱하고 /profiles/{profileId}/medications 딥링크로 라우팅한다', async () => {
+    const sw = loadServiceWorker();
+    const pushHandler = sw.listeners.get('push');
+    const clickHandler = sw.listeners.get('notificationclick');
+    expect(pushHandler).toBeDefined();
+    expect(clickHandler).toBeDefined();
+
+    const pushPromises: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: '약물 소진 임박 알림',
+          body: '어머니님의 [혈압약] 잔여량이 2일분 남았습니다.',
+          url: '/profiles/12/medications',
+          tag: 'low-stock-201',
+          data: {
+            type: 'LOW_STOCK_ALERT',
+            profileId: 12,
+            medicationId: 201,
+            daysRemaining: 2,
+          },
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => pushPromises.push(p),
+    });
+
+    await Promise.all(pushPromises);
+    expect(sw.showNotification).toHaveBeenCalledWith(
+      '약물 소진 임박 알림',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'LOW_STOCK_ALERT',
+          profileId: 12,
+          medicationId: 201,
+          daysRemaining: 2,
+        }),
+      }),
+    );
+
+    const lowStockData = sw.showNotification.mock.calls[0][1].data;
+    sw.matchAllMock.mockResolvedValueOnce([]);
+    const clickPromises: Promise<unknown>[] = [];
+    clickHandler!({
+      notification: { close: vi.fn(), data: lowStockData },
+      waitUntil: (p: Promise<unknown>) => clickPromises.push(p),
+    });
+    await Promise.all(clickPromises);
+
+    const openedUrl = new URL(sw.openWindowMock.mock.calls[0][0] as string);
+    expect(openedUrl.pathname).toBe('/profiles/12/medications');
+    expect(openedUrl.searchParams.get('notificationType')).toBe('LOW_STOCK_ALERT');
+    expect(openedUrl.searchParams.get('medicationId')).toBe('201');
+  });
+
   it('install·activate 시 App Shell 자산을 프리캐싱하고 이전 버전 phill-log-* 캐시를 정리한다', async () => {
     const sw = loadServiceWorker();
     sw.cacheStores.set('phill-log-app-shell-v0', new Map());

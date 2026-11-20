@@ -1484,6 +1484,453 @@ async function main() {
     },
   );
 
+  // 23. [Phase 12] 알림 세부 설정/DND (GET/PATCH /v1/notifications/preferences)
+  const prefGet = await requestApi('GET', '/v1/notifications/preferences', { token: ownerToken });
+  const prefPatchOk = await requestApi('PATCH', '/v1/notifications/preferences', {
+    token: ownerToken,
+    body: {
+      quietHoursEnabled: true,
+      quietStartTime: '22:00',
+      quietEndTime: '07:00',
+      receiveIntakeReminder: true,
+      receiveMissedAlert: true,
+      receiveCaregiverTakenAlert: false,
+      receiveLowStockAlert: true,
+    },
+  });
+  const prefPatchSameTimeFail = await requestApi('PATCH', '/v1/notifications/preferences', {
+    token: ownerToken,
+    body: {
+      quietHoursEnabled: true,
+      quietStartTime: '22:00',
+      quietEndTime: '22:00',
+    },
+  });
+  record(
+    '27. [Phase 12] 알림 세부 설정·자정 경계 DND(22:00~07:00) 수정 및 동일 시각 차단 검증',
+    prefGet.status === 200 &&
+      prefPatchOk.status === 200 &&
+      prefPatchOk.json?.data?.quietHoursEnabled === true &&
+      String(prefPatchOk.json?.data?.quietStartTime).startsWith('22:00') &&
+      String(prefPatchOk.json?.data?.quietEndTime).startsWith('07:00') &&
+      prefPatchOk.json?.data?.receiveCaregiverTakenAlert === false &&
+      prefPatchSameTimeFail.status === 400,
+    {
+      getStatus: prefGet.status,
+      patchStatus: prefPatchOk.status,
+      quietStart: prefPatchOk.json?.data?.quietStartTime,
+      quietEnd: prefPatchOk.json?.data?.quietEndTime,
+      sameTimeStatus: prefPatchSameTimeFail.status,
+      sameTimeCode: prefPatchSameTimeFail.json?.code,
+    },
+  );
+
+  // 24. [Phase 12] 인앱 알림 이력함 (조회·단건/전체 읽음) 및 sw.js LOW_STOCK_ALERT 딥링크 검증
+  const notifList = await requestApi('GET', '/v1/notifications?unreadOnly=false&page=0&size=20', {
+    token: ownerToken,
+  });
+  const notifItems = notifList.json?.data?.notifications?.content ?? [];
+  const firstNotifId = notifItems[0]?.notificationId ?? null;
+  const notifReadOne = firstNotifId
+    ? await requestApi('PATCH', `/v1/notifications/${firstNotifId}/read`, { token: ownerToken })
+    : null;
+  const notifReadAll = await requestApi('PATCH', '/v1/notifications/read-all', { token: ownerToken });
+  const parsedLowStockPush = swContext.parseWebPushPayload({
+    json: () => ({
+      title: '약물 소진 임박 알림',
+      body: '어머니QA님의 약물이 곧 소진됩니다.',
+      tag: `low-stock-${rhinitisMedId}`,
+      data: {
+        type: 'LOW_STOCK_ALERT',
+        profileId: seniorProfileId,
+        medicationId: rhinitisMedId,
+        daysRemaining: 2,
+      },
+    }),
+  });
+  const lowStockUrl = new URL(
+    swContext.resolveNotificationTargetUrl(parsedLowStockPush.data, 'http://localhost:5173'),
+  );
+  record(
+    '28. [Phase 12] 인앱 알림 이력함 조회·단건/전체 읽음 및 sw.js LOW_STOCK_ALERT 딥링크 검증',
+    notifList.status === 200 &&
+      typeof notifList.json?.data?.unreadCount === 'number' &&
+      Array.isArray(notifItems) &&
+      (firstNotifId === null || (notifReadOne?.status === 200 && notifReadOne?.json?.data?.read === true)) &&
+      notifReadAll.status === 200 &&
+      typeof notifReadAll.json?.data?.updatedCount === 'number' &&
+      lowStockUrl.pathname === `/profiles/${seniorProfileId}/medications` &&
+      lowStockUrl.searchParams.get('notificationType') === 'LOW_STOCK_ALERT',
+    {
+      listStatus: notifList.status,
+      unreadCount: notifList.json?.data?.unreadCount,
+      itemCount: notifItems.length,
+      readOneStatus: notifReadOne?.status ?? 'skipped-empty',
+      readAllUpdated: notifReadAll.json?.data?.updatedCount,
+      lowStockUrl: lowStockUrl.pathname + lowStockUrl.search,
+    },
+  );
+
+  // 25. [Phase 12] 가족 전체 오늘 대시보드 (GET /v1/dashboard/today)
+  const familyDashboard = await requestApi('GET', `/v1/dashboard/today?date=${today}`, {
+    token: ownerToken,
+  });
+  const dashProfiles = familyDashboard.json?.data?.profiles ?? [];
+  const dashSenior = dashProfiles.find((p) => p.profileId === seniorProfileId);
+  record(
+    '29. [Phase 12] 가족 전체 오늘 대시보드 (GET /v1/dashboard/today) 집계 및 프로필 요약 검증',
+    familyDashboard.status === 200 &&
+      Number(familyDashboard.json?.data?.totalProfiles) >= 2 &&
+      Boolean(dashSenior) &&
+      typeof dashSenior?.adherenceRate === 'number' &&
+      typeof dashSenior?.lowStockMedicationCount === 'number',
+    {
+      totalProfiles: familyDashboard.json?.data?.totalProfiles,
+      totalPendingCount: familyDashboard.json?.data?.totalPendingCount,
+      seniorAdherenceRate: dashSenior?.adherenceRate ?? null,
+      seniorLowStockCount: dashSenior?.lowStockMedicationCount ?? null,
+    },
+  );
+
+  // 26. [Phase 12] PRN 약물 등록 -> 1차 기록 -> 409 안전 가드 -> force:true -> 목록 -> 삭제(수량 복원)
+  const prnMedCreate = await requestApi('POST', `/v1/profiles/${seniorProfileId}/medications`, {
+    token: ownerToken,
+    body: {
+      displayName: 'QA두통PRN약',
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 10,
+      remainingQuantity: 10,
+      prn: true,
+      minIntervalHours: 4,
+      maxDailyDoses: 3,
+    },
+  });
+  const prnMedId = prnMedCreate.json?.data?.medicationId;
+  const prnFirstLog = prnMedId
+    ? await requestApi('POST', `/v1/profiles/${seniorProfileId}/intake-logs/prn`, {
+        token: ownerToken,
+        body: { medicationId: prnMedId, dosageAmount: 1, note: '1차 두통 복용', force: false },
+      })
+    : null;
+  const prnGuardBlocked = prnMedId
+    ? await requestApi('POST', `/v1/profiles/${seniorProfileId}/intake-logs/prn`, {
+        token: ownerToken,
+        body: { medicationId: prnMedId, dosageAmount: 1, note: '간격 미달 시도', force: false },
+      })
+    : null;
+  const prnForceOk = prnMedId
+    ? await requestApi('POST', `/v1/profiles/${seniorProfileId}/intake-logs/prn`, {
+        token: ownerToken,
+        body: { medicationId: prnMedId, dosageAmount: 1, note: '강제 확인 복용', force: true },
+      })
+    : null;
+  const prnListRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs/prn?startDate=${today}&endDate=${today}`,
+    { token: ownerToken },
+  );
+  const prnForceLogId = prnForceOk?.json?.data?.prnLogId;
+  const prnDeleteRes = prnForceLogId
+    ? await requestApi('DELETE', `/v1/profiles/${seniorProfileId}/intake-logs/prn/${prnForceLogId}`, {
+        token: ownerToken,
+      })
+    : null;
+  const prnMedAfterDelete = prnMedId
+    ? await requestApi('GET', `/v1/profiles/${seniorProfileId}/medications/${prnMedId}`, {
+        token: ownerToken,
+      })
+    : null;
+  record(
+    '30. [Phase 12] PRN 등록->기록->409(PRN_SAFETY_GUARD_TRIGGERED)->force:true->삭제(수량 복원) 검증',
+    prnMedCreate.status === 201 &&
+      prnMedCreate.json?.data?.prn === true &&
+      prnFirstLog?.status === 201 &&
+      Number(prnFirstLog?.json?.data?.remainingQuantity) === 9 &&
+      prnGuardBlocked?.status === 409 &&
+      prnGuardBlocked?.json?.code === 'PRN_SAFETY_GUARD_TRIGGERED' &&
+      prnForceOk?.status === 201 &&
+      prnForceOk?.json?.data?.safetyOverride === true &&
+      Number(prnForceOk?.json?.data?.remainingQuantity) === 8 &&
+      prnListRes.status === 200 &&
+      (prnListRes.json?.data ?? []).filter((item) => item.medicationId === prnMedId).length >= 2 &&
+      prnDeleteRes?.status === 200 &&
+      Number(prnMedAfterDelete?.json?.data?.remainingQuantity) === 9,
+    {
+      prnMedId,
+      firstRemaining: prnFirstLog?.json?.data?.remainingQuantity,
+      guardStatus: prnGuardBlocked?.status,
+      guardCode: prnGuardBlocked?.json?.code,
+      forceSafetyOverride: prnForceOk?.json?.data?.safetyOverride,
+      forceRemaining: prnForceOk?.json?.data?.remainingQuantity,
+      deleteStatus: prnDeleteRes?.status,
+      restoredRemaining: prnMedAfterDelete?.json?.data?.remainingQuantity,
+    },
+  );
+
+  // 27. [Phase 12] 약물 리필 등록·이력 조회·소진 D-Day (daysRemaining) 검증
+  const medBeforeRefill = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}`,
+    { token: ownerToken },
+  );
+  const beforeRefillQty = Number(medBeforeRefill.json?.data?.remainingQuantity ?? 0);
+  const refillCreate = await requestApi(
+    'POST',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}/refill`,
+    {
+      token: ownerToken,
+      body: { addedQuantity: 10, updateTotalQuantity: true, memo: 'QA 약국 재처방 리필' },
+    },
+  );
+  const refillLogs = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}/refills`,
+    { token: ownerToken },
+  );
+  const medAfterRefill = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/medications/${rhinitisMedId}`,
+    { token: ownerToken },
+  );
+  record(
+    '31. [Phase 12] 약물 리필 등록·이력 조회 및 소진 D-Day(daysRemaining) 산출 검증',
+    refillCreate.status === 201 &&
+      Number(refillCreate.json?.data?.addedQuantity) === 10 &&
+      refillLogs.status === 200 &&
+      Array.isArray(refillLogs.json?.data) &&
+      refillLogs.json.data.length >= 1 &&
+      medAfterRefill.status === 200 &&
+      Number(medAfterRefill.json?.data?.remainingQuantity) === beforeRefillQty + 10 &&
+      typeof medAfterRefill.json?.data?.daysRemaining === 'number',
+    {
+      beforeRefillQty,
+      afterRefillQty: medAfterRefill.json?.data?.remainingQuantity,
+      refillHistoryCount: refillLogs.json?.data?.length,
+      daysRemaining: medAfterRefill.json?.data?.daysRemaining,
+      estimatedDepletionDate: medAfterRefill.json?.data?.estimatedDepletionDate,
+    },
+  );
+
+  // 28. [Phase 12] 복약 이상반응·증상 메모 CRUD (POST/GET/PATCH/DELETE .../symptoms)
+  const symptomCreate = await requestApi('POST', `/v1/profiles/${seniorProfileId}/symptoms`, {
+    token: ownerToken,
+    body: {
+      medicationId: rhinitisMedId,
+      occurredAt: new Date().toISOString(),
+      severity: 'MILD',
+      symptoms: ['속쓰림', '졸림'],
+      memo: '식후 복용 후 가벼운 졸림',
+    },
+  });
+  const symptomLogId = symptomCreate.json?.data?.symptomLogId;
+  const symptomList = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/symptoms?startDate=${today}&endDate=${today}&page=0&size=10`,
+    { token: ownerToken },
+  );
+  const symptomUpdate = symptomLogId
+    ? await requestApi('PATCH', `/v1/profiles/${seniorProfileId}/symptoms/${symptomLogId}`, {
+        token: ownerToken,
+        body: { severity: 'MODERATE', symptoms: ['속쓰림', '어지러움'], memo: '증상 메모 수정' },
+      })
+    : null;
+  const symptomDelete = symptomLogId
+    ? await requestApi('DELETE', `/v1/profiles/${seniorProfileId}/symptoms/${symptomLogId}`, {
+        token: ownerToken,
+      })
+    : null;
+  record(
+    '32. [Phase 12] 복약 이상반응·증상 메모 CRUD (POST/GET/PATCH/DELETE .../symptoms) 검증',
+    symptomCreate.status === 201 &&
+      Boolean(symptomLogId) &&
+      symptomList.status === 200 &&
+      (symptomList.json?.data?.content ?? []).some((s) => s.symptomLogId === symptomLogId) &&
+      symptomUpdate?.status === 200 &&
+      symptomUpdate?.json?.data?.severity === 'MODERATE' &&
+      symptomDelete?.status === 200,
+    {
+      symptomLogId,
+      listTotal: symptomList.json?.data?.totalElements,
+      updatedSeverity: symptomUpdate?.json?.data?.severity,
+      deleteStatus: symptomDelete?.status,
+    },
+  );
+
+  // 29. [Phase 12] 병원·약국 진료 요약 리포트 (GET .../reports/medical-summary)
+  const medicalReport = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/reports/medical-summary?days=30`,
+    { token: ownerToken },
+  );
+  const reportData = medicalReport.json?.data;
+  record(
+    '33. [Phase 12] 병원·약국 진료 요약 리포트 (GET .../reports/medical-summary?days=30) 구조 검증',
+    medicalReport.status === 200 &&
+      reportData?.days === 30 &&
+      reportData?.patientInfo?.profileId === seniorProfileId &&
+      Array.isArray(reportData?.activeMedications) &&
+      reportData.activeMedications.length >= 1 &&
+      typeof reportData?.adherenceSummary?.adherenceRate === 'number' &&
+      typeof reportData?.recentPrnSummary?.totalPrnCount === 'number' &&
+      Array.isArray(reportData?.recentSymptoms),
+    {
+      days: reportData?.days,
+      activeMedCount: reportData?.activeMedications?.length,
+      adherenceRate: reportData?.adherenceSummary?.adherenceRate,
+      prnTotal: reportData?.recentPrnSummary?.totalPrnCount,
+      symptomCount: reportData?.recentSymptoms?.length,
+    },
+  );
+
+  // 30. [Phase 12] 복약 스트릭·취약 시간대 인사이트 (GET .../statistics/insights)
+  const insightsRes = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/statistics/insights?days=30`,
+    { token: ownerToken },
+  );
+  const insightsData = insightsRes.json?.data;
+  record(
+    '34. [Phase 12] 복약 스트릭·취약 시간대 인사이트 (GET .../statistics/insights) 검증',
+    insightsRes.status === 200 &&
+      typeof insightsData?.currentStreakDays === 'number' &&
+      typeof insightsData?.longestStreakDays === 'number' &&
+      Array.isArray(insightsData?.byTimeSlot),
+    {
+      currentStreakDays: insightsData?.currentStreakDays,
+      longestStreakDays: insightsData?.longestStreakDays,
+      weakestTimeSlot: insightsData?.weakestTimeSlot,
+      slotCount: insightsData?.byTimeSlot?.length,
+    },
+  );
+
+  // 31. [Phase 12] 복약 이력 CSV(UTF-8 BOM)/JSON 백업 다운로드 (GET .../intake-logs/export)
+  const csvExportRaw = await fetch(
+    `${BASE_URL}/v1/profiles/${seniorProfileId}/intake-logs/export?startDate=${today}&endDate=${today}&format=csv&includePrn=true&bom=true`,
+    { headers: { Authorization: `Bearer ${ownerToken}` } },
+  );
+  const csvBytes = new Uint8Array(await csvExportRaw.arrayBuffer());
+  const hasUtf8Bom = csvBytes.length >= 3 && csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf;
+  const csvDisposition = csvExportRaw.headers.get('content-disposition') ?? '';
+
+  const jsonExportRaw = await fetch(
+    `${BASE_URL}/v1/profiles/${seniorProfileId}/intake-logs/export?startDate=${today}&endDate=${today}&format=json&includePrn=true`,
+    { headers: { Authorization: `Bearer ${ownerToken}` } },
+  );
+  const jsonExportText = await jsonExportRaw.text();
+  let jsonExportParsed = null;
+  try {
+    jsonExportParsed = JSON.parse(jsonExportText);
+  } catch {
+    jsonExportParsed = null;
+  }
+
+  const exportRangeFail = await requestApi(
+    'GET',
+    `/v1/profiles/${seniorProfileId}/intake-logs/export?startDate=2025-01-01&endDate=2026-11-20&format=csv`,
+    { token: ownerToken },
+  );
+  record(
+    '35. [Phase 12] 복약 이력 CSV(UTF-8 BOM)/JSON 백업 다운로드 및 366일 초과 차단 검증',
+    csvExportRaw.status === 200 &&
+      hasUtf8Bom &&
+      csvDisposition.toLowerCase().includes('attachment') &&
+      jsonExportRaw.status === 200 &&
+      jsonExportParsed !== null &&
+      exportRangeFail.status === 400,
+    {
+      csvStatus: csvExportRaw.status,
+      hasUtf8Bom,
+      csvBytesLength: csvBytes.length,
+      jsonStatus: jsonExportRaw.status,
+      rangeFailStatus: exportRangeFail.status,
+      rangeFailCode: exportRangeFail.json?.code,
+    },
+  );
+
+  // 32. [Phase 12] 낱알 식별 (GET /v1/drugs/identify) 및 이메일 비밀번호 재설정 요청(계정 열거 방지 200)·무효 토큰 차단
+  const pillIdentifyOk = await requestApi(
+    'GET',
+    `/v1/drugs/identify?shape=${encodeURIComponent('원형')}&color=${encodeURIComponent('하양')}&page=0&size=5`,
+    { token: ownerToken },
+  );
+  const pillIdentifyEmptyFail = await requestApi('GET', '/v1/drugs/identify?page=0&size=5', {
+    token: ownerToken,
+  });
+  const pwResetExisting = await requestApi('POST', '/v1/auth/password-reset/request', {
+    body: { email: ownerEmail },
+  });
+  const pwResetNonExisting = await requestApi('POST', '/v1/auth/password-reset/request', {
+    body: { email: `nonexistent_${ts}@phillog.com` },
+  });
+  const pwResetInvalidToken = await requestApi('POST', '/v1/auth/password-reset/confirm', {
+    body: { token: 'invalid-reset-token-qa', newPassword: 'NewResetPassword1!' },
+  });
+  record(
+    '36. [Phase 12] 낱알 식별 검색(GET /v1/drugs/identify) 및 비밀번호 재설정(계정 열거 방지 200·무효 토큰 차단) 검증',
+    pillIdentifyOk.status === 200 &&
+      Array.isArray(pillIdentifyOk.json?.data?.content) &&
+      pillIdentifyEmptyFail.status === 400 &&
+      pwResetExisting.status === 200 &&
+      pwResetNonExisting.status === 200 &&
+      pwResetInvalidToken.status === 400 &&
+      pwResetInvalidToken.json?.code === 'AUTH_PASSWORD_RESET_TOKEN_INVALID',
+    {
+      identifyStatus: pillIdentifyOk.status,
+      identifyTotal: pillIdentifyOk.json?.data?.totalElements,
+      identifyEmptyStatus: pillIdentifyEmptyFail.status,
+      resetExistingStatus: pwResetExisting.status,
+      resetNonExistingStatus: pwResetNonExisting.status,
+      invalidTokenCode: pwResetInvalidToken.json?.code,
+    },
+  );
+
+  // 33. [Phase 12] 처방전·약봉투 OCR 초안 (POST .../medications/ocr-draft, multipart/form-data)
+  const invalidOcrForm = new FormData();
+  invalidOcrForm.append('file', new Blob(['not-an-image'], { type: 'text/plain' }), 'sample.txt');
+  const ocrInvalidMimeRes = await fetch(
+    `${BASE_URL}/v1/profiles/${seniorProfileId}/medications/ocr-draft`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      body: invalidOcrForm,
+    },
+  );
+  const ocrInvalidMimeJson = await ocrInvalidMimeRes.json().catch(() => null);
+
+  // 최소 1x1 유효 PNG 바이너리
+  const png1x1Bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const validOcrForm = new FormData();
+  validOcrForm.append('file', new Blob([png1x1Bytes], { type: 'image/png' }), 'prescription.png');
+  const ocrValidPngRes = await fetch(
+    `${BASE_URL}/v1/profiles/${seniorProfileId}/medications/ocr-draft`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      body: validOcrForm,
+    },
+  );
+  const ocrValidPngJson = await ocrValidPngRes.json().catch(() => null);
+  const ocrValidHandledProperly =
+    (ocrValidPngRes.status === 200 && Array.isArray(ocrValidPngJson?.data?.items)) ||
+    ((ocrValidPngRes.status === 502 || ocrValidPngRes.status === 503) &&
+      ocrValidPngJson?.code === 'OCR_EXTERNAL_API_ERROR');
+  record(
+    '37. [Phase 12] 처방전 OCR 초안(multipart/form-data) MIME 차단(400 OCR_INVALID_IMAGE) 및 PNG 요청 계약 검증',
+    ocrInvalidMimeRes.status === 400 &&
+      ocrInvalidMimeJson?.code === 'OCR_INVALID_IMAGE' &&
+      ocrValidHandledProperly,
+    {
+      invalidMimeStatus: ocrInvalidMimeRes.status,
+      invalidMimeCode: ocrInvalidMimeJson?.code,
+      validPngStatus: ocrValidPngRes.status,
+      validPngCode: ocrValidPngJson?.code ?? (ocrValidPngJson?.success ? 'SUCCESS' : null),
+    },
+  );
+
   const logoutRes = await requestApi('POST', '/v1/auth/logout', {
     token: ownerToken,
     cookie: `refresh_token=${ownerCookie}`,

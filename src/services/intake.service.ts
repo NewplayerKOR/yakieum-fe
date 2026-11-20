@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from '@/lib/api-client';
+import { apiClient, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
 import type { DosageUnit, IntakeStatus, MealTiming, TimeSlot } from '@/types/enums';
 
 export interface IntakeSummary {
@@ -185,4 +185,162 @@ export function snoozeIntake(
     `/v1/profiles/${profileId}/intake-logs/${logId}/snooze`,
     payload,
   );
+}
+
+export interface CreatePrnIntakeRequest {
+  medicationId: number;
+  dosageAmount?: number | null;
+  takenAt?: string | null;
+  note?: string | null;
+  force?: boolean;
+}
+
+export interface PrnIntakeLogItem {
+  prnLogId: number;
+  profileId: number;
+  medicationId: number;
+  medicationName: string;
+  medicationGroupName: string | null;
+  dosageAmount: number;
+  dosageUnit: DosageUnit;
+  takenAt: string;
+  checkedByUserName: string | null;
+  note: string | null;
+  safetyOverride: boolean;
+  remainingQuantity: number | null;
+}
+
+export function createPrnIntakeLog(
+  profileId: number,
+  payload: CreatePrnIntakeRequest,
+): Promise<PrnIntakeLogItem> {
+  return apiPost<PrnIntakeLogItem, CreatePrnIntakeRequest>(
+    `/v1/profiles/${profileId}/intake-logs/prn`,
+    {
+      ...payload,
+      force: payload.force ?? false,
+    },
+  );
+}
+
+export function getPrnIntakeLogs(
+  profileId: number,
+  params?: { startDate?: string; endDate?: string },
+): Promise<PrnIntakeLogItem[]> {
+  return apiGet<PrnIntakeLogItem[]>(`/v1/profiles/${profileId}/intake-logs/prn`, {
+    params: {
+      ...(params?.startDate ? { startDate: params.startDate } : {}),
+      ...(params?.endDate ? { endDate: params.endDate } : {}),
+    },
+  });
+}
+
+export function deletePrnIntakeLog(profileId: number, prnLogId: number): Promise<null> {
+  return apiDelete<null>(`/v1/profiles/${profileId}/intake-logs/prn/${prnLogId}`);
+}
+
+export type IntakeExportFormat = 'csv' | 'json';
+
+export const MAX_EXPORT_RANGE_DAYS = 366;
+
+export interface ExportIntakeLogsParams {
+  startDate: string;
+  endDate: string;
+  format?: IntakeExportFormat;
+  includePrn?: boolean;
+  bom?: boolean;
+}
+
+export interface ExportIntakeLogsResult {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
+/** 백업 조회 기간의 유효성(시작 <= 종료, 최대 366일)을 검증한다 */
+export function validateExportDateRange(startDate: string, endDate: string): string | null {
+  if (!startDate || !endDate) {
+    return '시작일과 종료일을 모두 선택해 주세요.';
+  }
+  const startMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate);
+  const endMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endDate);
+  if (!startMatch || !endMatch) {
+    return '날짜 형식이 올바르지 않습니다(YYYY-MM-DD).';
+  }
+  const startUtc = Date.UTC(Number(startMatch[1]), Number(startMatch[2]) - 1, Number(startMatch[3]));
+  const endUtc = Date.UTC(Number(endMatch[1]), Number(endMatch[2]) - 1, Number(endMatch[3]));
+  if (startUtc > endUtc) {
+    return '종료일은 시작일보다 같거나 이후여야 합니다.';
+  }
+  const inclusiveDays = Math.floor((endUtc - startUtc) / (24 * 60 * 60 * 1000)) + 1;
+  if (inclusiveDays > MAX_EXPORT_RANGE_DAYS) {
+    return `백업 내보내기 기간은 최대 ${MAX_EXPORT_RANGE_DAYS}일까지 선택할 수 있습니다.`;
+  }
+  return null;
+}
+
+/** Content-Disposition 헤더에서 다운로드 파일명을 안전하게 추출한다 */
+export function parseContentDispositionFilename(
+  headerValue: string | undefined | null,
+  fallbackFilename: string,
+): string {
+  if (!headerValue) {
+    return fallbackFilename;
+  }
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(headerValue);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim());
+      if (decoded) {
+        return decoded;
+      }
+    } catch {
+      // 잘못된 퍼센트 인코딩은 일반 filename 파싱으로 폴백
+    }
+  }
+  const quotedMatch = /filename\s*=\s*"([^"]+)"/i.exec(headerValue);
+  if (quotedMatch?.[1]?.trim()) {
+    return quotedMatch[1].trim();
+  }
+  const plainMatch = /filename\s*=\s*([^;]+)/i.exec(headerValue);
+  if (plainMatch?.[1]?.trim()) {
+    return plainMatch[1].trim();
+  }
+  return fallbackFilename;
+}
+
+export async function exportIntakeLogs(
+  profileId: number,
+  params: ExportIntakeLogsParams,
+): Promise<ExportIntakeLogsResult> {
+  const validationError = validateExportDateRange(params.startDate, params.endDate);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+  const format: IntakeExportFormat = params.format ?? 'csv';
+  const fallbackFilename = `phill-log-intake-${profileId}-${params.startDate}_${params.endDate}.${format}`;
+
+  const response = await apiClient.get<Blob>(`/v1/profiles/${profileId}/intake-logs/export`, {
+    params: {
+      startDate: params.startDate,
+      endDate: params.endDate,
+      format,
+      includePrn: params.includePrn ?? true,
+      bom: params.bom ?? true,
+    },
+    responseType: 'blob',
+  });
+
+  const headers = response.headers as Record<string, string | undefined>;
+  const contentDisposition = headers['content-disposition'] ?? headers['Content-Disposition'];
+  const contentType =
+    headers['content-type'] ??
+    headers['Content-Type'] ??
+    (format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json; charset=UTF-8');
+
+  return {
+    blob: response.data,
+    filename: parseContentDispositionFilename(contentDisposition, fallbackFilename),
+    contentType,
+  };
 }

@@ -1,6 +1,6 @@
 import type { FieldError } from './api';
 
-/** 백엔드 표준 에러 코드 카탈로그 (25종) */
+/** 백엔드 표준 에러 코드 카탈로그 (33종) */
 export const ErrorCode = {
   COMMON_INVALID_INPUT: 'COMMON_INVALID_INPUT',
   COMMON_METHOD_NOT_ALLOWED: 'COMMON_METHOD_NOT_ALLOWED',
@@ -27,9 +27,20 @@ export const ErrorCode = {
   INTAKE_LOG_NOT_FOUND: 'INTAKE_LOG_NOT_FOUND',
   INTAKE_SNOOZE_LIMIT_EXCEEDED: 'INTAKE_SNOOZE_LIMIT_EXCEEDED',
   INTAKE_INVALID_STATUS_TRANSITION: 'INTAKE_INVALID_STATUS_TRANSITION',
+  NOTIFICATION_NOT_FOUND: 'NOTIFICATION_NOT_FOUND',
+  MEDICATION_NOT_PRN: 'MEDICATION_NOT_PRN',
+  PRN_SAFETY_GUARD_TRIGGERED: 'PRN_SAFETY_GUARD_TRIGGERED',
+  PRN_INTAKE_LOG_NOT_FOUND: 'PRN_INTAKE_LOG_NOT_FOUND',
+  SYMPTOM_LOG_NOT_FOUND: 'SYMPTOM_LOG_NOT_FOUND',
+  AUTH_PASSWORD_RESET_TOKEN_INVALID: 'AUTH_PASSWORD_RESET_TOKEN_INVALID',
+  OCR_INVALID_IMAGE: 'OCR_INVALID_IMAGE',
+  OCR_EXTERNAL_API_ERROR: 'OCR_EXTERNAL_API_ERROR',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+/** 보안 필터 계층 Rate Limiting 응답 코드 (HTTP 429) */
+export const RATE_LIMIT_ERROR_CODE = 'COMMON_TOO_MANY_REQUESTS' as const;
 
 /** 표준 에러 코드별 사용자 친화 메시지 */
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
@@ -58,6 +69,14 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   INTAKE_LOG_NOT_FOUND: '복약 기록을 찾을 수 없습니다.',
   INTAKE_SNOOZE_LIMIT_EXCEEDED: '다시 알림은 최대 3회까지만 설정할 수 있습니다.',
   INTAKE_INVALID_STATUS_TRANSITION: '현재 복약 상태에서는 해당 동작을 수행할 수 없습니다.',
+  NOTIFICATION_NOT_FOUND: '알림 이력을 찾을 수 없습니다.',
+  MEDICATION_NOT_PRN: '필요시 복용(PRN) 약물이 아닙니다.',
+  PRN_SAFETY_GUARD_TRIGGERED: '최소 복용 간격 또는 1일 최대 복용 횟수를 초과했습니다.',
+  PRN_INTAKE_LOG_NOT_FOUND: '필요시 복용 기록을 찾을 수 없습니다.',
+  SYMPTOM_LOG_NOT_FOUND: '증상·이상반응 기록을 찾을 수 없습니다.',
+  AUTH_PASSWORD_RESET_TOKEN_INVALID: '비밀번호 재설정 링크가 유효하지 않거나 만료되었습니다.',
+  OCR_INVALID_IMAGE: '지원하지 않는 이미지 형식이거나 파일 크기가 10MB를 초과했습니다.',
+  OCR_EXTERNAL_API_ERROR: '처방전 분석 서버 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.',
 };
 
 /** 클라이언트 측 오프라인·타임아웃·게이트웨이 일시 장애 코드 */
@@ -85,6 +104,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly errors?: FieldError[];
   readonly networkCode?: string;
+  readonly retryAfterSeconds?: number | null;
 
   constructor(params: {
     status: number;
@@ -92,6 +112,7 @@ export class ApiError extends Error {
     message: string;
     errors?: FieldError[];
     networkCode?: string;
+    retryAfterSeconds?: number | null;
   }) {
     super(params.message);
     this.name = 'ApiError';
@@ -99,6 +120,7 @@ export class ApiError extends Error {
     this.code = params.code;
     this.errors = params.errors;
     this.networkCode = params.networkCode;
+    this.retryAfterSeconds = params.retryAfterSeconds ?? null;
   }
 }
 
@@ -158,6 +180,17 @@ export function getErrorMessage(
   fallback = '요청을 처리하는 중 오류가 발생했습니다.',
 ): string {
   if (error instanceof ApiError) {
+    if (error.status === 429 || error.code === RATE_LIMIT_ERROR_CODE) {
+      if (
+        typeof error.retryAfterSeconds === 'number' &&
+        Number.isFinite(error.retryAfterSeconds) &&
+        error.retryAfterSeconds > 0
+      ) {
+        return `요청이 너무 많습니다. ${Math.ceil(error.retryAfterSeconds)}초 후 다시 시도해 주세요.`;
+      }
+      return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    }
+
     // 502 DRUG_EXTERNAL_API_ERROR 등 백엔드 명시적 도메인 에러 코드를 최우선으로 표시
     if (error.code !== ErrorCode.COMMON_INTERNAL_ERROR && isErrorCode(error.code)) {
       return ERROR_MESSAGES[error.code];

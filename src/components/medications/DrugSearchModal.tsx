@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { DrugDetailContent } from '@/components/medications/DrugDetailContent';
 import { DrugSearchPanel } from '@/components/medications/DrugSearchPanel';
+import { PillIdentifyPanel } from '@/components/medications/PillIdentifyPanel';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { OfflineNotice } from '@/components/ui/offline-notice';
@@ -17,12 +18,20 @@ interface DrugSearchModalProps {
   onSelectDrug: (drug: DrugDetail) => void;
 }
 
+type SearchTabKey = 'name' | 'identify';
+
 export function DrugSearchModal({
   open,
   onOpenChange,
   profileId,
   onSelectDrug,
 }: DrugSearchModalProps) {
+  const nameTabId = useId();
+  const identifyTabId = useId();
+  const nameTabRef = useRef<HTMLButtonElement>(null);
+  const identifyTabRef = useRef<HTMLButtonElement>(null);
+
+  const [activeTab, setActiveTab] = useState<SearchTabKey>('name');
   const [selectedItemSeq, setSelectedItemSeq] = useState<string | null>(null);
 
   const detailQuery = useQuery({
@@ -34,16 +43,30 @@ export function DrugSearchModal({
   const handleClose = (nextOpen: boolean) => {
     if (!nextOpen) {
       setSelectedItemSeq(null);
+      setActiveTab('name');
     }
     onOpenChange(nextOpen);
+  };
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      const nextTab: SearchTabKey = activeTab === 'name' ? 'identify' : 'name';
+      setActiveTab(nextTab);
+      if (nextTab === 'name') {
+        nameTabRef.current?.focus();
+      } else {
+        identifyTabRef.current?.focus();
+      }
+    }
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={handleClose}
-      title="의약품 통합 검색 (허가정보 · e약은요)"
-      description="전문의약품(Rx)·일반의약품(OTC)을 검색하고 프로필 맞춤 DUR·주의사항을 확인하세요."
+      title="의약품 통합 검색 (허가정보 · e약은요 · 낱알 식별)"
+      description="약 이름 또는 알약의 모양·색상·각인으로 검색하고 프로필 맞춤 DUR·주의사항을 확인하세요."
       className="max-w-2xl"
     >
       {open &&
@@ -118,11 +141,56 @@ export function DrugSearchModal({
             </div>
           ) : null
         ) : (
-          <DrugSearchPanel
-            active={open}
-            onSelectItem={(item) => setSelectedItemSeq(item.itemSeq)}
-            onSearchResultsChange={() => setSelectedItemSeq(null)}
-          />
+          <div className="space-y-4">
+            <div
+              role="tablist"
+              aria-label="의약품 검색 방식"
+              className="flex border-b border-border-subtle"
+            >
+              <button
+                ref={nameTabRef}
+                id={nameTabId}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'name'}
+                tabIndex={activeTab === 'name' ? 0 : -1}
+                onClick={() => setActiveTab('name')}
+                onKeyDown={handleTabKeyDown}
+                className="pill-search-tab min-h-11 flex-1 cursor-pointer px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground aria-selected:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                약 이름으로 검색
+              </button>
+              <button
+                ref={identifyTabRef}
+                id={identifyTabId}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'identify'}
+                tabIndex={activeTab === 'identify' ? 0 : -1}
+                onClick={() => setActiveTab('identify')}
+                onKeyDown={handleTabKeyDown}
+                className="pill-search-tab min-h-11 flex-1 cursor-pointer px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground aria-selected:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                모양·색상·각인으로 찾기
+              </button>
+            </div>
+
+            <div role="tabpanel" aria-labelledby={nameTabId} hidden={activeTab !== 'name'}>
+              <DrugSearchPanel
+                active={open && activeTab === 'name'}
+                onSelectItem={(item) => setSelectedItemSeq(item.itemSeq)}
+                onSearchResultsChange={() => setSelectedItemSeq(null)}
+              />
+            </div>
+
+            <div role="tabpanel" aria-labelledby={identifyTabId} hidden={activeTab !== 'identify'}>
+              <PillIdentifyPanel
+                active={open && activeTab === 'identify'}
+                onSelectItem={(item) => setSelectedItemSeq(item.itemSeq)}
+                onSearchResultsChange={() => setSelectedItemSeq(null)}
+              />
+            </div>
+          </div>
         ))}
     </Dialog>
   );

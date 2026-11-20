@@ -18,6 +18,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { NotificationPreferencesCard } from '@/components/settings/NotificationPreferencesCard';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -515,6 +516,8 @@ export function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <NotificationPreferencesCard />
 
       <Card>
         <CardHeader>

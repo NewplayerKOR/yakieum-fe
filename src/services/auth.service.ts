@@ -73,3 +73,25 @@ export async function logout(): Promise<void> {
     clearAccessToken();
   }
 }
+
+export interface PasswordResetRequestPayload {
+  email: string;
+}
+
+export interface PasswordResetConfirmPayload {
+  token: string;
+  newPassword: string;
+}
+
+export function requestPasswordReset(email: string): Promise<null> {
+  return apiPost<null, PasswordResetRequestPayload>('/v1/auth/password-reset/request', {
+    email: email.trim(),
+  });
+}
+
+export function confirmPasswordReset(payload: PasswordResetConfirmPayload): Promise<null> {
+  return apiPost<null, PasswordResetConfirmPayload>('/v1/auth/password-reset/confirm', {
+    token: payload.token.trim(),
+    newPassword: payload.newPassword,
+  });
+}

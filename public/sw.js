@@ -213,6 +213,11 @@ function parseWebPushPayload(pushData) {
         groupName: groupName,
         checkedByUserName: checkedByUserName,
         snoozeCount: nestedData.snoozeCount ?? null,
+        medicationId: nestedData.medicationId ?? null,
+        daysRemaining:
+          typeof nestedData.daysRemaining === 'number' && Number.isFinite(nestedData.daysRemaining)
+            ? nestedData.daysRemaining
+            : null,
       },
     };
   } catch {
@@ -239,6 +244,10 @@ function resolveDefaultPathByType(data) {
   var type = data.type;
   var profileId = data.profileId;
   var hasValidProfile = typeof profileId === 'number' || (typeof profileId === 'string' && /^\d+$/.test(profileId));
+
+  if (type === 'LOW_STOCK_ALERT') {
+    return hasValidProfile ? '/profiles/' + profileId + '/medications' : '/medications';
+  }
 
   if (
     type === 'INTAKE_REMINDER' ||
@@ -304,6 +313,15 @@ function resolveNotificationTargetUrl(data, origin) {
     !targetUrl.searchParams.has('checkedByUserName')
   ) {
     targetUrl.searchParams.set('checkedByUserName', data.checkedByUserName.trim());
+  }
+
+  if (
+    data &&
+    (typeof data.medicationId === 'number' ||
+      (typeof data.medicationId === 'string' && /^\d+$/.test(data.medicationId))) &&
+    !targetUrl.searchParams.has('medicationId')
+  ) {
+    targetUrl.searchParams.set('medicationId', String(data.medicationId));
   }
 
   return targetUrl.toString();

@@ -4,6 +4,7 @@ import {
   MAX_DUR_CHECK_ITEMS,
   checkMedicationsDur,
   createMedication,
+  createPrescriptionOcrDraft,
   getMedicationGroups,
   getMedications,
   normalizeDurCheckItemSeqs,
@@ -112,5 +113,29 @@ describe('medication.service checkMedicationsDur', () => {
       params: { activeOnly: true },
     });
     expect(groups).toEqual(['비염약', '혈압약']);
+  });
+
+  it('createPrescriptionOcrDraft 호출 시 OCR 전용 타임아웃(OCR_API_TIMEOUT_MS = 60000ms)과 multipart 헤더를 적용한다', async () => {
+    expect(apiClient.OCR_API_TIMEOUT_MS).toBe(60000);
+
+    const postSpy = vi.spyOn(apiClient, 'apiPost').mockResolvedValueOnce({
+      provider: 'MOCK',
+      items: [],
+      durCheck: null,
+    });
+
+    const file = new File(['image-bytes'], 'prescription.png', { type: 'image/png' });
+    await createPrescriptionOcrDraft(12, file);
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/v1/profiles/12/medications/ocr-draft',
+      expect.any(FormData),
+      {
+        timeout: 60000,
+        headers: {
+          'Content-Type': undefined,
+        },
+      },
+    );
   });
 });
