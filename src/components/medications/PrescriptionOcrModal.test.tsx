@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as drugService from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import { MAX_OCR_FILE_SIZE_BYTES, validateOcrImageFile } from '@/services/medication.service';
 import * as scheduleService from '@/services/schedule.service';
@@ -159,5 +160,108 @@ describe('PrescriptionOcrModal 처방전·약봉투 OCR 초안 등록', () => {
         failedNames: [],
       });
     });
+  });
+
+  it('_ 포함 미매칭 항목의 표시명을 정제하고 [식약처 다시 찾기] 선택 시 itemSeq 연결 및 DUR 재점검을 수행한다', async () => {
+    vi.spyOn(medicationService, 'createPrescriptionOcrDraft').mockResolvedValueOnce({
+      provider: 'MOCK',
+      items: [
+        {
+          rawMedicationName: '타이레놀정_500mg',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          dailyDoseCount: 3,
+          durationDays: 3,
+          suggestedTimeSlots: ['MORNING'],
+          confidence: 0.88,
+          matchedDrug: null,
+        },
+      ],
+      durCheck: null,
+    });
+
+    const searchSpy = vi.spyOn(drugService, 'searchDrugs').mockResolvedValueOnce({
+      content: [
+        {
+          drugCacheId: 101,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람(아세트아미노펜)',
+          entpName: '한국존슨앤드존슨판매(유)',
+          etcOtcName: '일반의약품',
+          mainIngredient: '아세트아미노펜',
+          chart: null,
+          efcyQesitm: null,
+          itemImageUrl: null,
+          dataSource: 'HYBRID',
+        },
+      ],
+      page: 0,
+      size: 5,
+      totalElements: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+
+    const durCheckSpy = vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValueOnce({
+      profileId: 12,
+      checkedCount: 1,
+      activeMedicationCount: 0,
+      hasDangerWarning: true,
+      hasWarning: true,
+      consultationNotice: '재점검 결과 주의 경고가 감지되었습니다.',
+      conflicts: [
+        {
+          type: 'EFFICACY_DUPLICATION',
+          severity: 'WARNING',
+          sourceItemSeq: '202106092',
+          sourceItemName: '타이레놀정500밀리그람(아세트아미노펜)',
+          targetMedicationId: null,
+          targetItemSeq: '200001111',
+          targetItemName: '게보린정',
+          existingMedication: true,
+          message: '동일 효능군 중복 복용 주의',
+        },
+      ],
+      items: [],
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PrescriptionOcrModal
+          open
+          onOpenChange={vi.fn()}
+          profileId={12}
+          onRegistered={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const fileInput = screen.getByLabelText('처방전·약봉투 이미지 파일 선택');
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['png'], 'rx.png', { type: 'image/png' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '처방전 분석 시작' }));
+
+    expect(await screen.findByDisplayValue('타이레놀정 500mg')).toBeInTheDocument();
+    expect(screen.getByText('OCR 원본: 타이레놀정_500mg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '식약처 다시 찾기' }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith('타이레놀정 500mg', 0, 5);
+    });
+
+    expect(await screen.findByText('타이레놀정500밀리그람(아세트아미노펜)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '연결' }));
+
+    await waitFor(() => {
+      expect(durCheckSpy).toHaveBeenCalledWith(12, {
+        itemSeqs: ['202106092'],
+        includeActiveMedications: true,
+      });
+    });
+
+    expect(await screen.findByText('식약처 매칭됨 · 일반의약품')).toBeInTheDocument();
+    expect(screen.getByText(/DUR 교차 충돌 1건이 감지되었습니다/)).toBeInTheDocument();
   });
 });

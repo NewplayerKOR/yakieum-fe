@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '@/lib/api-client';
 import {
   MAX_DUR_CHECK_ITEMS,
+  SUGGESTED_MEDICATION_GROUPS,
   checkMedicationsDur,
   createMedication,
   createPrescriptionOcrDraft,
   getMedicationGroups,
   getMedications,
+  isExternalMedication,
   normalizeDurCheckItemSeqs,
+  sanitizeOcrMedicationName,
 } from './medication.service';
 
 describe('medication.service checkMedicationsDur', () => {
@@ -136,6 +139,28 @@ describe('medication.service checkMedicationsDur', () => {
           'Content-Type': undefined,
         },
       },
+    );
+  });
+
+  it('sanitizeOcrMedicationName은 특수 구분자(_, /, \\)를 공백으로 치환하고 연속 공백을 축소한다', () => {
+    expect(sanitizeOcrMedicationName('타이레놀정_500mg')).toBe('타이레놀정 500mg');
+    expect(sanitizeOcrMedicationName('코싹엘정__10mg/정\\처방')).toBe('코싹엘정 10mg 정 처방');
+    expect(sanitizeOcrMedicationName('  비판텐_연고   ')).toBe('비판텐 연고');
+  });
+
+  it('isExternalMedication은 투여경로·단위·이름 키워드로 외용제를 판별하고 추천 그룹에 외용제를 포함한다', () => {
+    expect(SUGGESTED_MEDICATION_GROUPS).toContain('외용제(연고·크림)');
+    expect(isExternalMedication({ dosageUnit: 'PATCH', displayName: '케토톱' })).toBe(true);
+    expect(isExternalMedication({ dosageUnit: 'PUFF', displayName: '벤토린' })).toBe(true);
+    expect(isExternalMedication({ dosageUnit: 'DROP', displayName: '인공눈물' })).toBe(true);
+    expect(isExternalMedication({ dosageUnit: 'APPLY', displayName: '마데카솔' })).toBe(true);
+    expect(isExternalMedication({ administrationRoute: 'TOPICAL', dosageUnit: 'OTHER' })).toBe(
+      true,
+    );
+    expect(isExternalMedication({ dosageUnit: 'OTHER', displayName: '비판텐 연고' })).toBe(true);
+    expect(isExternalMedication({ dosageUnit: 'OTHER', displayName: '보습 크림' })).toBe(true);
+    expect(isExternalMedication({ dosageUnit: 'TABLET', displayName: '타이레놀정 500mg' })).toBe(
+      false,
     );
   });
 });

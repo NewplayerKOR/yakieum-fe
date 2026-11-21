@@ -11,6 +11,83 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
 import { getErrorMessage } from '@/types/error-codes';
 
+const BRAND_ICON_MODULES = import.meta.glob<string>(
+  '../../assets/brands/*.{svg,png,webp}',
+  { eager: true, import: 'default' },
+);
+
+function resolveBrandIconSrc(provider: 'kakao' | 'google'): string | null {
+  const pattern = new RegExp(`/${provider}\\.(svg|png|webp)$`, 'i');
+  for (const [path, url] of Object.entries(BRAND_ICON_MODULES)) {
+    if (pattern.test(path)) {
+      return url;
+    }
+  }
+  return null;
+}
+
+const KAKAO_BRAND_ICON_SRC = resolveBrandIconSrc('kakao');
+const GOOGLE_BRAND_ICON_SRC = resolveBrandIconSrc('google');
+
+function SocialBrandIcon({ provider }: { provider: 'kakao' | 'google' }) {
+  const assetSrc = provider === 'kakao' ? KAKAO_BRAND_ICON_SRC : GOOGLE_BRAND_ICON_SRC;
+  if (assetSrc) {
+    return (
+      <img
+        src={assetSrc}
+        alt=""
+        aria-hidden="true"
+        data-brand-icon={provider}
+        className="h-5 w-5 shrink-0 rounded-full object-contain"
+      />
+    );
+  }
+
+  if (provider === 'kakao') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        data-brand-icon="kakao"
+        className="h-5 w-5 shrink-0"
+      >
+        <circle cx="12" cy="12" r="12" fill="#FEE500" />
+        <path
+          d="M12 6.8C8.7 6.8 6 8.9 6 11.5c0 1.7 1.1 3.1 2.7 4l-.6 2.1c-.1.2.2.4.4.2l2.4-1.6c.4.1.7.1 1.1.1 3.3 0 6-2.1 6-4.7 0-2.7-2.7-4.8-6-4.8Z"
+          fill="#191919"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      data-brand-icon="google"
+      className="h-5 w-5 shrink-0"
+    >
+      <circle cx="12" cy="12" r="11.5" fill="#FFFFFF" stroke="#747775" />
+      <path
+        d="M17.6 12.2c0-.4 0-.8-.1-1.2H12v2.3h3.2c-.1.7-.6 1.4-1.2 1.8v1.5h2c1.1-1 1.6-2.6 1.6-4.4Z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 18c1.6 0 2.9-.5 3.9-1.4l-2-1.5c-.5.4-1.2.6-1.9.6-1.5 0-2.7-1-3.2-2.3H6.7v1.5C7.7 16.8 9.7 18 12 18Z"
+        fill="#34A853"
+      />
+      <path
+        d="M8.8 13.4c-.1-.4-.2-.9-.2-1.4s.1-1 .2-1.4V9.1H6.7C6.3 10 6 11 6 12s.3 2 .7 2.9l2.1-1.5Z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 8.3c.9 0 1.6.3 2.2.9l1.7-1.7C14.9 6.6 13.6 6 12 6 9.7 6 7.7 7.2 6.7 9.1l2.1 1.5c.5-1.3 1.7-2.3 3.2-2.3Z"
+        fill="#EA4335"
+      />
+    </svg>
+  );
+}
+
 const loginSchema = z.object({
   email: z
     .string()
@@ -217,6 +294,7 @@ export function LoginPage() {
                 onClick={() => handleOAuthLogin('kakao')}
                 className="w-full"
               >
+                <SocialBrandIcon provider="kakao" />
                 카카오로 시작하기
               </Button>
               <Button
@@ -225,6 +303,7 @@ export function LoginPage() {
                 onClick={() => handleOAuthLogin('google')}
                 className="w-full"
               >
+                <SocialBrandIcon provider="google" />
                 Google로 시작하기
               </Button>
             </div>

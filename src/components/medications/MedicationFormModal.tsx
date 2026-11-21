@@ -64,6 +64,8 @@ const medicationSchema = z.object({
     DosageUnit.DROP,
     DosageUnit.PUFF,
     DosageUnit.PATCH,
+    DosageUnit.APPLY,
+    DosageUnit.GRAM,
     DosageUnit.OTHER,
   ]),
   totalQuantity: optionalNonNegativeNumber,

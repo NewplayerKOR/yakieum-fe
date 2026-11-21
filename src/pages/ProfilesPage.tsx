@@ -1,8 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Edit3, KeyRound, Plus, Share2, Trash2, Users } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Edit3,
+  KeyRound,
+  Plus,
+  Share2,
+  ShieldAlert,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ProfileShareModal } from '@/components/shares/ProfileShareModal';
 import { ShareAcceptModal } from '@/components/shares/ShareAcceptModal';
@@ -105,6 +115,8 @@ function ProfileFormModal({
     mode: 'onTouched',
     defaultValues: DEFAULT_FORM_VALUES,
   });
+
+  const isPregnantOrNursing = useWatch({ control, name: 'pregnantOrNursing' });
 
   useEffect(() => {
     if (editingDetail) {
@@ -309,26 +321,62 @@ function ProfileFormModal({
           )}
         </div>
 
-        <div className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle px-4 py-3">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label
-              htmlFor="profile-pregnant-or-nursing"
-              className={readOnly ? 'block text-sm font-semibold' : 'block cursor-pointer text-sm font-semibold'}
-            >
-              임신·수유 중 또는 임신 계획 중
-            </Label>
-            <p id="profile-pregnant-desc" className="text-xs text-muted-foreground break-words">
-              임신·수유 중이거나 임신을 계획(준비) 중인 경우 켜 두세요. 활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
-            </p>
+        <div
+          className={
+            isPregnantOrNursing
+              ? 'space-y-2.5 rounded-xl border border-danger-border border-l-4 border-l-danger-border bg-danger-bg/50 px-4 py-3.5'
+              : 'space-y-2.5 rounded-xl border border-warning-border/70 border-l-4 border-l-warning-border bg-warning-bg/40 px-4 py-3.5'
+          }
+        >
+          <div className="flex min-h-12 items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <ShieldAlert
+                className={
+                  isPregnantOrNursing
+                    ? 'mt-0.5 h-5 w-5 shrink-0 text-danger-fg'
+                    : 'mt-0.5 h-5 w-5 shrink-0 text-warning-fg'
+                }
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label
+                    htmlFor="profile-pregnant-or-nursing"
+                    className={
+                      readOnly
+                        ? 'text-sm font-bold text-foreground'
+                        : 'cursor-pointer text-sm font-bold text-foreground'
+                    }
+                  >
+                    임신·수유 중 또는 임신 계획 중
+                  </Label>
+                  <Badge variant={isPregnantOrNursing ? 'danger' : 'warning'} className="px-2 py-0.5 text-xs">
+                    안전 필수 확인
+                  </Badge>
+                </div>
+                <p id="profile-pregnant-desc" className="text-xs text-muted-foreground break-words">
+                  임신·수유 중이거나 임신을 계획(준비) 중인 경우 켜 두세요. 활성화하면 DUR 임부금기 의약품 조회·등록 시 위험 경보를 우선 안내합니다.
+                </p>
+              </div>
+            </div>
+            <input
+              id="profile-pregnant-or-nursing"
+              type="checkbox"
+              disabled={readOnly}
+              aria-describedby="profile-pregnant-desc"
+              className="mt-1 h-5 w-5 shrink-0 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+              {...register('pregnantOrNursing')}
+            />
           </div>
-          <input
-            id="profile-pregnant-or-nursing"
-            type="checkbox"
-            disabled={readOnly}
-            aria-describedby="profile-pregnant-desc"
-            className="h-5 w-5 shrink-0 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
-            {...register('pregnantOrNursing')}
-          />
+
+          {isPregnantOrNursing && (
+            <p
+              role="status"
+              className="rounded-lg border border-danger-border/60 bg-surface/80 px-3 py-2 text-xs font-semibold text-danger-fg"
+            >
+              임신·수유 안전 보호 활성화됨: 의약품 검색·등록 및 DUR 사전 점검 시 임부금기·수유 주의 경보를 최우선으로 표시합니다.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle p-4">

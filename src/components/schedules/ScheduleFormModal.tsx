@@ -22,7 +22,7 @@ import {
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
 import { getLocalDateString } from '@/services/intake.service';
-import type { Medication } from '@/services/medication.service';
+import { isExternalMedication, type Medication } from '@/services/medication.service';
 import { formatTimeForInput } from '@/services/profile.service';
 import * as scheduleService from '@/services/schedule.service';
 import {
@@ -230,6 +230,14 @@ export function ScheduleFormModal({
   const [serverError, setServerError] = useState<string | null>(null);
   const isEditMode = Boolean(editingSchedule);
 
+  const defaultMedication = useMemo(() => {
+    const targetId = defaultMedicationId ?? medications[0]?.medicationId ?? 0;
+    return medications.find((med) => med.medicationId === targetId) ?? null;
+  }, [defaultMedicationId, medications]);
+
+  const resolveDefaultMealTiming = (med: Medication | null | undefined): MealTiming =>
+    isExternalMedication(med) ? MealTiming.ANYTIME : MealTiming.AFTER_MEAL;
+
   const {
     register,
     control,
@@ -237,7 +245,7 @@ export function ScheduleFormModal({
     reset,
     getValues,
     setValue,
-    formState: { errors, isSubmitting, submitCount },
+    formState: { errors, isSubmitting, submitCount, dirtyFields },
   } = useForm<ScheduleFormInput, unknown, ScheduleFormValues>({
     resolver: zodResolver(scheduleSchema),
     mode: 'onTouched',
@@ -248,7 +256,7 @@ export function ScheduleFormModal({
       timeSlot: TimeSlot.MORNING,
       timeSlots: [TimeSlot.MORNING],
       slotCustomTimes: {},
-      mealTiming: MealTiming.AFTER_MEAL,
+      mealTiming: resolveDefaultMealTiming(defaultMedication),
       customPlannedTime: '',
       exactTimes: [''],
       intervalHours: '',
@@ -259,6 +267,7 @@ export function ScheduleFormModal({
     },
   });
 
+  const watchedMedicationId = useWatch({ control, name: 'medicationId' });
   const scheduleType = useWatch({ control, name: 'scheduleType' });
   const selectedDays = useWatch({ control, name: 'daysOfWeek' }) ?? [];
   const watchedTimeSlots = useWatch({ control, name: 'timeSlots' });
@@ -344,14 +353,18 @@ export function ScheduleFormModal({
         alarmEnabled: editingSchedule.alarmEnabled,
       });
     } else {
+      const initialMedicationId = defaultMedicationId ?? medications[0]?.medicationId ?? 0;
+      const initialMedication = medications.find((med) => med.medicationId === initialMedicationId);
       reset({
         mode: 'create',
-        medicationId: defaultMedicationId ?? medications[0]?.medicationId ?? 0,
+        medicationId: initialMedicationId,
         scheduleType: ScheduleType.TIME_SLOT,
         timeSlot: TimeSlot.MORNING,
         timeSlots: [TimeSlot.MORNING],
         slotCustomTimes: {},
-        mealTiming: MealTiming.AFTER_MEAL,
+        mealTiming: isExternalMedication(initialMedication)
+          ? MealTiming.ANYTIME
+          : MealTiming.AFTER_MEAL,
         customPlannedTime: '',
         exactTimes: [''],
         intervalHours: '',
@@ -362,6 +375,35 @@ export function ScheduleFormModal({
       });
     }
   }, [defaultMedicationId, editingSchedule, getValues, medications, open, reset, setValue]);
+
+  const prevSelectedMedIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || isEditMode) {
+      prevSelectedMedIdRef.current = null;
+      return;
+    }
+    const numericId = Number(watchedMedicationId);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return;
+    }
+    if (prevSelectedMedIdRef.current === null) {
+      prevSelectedMedIdRef.current = numericId;
+      return;
+    }
+    if (prevSelectedMedIdRef.current === numericId) {
+      return;
+    }
+    prevSelectedMedIdRef.current = numericId;
+    if (dirtyFields.mealTiming) {
+      return;
+    }
+    const nextMed = medications.find((med) => med.medicationId === numericId);
+    setValue(
+      'mealTiming',
+      isExternalMedication(nextMed) ? MealTiming.ANYTIME : MealTiming.AFTER_MEAL,
+      { shouldDirty: false },
+    );
+  }, [dirtyFields.mealTiming, isEditMode, medications, open, setValue, watchedMedicationId]);
 
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {

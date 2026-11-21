@@ -1866,10 +1866,13 @@ async function main() {
   const pwResetInvalidToken = await requestApi('POST', '/v1/auth/password-reset/confirm', {
     body: { token: 'invalid-reset-token-qa', newPassword: 'NewResetPassword1!' },
   });
+  const pillIdentifyHandledProperly =
+    (pillIdentifyOk.status === 200 && Array.isArray(pillIdentifyOk.json?.data?.content)) ||
+    ((pillIdentifyOk.status === 502 || pillIdentifyOk.status === 503) &&
+      pillIdentifyOk.json?.code === 'DRUG_EXTERNAL_API_ERROR');
   record(
     '36. [Phase 12] 낱알 식별 검색(GET /v1/drugs/identify) 및 비밀번호 재설정(계정 열거 방지 200·무효 토큰 차단) 검증',
-    pillIdentifyOk.status === 200 &&
-      Array.isArray(pillIdentifyOk.json?.data?.content) &&
+    pillIdentifyHandledProperly &&
       pillIdentifyEmptyFail.status === 400 &&
       pwResetExisting.status === 200 &&
       pwResetNonExisting.status === 200 &&
@@ -1877,7 +1880,8 @@ async function main() {
       pwResetInvalidToken.json?.code === 'AUTH_PASSWORD_RESET_TOKEN_INVALID',
     {
       identifyStatus: pillIdentifyOk.status,
-      identifyTotal: pillIdentifyOk.json?.data?.totalElements,
+      identifyCode: pillIdentifyOk.json?.code ?? (pillIdentifyOk.json?.success ? 'SUCCESS' : null),
+      identifyTotal: pillIdentifyOk.json?.data?.totalElements ?? null,
       identifyEmptyStatus: pillIdentifyEmptyFail.status,
       resetExistingStatus: pwResetExisting.status,
       resetNonExistingStatus: pwResetNonExisting.status,

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileUp,
   RotateCcw,
+  Search,
 } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
@@ -19,12 +20,17 @@ import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import * as drugService from '@/services/drug.service';
+import type { DrugSearchItem } from '@/services/drug.service';
 import { getLocalDateString } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
 import {
   DOSAGE_UNIT_LABELS,
   MAX_GROUP_NAME_LENGTH,
+  isExternalMedication,
+  sanitizeOcrMedicationName,
   validateOcrImageFile,
+  type DurCheckResponse,
   type PrescriptionOcrDraftResponse,
 } from '@/services/medication.service';
 import * as scheduleService from '@/services/schedule.service';
@@ -64,21 +70,32 @@ const TIME_SLOT_OPTIONS: readonly TimeSlot[] = [
   TimeSlot.BEDTIME,
 ];
 
+interface ItemRematchState {
+  loading: boolean;
+  keyword: string;
+  results: DrugSearchItem[];
+  error: string | null;
+  searched: boolean;
+}
+
 function toEditableItems(response: PrescriptionOcrDraftResponse): EditableOcrDraftItem[] {
-  return response.items.map((item, index) => ({
-    key: `${index}-${item.rawMedicationName}`,
-    selected: true,
-    displayName: item.matchedDrug?.itemName || item.rawMedicationName,
-    itemSeq: item.matchedDrug?.itemSeq ?? null,
-    matchedItemName: item.matchedDrug?.itemName ?? null,
-    matchedEtcOtcName: item.matchedDrug?.etcOtcName ?? null,
-    dosageAmount: String(item.dosageAmount ?? 1),
-    dosageUnit: item.dosageUnit ?? DosageUnit.TABLET,
-    durationDays: item.durationDays ? String(item.durationDays) : '',
-    suggestedTimeSlots: Array.isArray(item.suggestedTimeSlots) ? [...item.suggestedTimeSlots] : [],
-    confidence: item.confidence,
-    rawMedicationName: item.rawMedicationName,
-  }));
+  return response.items.map((item, index) => {
+    const sanitizedName = sanitizeOcrMedicationName(item.rawMedicationName);
+    return {
+      key: `${index}-${item.rawMedicationName}`,
+      selected: true,
+      displayName: item.matchedDrug?.itemName || sanitizedName || item.rawMedicationName,
+      itemSeq: item.matchedDrug?.itemSeq ?? null,
+      matchedItemName: item.matchedDrug?.itemName ?? null,
+      matchedEtcOtcName: item.matchedDrug?.etcOtcName ?? null,
+      dosageAmount: String(item.dosageAmount ?? 1),
+      dosageUnit: item.dosageUnit ?? DosageUnit.TABLET,
+      durationDays: item.durationDays ? String(item.durationDays) : '',
+      suggestedTimeSlots: Array.isArray(item.suggestedTimeSlots) ? [...item.suggestedTimeSlots] : [],
+      confidence: item.confidence,
+      rawMedicationName: item.rawMedicationName,
+    };
+  });
 }
 
 /**
@@ -93,6 +110,10 @@ export function PrescriptionOcrModal({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [draftResponse, setDraftResponse] = useState<PrescriptionOcrDraftResponse | null>(null);
+  const [durCheckState, setDurCheckState] = useState<DurCheckResponse | null>(null);
+  const [isRecheckingDur, setIsRecheckingDur] = useState(false);
+  const [durRecheckError, setDurRecheckError] = useState<string | null>(null);
+  const [rematchByKey, setRematchByKey] = useState<Record<string, ItemRematchState>>({});
   const [draftItems, setDraftItems] = useState<EditableOcrDraftItem[]>([]);
   const [groupName, setGroupName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -109,7 +130,10 @@ export function PrescriptionOcrModal({
     onSuccess: (response) => {
       setFileError(null);
       setSaveError(null);
+      setDurRecheckError(null);
+      setRematchByKey({});
       setDraftResponse(response);
+      setDurCheckState(response.durCheck);
       setDraftItems(toEditableItems(response));
     },
     onError: (error) => {
@@ -127,6 +151,10 @@ export function PrescriptionOcrModal({
     setSelectedFile(null);
     setFileError(null);
     setDraftResponse(null);
+    setDurCheckState(null);
+    setIsRecheckingDur(false);
+    setDurRecheckError(null);
+    setRematchByKey({});
     setDraftItems([]);
     setGroupName('');
     setSaveError(null);
@@ -190,6 +218,130 @@ export function PrescriptionOcrModal({
     }));
   };
 
+  const handleRematchSearch = async (item: EditableOcrDraftItem) => {
+    const keyword =
+      sanitizeOcrMedicationName(item.displayName) || sanitizeOcrMedicationName(item.rawMedicationName);
+    if (!keyword) {
+      setRematchByKey((prev) => ({
+        ...prev,
+        [item.key]: {
+          loading: false,
+          keyword: '',
+          results: [],
+          error: '검색할 약물명을 입력해 주세요.',
+          searched: true,
+        },
+      }));
+      return;
+    }
+
+    const offlineMessage = assertOnlineForUnsupportedAction('식약처 의약품 재검색');
+    if (offlineMessage) {
+      setRematchByKey((prev) => ({
+        ...prev,
+        [item.key]: {
+          loading: false,
+          keyword,
+          results: [],
+          error: offlineMessage,
+          searched: true,
+        },
+      }));
+      return;
+    }
+
+    setRematchByKey((prev) => ({
+      ...prev,
+      [item.key]: {
+        loading: true,
+        keyword,
+        results: [],
+        error: null,
+        searched: false,
+      },
+    }));
+
+    try {
+      const page = await drugService.searchDrugs(keyword, 0, 5);
+      setRematchByKey((prev) => ({
+        ...prev,
+        [item.key]: {
+          loading: false,
+          keyword,
+          results: page.content,
+          error: null,
+          searched: true,
+        },
+      }));
+    } catch (error) {
+      setRematchByKey((prev) => ({
+        ...prev,
+        [item.key]: {
+          loading: false,
+          keyword,
+          results: [],
+          error: getOfflineWriteErrorMessage(
+            error,
+            '식약처 의약품 재검색',
+            '식약처 의약품을 조회하지 못했습니다.',
+          ),
+          searched: true,
+        },
+      }));
+    }
+  };
+
+  const handleSelectRematchDrug = async (key: string, drug: DrugSearchItem) => {
+    const nextItems = draftItems.map((item) =>
+      item.key === key
+        ? {
+            ...item,
+            itemSeq: drug.itemSeq,
+            matchedItemName: drug.itemName,
+            matchedEtcOtcName: drug.etcOtcName,
+            displayName: drug.itemName,
+          }
+        : item,
+    );
+    setDraftItems(nextItems);
+    setRematchByKey((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+
+    const matchedSeqs = Array.from(
+      new Set(
+        nextItems
+          .map((item) => item.itemSeq?.trim() ?? '')
+          .filter((seq) => seq.length > 0),
+      ),
+    );
+    if (matchedSeqs.length === 0) {
+      return;
+    }
+
+    setIsRecheckingDur(true);
+    setDurRecheckError(null);
+    try {
+      const updatedDur = await medicationService.checkMedicationsDur(profileId, {
+        itemSeqs: matchedSeqs,
+        includeActiveMedications: true,
+      });
+      setDurCheckState(updatedDur);
+    } catch (error) {
+      setDurRecheckError(
+        getOfflineWriteErrorMessage(
+          error,
+          'DUR 사전 점검 갱신',
+          '선택한 의약품으로 DUR 경고를 다시 점검하지 못했습니다.',
+        ),
+      );
+    } finally {
+      setIsRecheckingDur(false);
+    }
+  };
+
   const handleSaveSelected = async () => {
     setSaveError(null);
     const chosen = draftItems.filter((item) => item.selected);
@@ -245,12 +397,21 @@ export function PrescriptionOcrModal({
           });
           medicationCount += 1;
 
+          const itemMealTiming = isExternalMedication({
+            dosageUnit: item.dosageUnit,
+            displayName: item.displayName,
+            itemName: item.matchedItemName,
+            groupName: trimmedGroup,
+          })
+            ? MealTiming.ANYTIME
+            : MealTiming.AFTER_MEAL;
+
           for (const slot of item.suggestedTimeSlots) {
             schedulesToCreate.push({
               medicationId: created.medicationId,
               scheduleType: ScheduleType.TIME_SLOT,
               timeSlot: slot,
-              mealTiming: MealTiming.AFTER_MEAL,
+              mealTiming: itemMealTiming,
               daysOfWeek: ALL_DAYS_OF_WEEK,
               startDate: todayDate,
               alarmEnabled: true,
@@ -373,6 +534,9 @@ export function PrescriptionOcrModal({
                 disabled={isSaving}
                 onClick={() => {
                   setDraftResponse(null);
+                  setDurCheckState(null);
+                  setDurRecheckError(null);
+                  setRematchByKey({});
                   setDraftItems([]);
                   setSaveError(null);
                 }}
@@ -382,27 +546,42 @@ export function PrescriptionOcrModal({
               </Button>
             </div>
 
-            {draftResponse.durCheck && (
+            {isRecheckingDur && (
+              <p role="status" className="text-xs font-medium text-primary">
+                식약처 의약품 연결에 맞춰 DUR 안전 경고를 다시 점검하는 중입니다...
+              </p>
+            )}
+
+            {durRecheckError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-2.5 text-xs font-medium text-missed-fg"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{durRecheckError}</span>
+              </div>
+            )}
+
+            {durCheckState && (
               <div className="space-y-2">
                 <ConsultationNoticeBanner
-                  notice={draftResponse.durCheck.consultationNotice}
-                  hasDangerWarning={draftResponse.durCheck.hasDangerWarning}
+                  notice={durCheckState.consultationNotice}
+                  hasDangerWarning={durCheckState.hasDangerWarning}
                   hasWarning={
-                    draftResponse.durCheck.hasWarning ||
-                    draftResponse.durCheck.conflicts.length > 0
+                    durCheckState.hasWarning || durCheckState.conflicts.length > 0
                   }
                 />
-                {draftResponse.durCheck.conflicts.length > 0 && (
+                {durCheckState.conflicts.length > 0 && (
                   <div
                     role="alert"
                     className="space-y-1.5 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-xs text-danger-fg"
                   >
                     <p className="flex items-center gap-1.5 font-bold">
                       <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      DUR 교차 충돌 {draftResponse.durCheck.conflicts.length}건이 감지되었습니다.
+                      DUR 교차 충돌 {durCheckState.conflicts.length}건이 감지되었습니다.
                     </p>
                     <ul className="list-disc space-y-1 pl-5">
-                      {draftResponse.durCheck.conflicts.map((conflict, idx) => (
+                      {durCheckState.conflicts.map((conflict, idx) => (
                         <li key={`${conflict.sourceItemSeq}-${conflict.targetItemSeq}-${idx}`}>
                           {conflict.sourceItemName} ↔ {conflict.targetItemName}: {conflict.message}
                         </li>
@@ -478,7 +657,22 @@ export function PrescriptionOcrModal({
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       <div className="space-y-1 sm:col-span-3">
-                        <Label htmlFor={`ocr-name-${item.key}`}>약물 표시명</Label>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Label htmlFor={`ocr-name-${item.key}`}>약물 표시명</Label>
+                          {!item.itemSeq && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isSaving || Boolean(rematchByKey[item.key]?.loading)}
+                              aria-busy={Boolean(rematchByKey[item.key]?.loading)}
+                              onClick={() => void handleRematchSearch(item)}
+                            >
+                              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                              {rematchByKey[item.key]?.loading ? '검색 중...' : '식약처 다시 찾기'}
+                            </Button>
+                          )}
+                        </div>
                         <Input
                           id={`ocr-name-${item.key}`}
                           value={item.displayName}
@@ -489,6 +683,61 @@ export function PrescriptionOcrModal({
                             }))
                           }
                         />
+                        {item.rawMedicationName.trim() !== item.displayName.trim() && (
+                          <p className="text-xs text-caption break-words">
+                            OCR 원본: {item.rawMedicationName}
+                          </p>
+                        )}
+                        {rematchByKey[item.key] && (
+                          <div className="mt-2 space-y-2 rounded-xl border border-border-subtle bg-subtle/70 p-3">
+                            {rematchByKey[item.key].loading ? (
+                              <p role="status" className="text-xs text-muted-foreground">
+                                &apos;{rematchByKey[item.key].keyword}&apos; 키워드로 식약처 의약품을 찾는 중...
+                              </p>
+                            ) : rematchByKey[item.key].error ? (
+                              <p role="alert" className="text-xs font-medium text-missed-fg">
+                                {rematchByKey[item.key].error}
+                              </p>
+                            ) : rematchByKey[item.key].results.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">
+                                &apos;{rematchByKey[item.key].keyword}&apos; 검색 결과가 없습니다. 표시명을 핵심 품목명으로 줄여 다시 찾아보세요.
+                              </p>
+                            ) : (
+                              <div className="space-y-1.5">
+                                <p className="text-xs font-semibold text-foreground">
+                                  식약처 검색 후보 (&apos;{rematchByKey[item.key].keyword}&apos;) — 연결할 의약품을 선택하세요
+                                </p>
+                                <ul className="space-y-1.5">
+                                  {rematchByKey[item.key].results.map((candidate) => (
+                                    <li
+                                      key={candidate.itemSeq}
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2"
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-bold text-foreground break-words">
+                                          {candidate.itemName}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                          {candidate.entpName ?? '제조사 미상'}
+                                          {candidate.etcOtcName ? ` · ${candidate.etcOtcName}` : ''}
+                                        </p>
+                                      </div>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={isSaving || isRecheckingDur}
+                                        onClick={() => void handleSelectRematchDrug(item.key, candidate)}
+                                      >
+                                        연결
+                                      </Button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="space-y-1">

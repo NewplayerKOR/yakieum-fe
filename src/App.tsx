@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { FamilyDashboardSection } from '@/components/intake/FamilyDashboardSection';
+import { SafetyOnboardingCard } from '@/components/intake/SafetyOnboardingCard';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
 import { buttonVariants } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { OAuthCallbackPage } from '@/pages/auth/OAuthCallbackPage';
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { RELATIONSHIP_LABELS, formatTimeForInput } from '@/services/profile.service';
+import { RelationshipType } from '@/types/enums';
 
 function parsePositiveIntList(raw: string | null): number[] {
   if (!raw) {
@@ -102,6 +104,17 @@ function HomePage({
         selectedProfileId={selectedProfileId}
         onSelectProfile={(nextProfileId) => selectProfile(nextProfileId)}
       />
+
+      {profileDetail &&
+        selectedProfile &&
+        selectedProfile.relationship === RelationshipType.SELF &&
+        selectedProfile.myRole === 'OWNER' && (
+          <SafetyOnboardingCard
+            key={profileDetail.profileId}
+            profile={profileDetail}
+            userId={user?.userId ?? null}
+          />
+        )}
 
       {selectedProfileId !== null && (
         <TodayIntakeSection

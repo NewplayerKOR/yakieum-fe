@@ -1,5 +1,11 @@
 import { apiClient, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
-import type { DosageUnit, IntakeStatus, MealTiming, TimeSlot } from '@/types/enums';
+import type {
+  AdministrationRoute,
+  DosageUnit,
+  IntakeStatus,
+  MealTiming,
+  TimeSlot,
+} from '@/types/enums';
 
 export interface IntakeSummary {
   totalCount: number;
@@ -18,6 +24,7 @@ export interface IntakeLogItem {
   medicationGroupName: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
+  administrationRoute?: AdministrationRoute | null;
   timeSlot: TimeSlot | null;
   mealTiming: MealTiming | null;
   scheduledDateTime: string;
@@ -203,6 +210,7 @@ export interface PrnIntakeLogItem {
   medicationGroupName: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
+  administrationRoute?: AdministrationRoute | null;
   takenAt: string;
   checkedByUserName: string | null;
   note: string | null;

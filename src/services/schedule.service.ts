@@ -1,5 +1,10 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
-import type { MealTiming, ScheduleType, TimeSlot } from '@/types/enums';
+import type {
+  AdministrationRoute,
+  MealTiming,
+  ScheduleType,
+  TimeSlot,
+} from '@/types/enums';
 
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
@@ -42,6 +47,7 @@ export interface IntakeSchedule {
   medicationId: number;
   medicationDisplayName: string;
   medicationGroupName: string | null;
+  administrationRoute?: AdministrationRoute | null;
   scheduleType: ScheduleType;
   timeSlot: TimeSlot | null;
   mealTiming: MealTiming | null;

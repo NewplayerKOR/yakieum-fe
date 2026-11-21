@@ -7,7 +7,13 @@ import {
   apiPost,
 } from '@/lib/api-client';
 import type { DrugWarning } from '@/services/drug.service';
-import type { DosageUnit, DrugWarningType, TimeSlot, WarningSeverity } from '@/types/enums';
+import {
+  AdministrationRoute,
+  DosageUnit,
+  type DrugWarningType,
+  type TimeSlot,
+  type WarningSeverity,
+} from '@/types/enums';
 
 export const MAX_DUR_CHECK_ITEMS = 20;
 export const MAX_GROUP_NAME_LENGTH = 50;
@@ -19,6 +25,7 @@ export const SUGGESTED_MEDICATION_GROUPS = [
   '감기약',
   '비염약',
   '영양제',
+  '외용제(연고·크림)',
 ] as const;
 
 export interface MedicationDrugSummary {
@@ -37,6 +44,7 @@ export interface Medication {
   groupName: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
+  administrationRoute?: AdministrationRoute | null;
   totalQuantity: number | null;
   remainingQuantity: number | null;
   lowStockWarning: boolean;
@@ -57,6 +65,7 @@ export interface CreateMedicationRequest {
   groupName?: string | null;
   dosageAmount: number;
   dosageUnit: DosageUnit;
+  administrationRoute?: AdministrationRoute | null;
   totalQuantity?: number | null;
   remainingQuantity?: number | null;
   instructionsMemo?: string | null;
@@ -70,6 +79,7 @@ export interface UpdateMedicationRequest {
   groupName?: string | null;
   dosageAmount?: number;
   dosageUnit?: DosageUnit;
+  administrationRoute?: AdministrationRoute | null;
   totalQuantity?: number | null;
   remainingQuantity?: number | null;
   instructionsMemo?: string | null;
@@ -165,8 +175,72 @@ export const DOSAGE_UNIT_LABELS: Record<DosageUnit, string> = {
   DROP: '방울',
   PUFF: '회 분사',
   PATCH: '매(패치)',
+  APPLY: '회 도포',
+  GRAM: 'g',
   OTHER: '기타',
 };
+
+const EXTERNAL_DOSAGE_UNITS: ReadonlySet<DosageUnit> = new Set([
+  DosageUnit.PATCH,
+  DosageUnit.PUFF,
+  DosageUnit.DROP,
+  DosageUnit.APPLY,
+  DosageUnit.GRAM,
+]);
+
+const EXTERNAL_MEDICATION_KEYWORDS = [
+  '연고',
+  '크림',
+  '겔',
+  '로션',
+  '안연고',
+  '점안',
+  '스프레이',
+  '패치',
+  '흡입',
+  '외용',
+] as const;
+
+/** OCR 추출 약물명에서 `_`, `/`, `\` 등 특수 구분자를 공백으로 치환하고 연속 공백을 축소한다 */
+export function sanitizeOcrMedicationName(rawName: string): string {
+  return rawName
+    .replace(/[_/\\]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface ExternalMedicationCandidate {
+  administrationRoute?: AdministrationRoute | null;
+  dosageUnit?: DosageUnit | null;
+  displayName?: string | null;
+  itemName?: string | null;
+  chart?: string | null;
+  groupName?: string | null;
+}
+
+/** 투여경로·단위·약물명/성상 키워드 기준으로 비경구 외용제(연고·크림·점안·패치·흡입 등) 여부를 판별한다 */
+export function isExternalMedication(target: ExternalMedicationCandidate | null | undefined): boolean {
+  if (!target) {
+    return false;
+  }
+  if (
+    target.administrationRoute &&
+    target.administrationRoute !== AdministrationRoute.ORAL &&
+    target.administrationRoute !== AdministrationRoute.OTHER
+  ) {
+    return true;
+  }
+  if (target.dosageUnit && EXTERNAL_DOSAGE_UNITS.has(target.dosageUnit)) {
+    return true;
+  }
+  const combinedText = [target.displayName, target.itemName, target.chart, target.groupName]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .join(' ');
+  if (!combinedText) {
+    return false;
+  }
+  return EXTERNAL_MEDICATION_KEYWORDS.some((keyword) => combinedText.includes(keyword));
+}
 
 /** 공백·중복 품목코드를 제거하고 최대 20건 제한을 검증한다 */
 export function normalizeDurCheckItemSeqs(itemSeqs: string[]): string[] {

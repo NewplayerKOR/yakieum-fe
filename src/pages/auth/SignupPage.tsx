@@ -10,6 +10,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
+import { markSafetyOnboardingPending } from '@/lib/safety-onboarding';
 import { getLocalDateString } from '@/services/intake.service';
 import { Gender } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
@@ -62,13 +63,14 @@ export function SignupPage() {
   const onSubmit = async (values: SignupFormValues) => {
     setServerError(null);
     try {
-      await signup({
+      const result = await signup({
         email: values.email,
         password: values.password,
         name: values.name,
         birthDate: values.birthDate ? values.birthDate : undefined,
         gender: values.gender ? values.gender : undefined,
       });
+      markSafetyOnboardingPending(result?.defaultProfileId, result?.userId);
       navigate('/', { replace: true });
     } catch (error) {
       setServerError(getErrorMessage(error, '회원가입에 실패했습니다.'));
@@ -237,6 +239,10 @@ export function SignupPage() {
                 {isSubmitting ? '가입 처리 중...' : '회원가입 완료'}
               </Button>
             </form>
+
+            <p className="rounded-xl border border-border-subtle bg-subtle px-3.5 py-2.5 text-center text-xs text-muted-foreground break-words">
+              임신·수유 여부와 알레르기 정보는 가입 직후 맞춤 안전 설정에서 등록할 수 있습니다.
+            </p>
 
             <p className="text-center text-sm text-muted-foreground">
               이미 계정이 있으신가요?{' '}

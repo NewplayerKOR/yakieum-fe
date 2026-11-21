@@ -652,4 +652,28 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
       expect(document.activeElement).toBe(startTimeSelect);
     });
   });
+
+  it('외용제(연고·크림) 선택 시 식전/식후 오프셋 기본값을 ANYTIME(식사 무관)으로 자동 설정한다', async () => {
+    const externalMed: Medication = {
+      ...sampleMedication,
+      medicationId: 299,
+      displayName: '비판텐 연고',
+      groupName: '외용제(연고·크림)',
+      dosageUnit: 'APPLY',
+      administrationRoute: 'TOPICAL',
+    };
+
+    renderModal({ medications: [sampleMedication, externalMed] });
+
+    const mealSelect = screen.getByLabelText('식전/식후 오프셋') as HTMLSelectElement;
+    expect(mealSelect.value).toBe('AFTER_MEAL');
+
+    fireEvent.change(screen.getByLabelText('복용 약물'), {
+      target: { value: '299' },
+    });
+
+    await waitFor(() => {
+      expect(mealSelect.value).toBe('ANYTIME');
+    });
+  });
 });

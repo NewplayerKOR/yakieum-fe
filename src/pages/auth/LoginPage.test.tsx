@@ -104,4 +104,22 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
       );
     });
   });
+
+  it('카카오·구글 간편로그인 버튼에 브랜드 아이콘을 렌더링한다', () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('no session'));
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    const kakaoButton = screen.getByRole('button', { name: '카카오로 시작하기' });
+    const googleButton = screen.getByRole('button', { name: 'Google로 시작하기' });
+
+    expect(kakaoButton.querySelector('[data-brand-icon="kakao"]')).not.toBeNull();
+    expect(googleButton.querySelector('[data-brand-icon="google"]')).not.toBeNull();
+  });
 });

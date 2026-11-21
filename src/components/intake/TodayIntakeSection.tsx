@@ -46,7 +46,11 @@ import {
   type UpdateIntakeStatusRequest,
 } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
-import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
+import {
+  DOSAGE_UNIT_LABELS,
+  isExternalMedication,
+  type Medication,
+} from '@/services/medication.service';
 import { MEAL_TIMING_LABELS, TIME_SLOT_LABELS } from '@/services/schedule.service';
 import { IntakeStatus, TimeSlot } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
@@ -562,6 +566,22 @@ export function TodayIntakeSection({
             const showBatchTakenButton = canEdit && actionableLogs.length >= 2;
             const isSectionBatchPending =
               batchStatusMutation.isPending && pendingBatchSectionKey === section.key;
+            const externalActionableCount = actionableLogs.filter((log) => {
+              const med = medicationsById.get(log.medicationId);
+              return isExternalMedication({
+                administrationRoute: log.administrationRoute ?? med?.administrationRoute,
+                dosageUnit: log.dosageUnit,
+                displayName: log.medicationDisplayName,
+                itemName: med?.drugInfo?.itemName,
+                groupName: log.medicationGroupName ?? med?.groupName,
+              });
+            }).length;
+            const batchActionLabel =
+              externalActionableCount === 0
+                ? `${actionableLogs.length}건 모두 먹었어요`
+                : externalActionableCount === actionableLogs.length
+                  ? `${actionableLogs.length}건 모두 사용했어요`
+                  : `${actionableLogs.length}건 모두 완료했어요`;
 
             return (
               <section
@@ -591,9 +611,7 @@ export function TodayIntakeSection({
                       onClick={() => handleBatchTaken(section.key, section.logs)}
                     >
                       <CheckCheck className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
-                      {isSectionBatchPending
-                        ? '일괄 처리 중...'
-                        : `${actionableLogs.length}건 모두 먹었어요`}
+                      {isSectionBatchPending ? '일괄 처리 중...' : batchActionLabel}
                     </Button>
                   )}
                 </div>
@@ -606,6 +624,13 @@ export function TodayIntakeSection({
                     const etcOtcName = medication?.drugInfo?.etcOtcName ?? null;
                     const itemImageUrl = medication?.drugInfo?.itemImageUrl ?? null;
                     const instructionsMemo = medication?.instructionsMemo ?? null;
+                    const isExternal = isExternalMedication({
+                      administrationRoute: log.administrationRoute ?? medication?.administrationRoute,
+                      dosageUnit: log.dosageUnit,
+                      displayName: log.medicationDisplayName,
+                      itemName: medication?.drugInfo?.itemName,
+                      groupName: displayGroupName,
+                    });
 
                     const isActionablePending = isActionablePendingStatus(log.status);
                   const isCompletedOrSkipped =
@@ -664,11 +689,12 @@ export function TodayIntakeSection({
                                 {log.medicationDisplayName}
                               </h3>
                               <p className="text-sm text-muted-foreground">
-                                1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
+                                {isExternal ? '1회 사용량' : '1회 복용량'}: {log.dosageAmount}{' '}
+                                {DOSAGE_UNIT_LABELS[log.dosageUnit]}
                               </p>
                               {instructionsMemo && (
                                 <p className="mt-0.5 text-xs text-muted-foreground break-words">
-                                  복용 목적: {instructionsMemo}
+                                  {isExternal ? '사용 목적' : '복용 목적'}: {instructionsMemo}
                                 </p>
                               )}
                             </div>
@@ -707,7 +733,7 @@ export function TodayIntakeSection({
                                   className="min-h-12 w-full sm:w-auto sm:min-w-36"
                                 >
                                   <Check className="h-4 w-4" aria-hidden="true" />
-                                  먹었어요
+                                  {isExternal ? '사용했어요' : '먹었어요'}
                                 </Button>
                                 <div className="flex flex-wrap gap-2">
                                   {log.status !== IntakeStatus.MISSED && (
@@ -759,7 +785,7 @@ export function TodayIntakeSection({
                                 onClick={() => handleStatusChange(log, 'PENDING')}
                               >
                                 <RotateCcw className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />
-                                복용 취소
+                                {isExternal ? '사용 취소' : '복용 취소'}
                               </Button>
                             )}
                           </div>

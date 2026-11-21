@@ -724,4 +724,57 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
     const cardTitle = await screen.findByRole('heading', { name: '아침 약' });
     expect(cardTitle.closest('[data-highlighted="true"]')).not.toBeNull();
   });
+
+  it('외용제(연고·크림·패치 등)는 "사용했어요" 라벨을 표시하고 경구제와 혼합된 시간대 일괄 버튼은 "모두 완료했어요"로 분기한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 9101,
+        scheduleId: 501,
+        medicationId: 301,
+        medicationDisplayName: '비판텐 연고',
+        medicationGroupName: '외용제(연고·크림)',
+        dosageAmount: 1,
+        dosageUnit: 'APPLY',
+        administrationRoute: 'TOPICAL',
+        timeSlot: 'MORNING',
+        mealTiming: 'ANYTIME',
+        scheduledDateTime: '2026-11-20T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 9102,
+        scheduleId: 502,
+        medicationId: 302,
+        medicationDisplayName: '타이레놀정 500mg',
+        medicationGroupName: '감기약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        administrationRoute: 'ORAL',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-20T08:30:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+
+    renderSection(true);
+
+    expect(await screen.findByText('비판텐 연고')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '사용했어요' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '먹었어요' })).toBeInTheDocument();
+    expect(screen.getByText(/1회 사용량: 1 회 도포/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2건 모두 완료했어요' })).toBeInTheDocument();
+  });
 });

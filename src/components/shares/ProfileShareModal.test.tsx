@@ -321,15 +321,23 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
       activeMedicationCount: 1,
     });
 
-    const validHoursInput = await screen.findByLabelText('유효 시간 (시간)');
+    const validHoursInput = await screen.findByLabelText('초대 코드 입력 가능 시간 (시간)');
     expect(validHoursInput).toHaveAttribute('inputmode', 'numeric');
+    expect(
+      screen.getByText(
+        '상대방이 이 시간 안에 코드를 입력해야 연결됩니다. 한 번 연결된 공유는 직접 해제하기 전까지 계속 유지됩니다.',
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.change(validHoursInput, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: '공유 코드 발급' }));
 
     await waitFor(() => {
       expect(validHoursInput).toHaveAttribute('aria-invalid', 'true');
-      expect(validHoursInput).toHaveAttribute('aria-describedby', 'invite-valid-hours-error');
+      expect(validHoursInput).toHaveAttribute(
+        'aria-describedby',
+        'invite-valid-hours-help invite-valid-hours-error',
+      );
       expect(document.getElementById('invite-valid-hours-error')).toHaveTextContent(
         '최소 1시간 이상이어야 합니다.',
       );

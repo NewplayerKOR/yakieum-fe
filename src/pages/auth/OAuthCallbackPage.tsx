@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
+import { markSafetyOnboardingPending } from '@/lib/safety-onboarding';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -37,10 +38,13 @@ export function OAuthCallbackPage() {
       }
 
       try {
-        await oauth2Login(normalizedProvider, {
+        const result = await oauth2Login(normalizedProvider, {
           authorizationCode: code,
           redirectUri: `${window.location.origin}/auth/callback/${normalizedProvider}`,
         });
+        if (result?.isNewUser) {
+          markSafetyOnboardingPending(result.defaultProfileId, result.userId);
+        }
         if (!cancelled) {
           navigate('/', { replace: true });
         }

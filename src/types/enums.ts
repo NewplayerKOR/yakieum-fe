@@ -52,9 +52,23 @@ export const DosageUnit = {
   DROP: 'DROP',
   PUFF: 'PUFF',
   PATCH: 'PATCH',
+  APPLY: 'APPLY',
+  GRAM: 'GRAM',
   OTHER: 'OTHER',
 } as const;
 export type DosageUnit = (typeof DosageUnit)[keyof typeof DosageUnit];
+
+/** 투여 경로 */
+export const AdministrationRoute = {
+  ORAL: 'ORAL',
+  TOPICAL: 'TOPICAL',
+  OPHTHALMIC: 'OPHTHALMIC',
+  INHALATION: 'INHALATION',
+  PATCH: 'PATCH',
+  OTHER: 'OTHER',
+} as const;
+export type AdministrationRoute =
+  (typeof AdministrationRoute)[keyof typeof AdministrationRoute];
 
 /** 스케줄 유형 */
 export const ScheduleType = {

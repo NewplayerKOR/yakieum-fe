@@ -276,7 +276,7 @@ export function ProfileShareModal({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="invite-valid-hours">유효 시간 (시간)</Label>
+                  <Label htmlFor="invite-valid-hours">초대 코드 입력 가능 시간 (시간)</Label>
                   <Input
                     id="invite-valid-hours"
                     type="number"
@@ -284,9 +284,16 @@ export function ProfileShareModal({
                     min={1}
                     max={168}
                     aria-invalid={Boolean(errors.validHours)}
-                    aria-describedby={errors.validHours ? 'invite-valid-hours-error' : undefined}
+                    aria-describedby={
+                      errors.validHours
+                        ? 'invite-valid-hours-help invite-valid-hours-error'
+                        : 'invite-valid-hours-help'
+                    }
                     {...register('validHours')}
                   />
+                  <p id="invite-valid-hours-help" className="text-xs text-muted-foreground break-words">
+                    상대방이 이 시간 안에 코드를 입력해야 연결됩니다. 한 번 연결된 공유는 직접 해제하기 전까지 계속 유지됩니다.
+                  </p>
                   {errors.validHours && (
                     <p
                       id="invite-valid-hours-error"
@@ -332,7 +339,7 @@ export function ProfileShareModal({
                   <CopyButton text={issuedInvite.inviteCode} label="코드 복사" copiedLabel="복사됨" />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  만료 시각: {formatExpiration(issuedInvite.inviteExpiresAt)}
+                  코드 입력 마감 시각: {formatExpiration(issuedInvite.inviteExpiresAt)} · 한 번 연결된 공유는 직접 해제하기 전까지 계속 유지됩니다.
                 </p>
               </div>
             )}

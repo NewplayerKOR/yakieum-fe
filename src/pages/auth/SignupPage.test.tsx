@@ -70,6 +70,12 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
       </AuthProvider>,
     );
 
+    expect(
+      screen.getByText(
+        '임신·수유 여부와 알레르기 정보는 가입 직후 맞춤 안전 설정에서 등록할 수 있습니다.',
+      ),
+    ).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText('이메일'), {
       target: { value: 'new@phillog.com' },
     });
@@ -93,5 +99,6 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
       gender: undefined,
     });
     expect(localStorage.getItem('phill-log-active-profile-id')).toBe('21');
+    expect(localStorage.getItem('phill-log-safety-onboarding-pending-profile:21')).toBe('1');
   });
 });

@@ -502,4 +502,22 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       expect(document.activeElement).toBe(thresholdInput);
     });
   });
+
+  it('임신·수유 강조 카드에 안전 필수 확인 배지와 활성화 시 DUR 임부금기 우선 안내 문구를 표시한다', async () => {
+    renderProfilesPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '프로필 추가' }));
+
+    expect(await screen.findByText('안전 필수 확인')).toBeInTheDocument();
+    expect(screen.queryByText(/임신·수유 안전 보호 활성화됨/)).not.toBeInTheDocument();
+
+    const pregnantCheckbox = screen.getByLabelText('임신·수유 중 또는 임신 계획 중');
+    fireEvent.click(pregnantCheckbox);
+
+    expect(
+      await screen.findByText(
+        /임신·수유 안전 보호 활성화됨: 의약품 검색·등록 및 DUR 사전 점검 시 임부금기·수유 주의 경보를 최우선으로 표시합니다\./,
+      ),
+    ).toBeInTheDocument();
+  });
 });
