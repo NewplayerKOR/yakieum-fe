@@ -650,6 +650,7 @@ export function MedicationsPage() {
         onOpenChange={setDurCheckOpen}
         profileId={selectedProfileId}
         canEdit={canEdit}
+        activeMedications={scheduleMedications}
         onSelectDrugForRegistration={handleSelectDrugFromSearch}
         onBatchRegistered={handleBatchRegistered}
       />

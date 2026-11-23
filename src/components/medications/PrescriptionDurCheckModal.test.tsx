@@ -691,4 +691,136 @@ describe('PrescriptionDurCheckModal 다건 DUR 일괄 사전 체크 및 권한·
     ).toBeInTheDocument();
     expect(durSpy).not.toHaveBeenCalled();
   });
+
+  it('신규 약물 추가 없이도 현재 등록된 복용 약물만으로 즉시 DUR 일괄 점검을 실행하고 중복 등록 버튼 없이 결과를 표시한다', async () => {
+    const durSpy = vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValueOnce({
+      profileId: 12,
+      checkedCount: 2,
+      activeMedicationCount: 2,
+      hasDangerWarning: false,
+      hasWarning: true,
+      consultationNotice: '기존 복용 약물 간 효능군 중복이 감지되었습니다.',
+      conflicts: [
+        {
+          type: 'EFFICACY_DUPLICATION',
+          severity: 'WARNING',
+          sourceItemSeq: '202106092',
+          sourceItemName: '타이레놀정500밀리그람',
+          targetMedicationId: 102,
+          targetItemSeq: '200001111',
+          targetItemName: '게보린정',
+          existingMedication: true,
+          message: '해열진통소염제 효능군 중복 주의',
+        },
+      ],
+      items: [
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [
+            {
+              type: 'EFFICACY_DUPLICATION',
+              severity: 'WARNING',
+              source: 'DUR',
+              target: 'MEDICATION',
+              message: '해열진통소염제 효능군 중복 주의',
+              conflictingMedicationId: 102,
+              conflictingItemSeq: '200001111',
+              conflictingItemName: '게보린정',
+            },
+          ],
+        },
+        {
+          itemSeq: '200001111',
+          itemName: '게보린정',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    const activeMedications: medicationService.Medication[] = [
+      {
+        medicationId: 101,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 1,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          itemImageUrl: 'https://example.com/tylenol.png',
+        },
+        displayName: '타이레놀',
+        groupName: '상비약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 10,
+        remainingQuantity: 8,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+      {
+        medicationId: 102,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 2,
+          itemSeq: '200001111',
+          itemName: '게보린정',
+          etcOtcName: '일반의약품',
+          itemImageUrl: null,
+        },
+        displayName: '게보린',
+        groupName: '상비약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 10,
+        remainingQuantity: 5,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ];
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PrescriptionDurCheckModal
+          open
+          onOpenChange={vi.fn()}
+          profileId={12}
+          canEdit
+          activeMedications={activeMedications}
+          onSelectDrugForRegistration={vi.fn()}
+          onBatchRegistered={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const activeOnlyButton = screen.getByRole('button', {
+      name: '현재 복용 중인 약물끼리 DUR 점검 (2건)',
+    });
+    expect(activeOnlyButton).toBeEnabled();
+    fireEvent.click(activeOnlyButton);
+
+    await waitFor(() => {
+      expect(durSpy).toHaveBeenCalledWith(12, {
+        itemSeqs: ['202106092', '200001111'],
+        includeActiveMedications: true,
+      });
+    });
+
+    expect(
+      await screen.findByText('현재 복용 중인 약물 2건의 DUR 안전 점검 결과입니다'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('해열진통소염제 효능군 중복 주의').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: '상세 설정 등록' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /약물 일괄 등록/ })).not.toBeInTheDocument();
+  });
 });

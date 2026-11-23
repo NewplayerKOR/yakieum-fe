@@ -264,4 +264,199 @@ describe('PrescriptionOcrModal 처방전·약봉투 OCR 초안 등록', () => {
     expect(await screen.findByText('식약처 매칭됨 · 일반의약품')).toBeInTheDocument();
     expect(screen.getByText(/DUR 교차 충돌 1건이 감지되었습니다/)).toBeInTheDocument();
   });
+
+  it('약물 카드별 WarningBadges·안전 배지·점검 제외 배지, [선택 약물 DUR 다시 점검] 및 위험 경고 시 저장 전 확인 모달을 동작시킨다', async () => {
+    vi.spyOn(medicationService, 'createPrescriptionOcrDraft').mockResolvedValueOnce({
+      provider: 'MOCK',
+      items: [
+        {
+          rawMedicationName: '리피토정10밀리그램',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          dailyDoseCount: 1,
+          durationDays: 7,
+          suggestedTimeSlots: ['MORNING'],
+          confidence: 0.96,
+          matchedDrug: {
+            itemSeq: '200001234',
+            itemName: '리피토정10밀리그램',
+            entpName: '한국화이자',
+            etcOtcName: '전문의약품',
+          },
+        },
+        {
+          rawMedicationName: '타이레놀정500밀리그람',
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          dailyDoseCount: 2,
+          durationDays: 3,
+          suggestedTimeSlots: ['MORNING'],
+          confidence: 0.92,
+          matchedDrug: {
+            itemSeq: '202106092',
+            itemName: '타이레놀정500밀리그람',
+            entpName: '한국얀센',
+            etcOtcName: '일반의약품',
+          },
+        },
+        {
+          rawMedicationName: '병원조제시럽_특수',
+          dosageAmount: 5,
+          dosageUnit: 'ML',
+          dailyDoseCount: 2,
+          durationDays: 3,
+          suggestedTimeSlots: ['DINNER'],
+          confidence: 0.81,
+          matchedDrug: null,
+        },
+      ],
+      durCheck: {
+        profileId: 12,
+        checkedCount: 2,
+        activeMedicationCount: 1,
+        hasDangerWarning: true,
+        hasWarning: true,
+        consultationNotice: '금기 경고가 감지되었습니다.',
+        conflicts: [],
+        items: [
+          {
+            itemSeq: '200001234',
+            itemName: '리피토정10밀리그램',
+            etcOtcName: '전문의약품',
+            warnings: [
+              {
+                type: 'PREGNANCY_CONTRAINDICATION',
+                severity: 'DANGER',
+                source: 'DUR',
+                target: 'PREGNANCY',
+                message: '임부금기 의약품입니다.',
+                conflictingMedicationId: null,
+                conflictingItemSeq: null,
+                conflictingItemName: null,
+              },
+            ],
+          },
+          {
+            itemSeq: '202106092',
+            itemName: '타이레놀정500밀리그람',
+            etcOtcName: '일반의약품',
+            warnings: [],
+          },
+        ],
+      },
+    });
+
+    const durCheckSpy = vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValueOnce({
+      profileId: 12,
+      checkedCount: 2,
+      activeMedicationCount: 1,
+      hasDangerWarning: true,
+      hasWarning: true,
+      consultationNotice: '재점검 후에도 임부금기 경고가 유지됩니다.',
+      conflicts: [],
+      items: [
+        {
+          itemSeq: '200001234',
+          itemName: '리피토정10밀리그램',
+          etcOtcName: '전문의약품',
+          warnings: [
+            {
+              type: 'PREGNANCY_CONTRAINDICATION',
+              severity: 'DANGER',
+              source: 'DUR',
+              target: 'PREGNANCY',
+              message: '임부금기 의약품입니다.',
+              conflictingMedicationId: null,
+              conflictingItemSeq: null,
+              conflictingItemName: null,
+            },
+          ],
+        },
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    const createMedSpy = vi.spyOn(medicationService, 'createMedication').mockResolvedValue({
+      medicationId: 801,
+      profileId: 12,
+      drugInfo: null,
+      displayName: '리피토정10밀리그램',
+      groupName: null,
+      dosageAmount: 1,
+      dosageUnit: 'TABLET',
+      totalQuantity: 7,
+      remainingQuantity: 7,
+      lowStockWarning: false,
+      instructionsMemo: null,
+      active: true,
+      warnings: [],
+    });
+    vi.spyOn(scheduleService, 'createSchedulesBatch').mockResolvedValue({
+      createdCount: 3,
+      schedules: [],
+    });
+
+    const onRegistered = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PrescriptionOcrModal
+          open
+          onOpenChange={vi.fn()}
+          profileId={12}
+          onRegistered={onRegistered}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText('처방전·약봉투 이미지 파일 선택'), {
+      target: { files: [new File(['png'], 'rx.png', { type: 'image/png' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '처방전 분석 시작' }));
+
+    // 상단 요약 배지 확인
+    expect(await screen.findByText('식약처 매칭(점검 포함) 2건')).toBeInTheDocument();
+    expect(screen.getByText('미매칭(수기 초안 · 점검 제외) 1건')).toBeInTheDocument();
+
+    // 카드별 DUR 결과 확인: 1) WarningBadges(임부금기) 2) DUR 금기·주의 없음 3) 식약처 미연결 — DUR 점검 제외
+    expect(screen.getByText('임부금기 의약품입니다.')).toBeInTheDocument();
+    expect(screen.getByText('DUR 금기·주의 없음')).toBeInTheDocument();
+    expect(
+      screen.getByText("식약처 미연결 — DUR 점검 제외 ('식약처 다시 찾기'로 연결 시 점검 가능)"),
+    ).toBeInTheDocument();
+
+    // [선택 약물 DUR 다시 점검] 실행
+    fireEvent.click(screen.getByRole('button', { name: '선택 약물 DUR 다시 점검' }));
+    await waitFor(() => {
+      expect(durCheckSpy).toHaveBeenCalledWith(12, {
+        itemSeqs: ['200001234', '202106092'],
+        includeActiveMedications: true,
+      });
+    });
+
+    // 위험(금기) 경고가 있으므로 일괄 등록 클릭 시 바로 저장되지 않고 확인 모달이 먼저 열린다
+    fireEvent.click(screen.getByRole('button', { name: '선택 약물·스케줄 일괄 등록' }));
+    expect(createMedSpy).not.toHaveBeenCalled();
+
+    const confirmDialog = await screen.findByRole('dialog', {
+      name: '처방전 DUR 금기(위험) 경고 확인',
+    });
+    expect(confirmDialog).toHaveAttribute('open');
+
+    fireEvent.click(screen.getByRole('button', { name: '위험 인지 후 일괄 등록' }));
+
+    await waitFor(() => {
+      expect(createMedSpy).toHaveBeenCalledTimes(3);
+      expect(onRegistered).toHaveBeenCalledWith({
+        medicationCount: 3,
+        scheduleCount: 3,
+        failedNames: [],
+      });
+    });
+  });
 });

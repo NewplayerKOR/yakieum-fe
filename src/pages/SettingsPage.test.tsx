@@ -18,7 +18,7 @@ import * as userService from '@/services/user.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
 import { SettingsPage } from './SettingsPage';
 
-function renderSettings() {
+function renderSettings(initialEntry = '/settings') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -29,7 +29,7 @@ function renderSettings() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <MemoryRouter initialEntries={['/settings']}>
+          <MemoryRouter initialEntries={[initialEntry]}>
             <Routes>
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/login" element={<div>로그인 이동</div>} />
@@ -41,7 +41,7 @@ function renderSettings() {
   );
 }
 
-describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
+describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/보안 관리', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
@@ -72,7 +72,47 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     });
   });
 
-  it('이름과 알림 설정을 수정하고 PATCH /api/v1/users/me를 호출한다', async () => {
+  it('4대 카테고리(계정 · 프로필, 알림 · 방해 금지, 화면 · 앱 환경, 보안 · 계정 관리)를 클릭하면 선택된 카테고리 섹션만 표시된다', async () => {
+    renderSettings();
+
+    const accountTab = screen.getByRole('tab', { name: /계정 · 프로필/ });
+    const notificationsTab = screen.getByRole('tab', { name: /알림 · 방해 금지/ });
+    const displayTab = screen.getByRole('tab', { name: /화면 · 앱 환경/ });
+    const securityTab = screen.getByRole('tab', { name: /보안 · 계정 관리/ });
+
+    // 1. 기본 선택: 계정 · 프로필
+    expect(accountTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('이름')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '프로필 관리 화면 열기' })).toBeInTheDocument();
+    expect(screen.queryByText('이 기기에서 알림 받기')).not.toBeInTheDocument();
+    expect(screen.queryByText('화면 테마 설정')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '회원탈퇴' })).not.toBeInTheDocument();
+
+    // 2. 알림 · 방해 금지 전환
+    fireEvent.click(notificationsTab);
+    expect(notificationsTab).toHaveAttribute('aria-selected', 'true');
+    expect(accountTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByText('이 기기에서 알림 받기')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '알림 세부 설정 저장' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('이름')).not.toBeInTheDocument();
+
+    // 3. 화면 · 앱 환경 전환
+    fireEvent.click(displayTab);
+    expect(displayTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('화면 테마 설정')).toBeInTheDocument();
+    expect(screen.getByText('홈 화면에 앱 설치 (PWA)')).toBeInTheDocument();
+    expect(screen.queryByText('이 기기에서 알림 받기')).not.toBeInTheDocument();
+
+    // 4. 보안 · 계정 관리 전환
+    fireEvent.click(securityTab);
+    expect(securityTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('현재 비밀번호')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '회원탈퇴' })).toBeInTheDocument();
+    expect(screen.queryByText('화면 테마 설정')).not.toBeInTheDocument();
+  });
+
+  it('이름과 알림 설정을 수정하고 카테고리 전환 후에도 상태를 유지하며 PATCH /api/v1/users/me를 호출한다', async () => {
     const updateSpy = vi.spyOn(userService, 'updateMyInfo').mockResolvedValueOnce({
       userId: 1,
       email: 'user@phillog.com',
@@ -91,7 +131,8 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     });
 
     fireEvent.change(nameInput, { target: { value: '홍길동(보호자)' } });
-    fireEvent.click(screen.getByLabelText(/전체 복약·케어 알림 수신/));
+    fireEvent.click(screen.getByRole('tab', { name: /알림 · 방해 금지/ }));
+    fireEvent.click(await screen.findByLabelText(/전체 복약·케어 알림 수신/));
     fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
 
     await waitFor(() => {
@@ -110,10 +151,10 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
   it('로그아웃 버튼 클릭 시 로그아웃 API 호출 후 /login으로 이동한다', async () => {
     const logoutSpy = vi.spyOn(authService, 'logout').mockResolvedValueOnce();
 
-    renderSettings();
+    renderSettings('/settings?tab=security');
 
-    await screen.findByLabelText('이름');
-    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    const logoutBtn = await screen.findByRole('button', { name: '로그아웃' });
+    fireEvent.click(logoutBtn);
 
     await waitFor(() => {
       expect(screen.getByText('로그인 이동')).toBeInTheDocument();
@@ -130,7 +171,7 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     });
     vi.spyOn(pushNotifications, 'getActivePushSubscription').mockResolvedValue(null);
 
-    const { unmount } = renderSettings();
+    const { unmount } = renderSettings('/settings?tab=notifications');
     expect(
       await screen.findByText(/브라우저 알림 권한이 차단되어 있습니다\./),
     ).toBeInTheDocument();
@@ -153,7 +194,7 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       .spyOn(pushNotifications, 'unsubscribeWebPush')
       .mockResolvedValueOnce(true);
 
-    renderSettings();
+    renderSettings('/settings?tab=notifications');
 
     expect(screen.getByText('이 기기에서 알림 받기')).toBeInTheDocument();
     const subscribeButton = await screen.findByRole('button', { name: '이 기기 알림 켜기' });
@@ -196,17 +237,18 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       .spyOn(pushNotifications, 'unsubscribeWebPush')
       .mockResolvedValueOnce(true);
 
-    renderSettings();
+    renderSettings('/settings?tab=notifications');
 
     expect(
       await screen.findByText(/현재 브라우저는 기기 알림을 지원하지 않습니다\./),
     ).toBeInTheDocument();
 
+    const masterToggle = await screen.findByLabelText(/전체 복약·케어 알림 수신/);
     await waitFor(() => {
-      expect(screen.getByLabelText('이름')).toHaveValue('홍길동');
+      expect(masterToggle).toBeChecked();
     });
 
-    fireEvent.click(screen.getByLabelText(/전체 복약·케어 알림 수신/));
+    fireEvent.click(masterToggle);
     fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
 
     await waitFor(() => {
@@ -231,7 +273,8 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
     expect(profileLink).toHaveAttribute('href', '/profiles');
     expect(profileLink.querySelector('button')).toBeNull();
 
-    const logoutButton = screen.getByRole('button', { name: '로그아웃' });
+    fireEvent.click(screen.getByRole('tab', { name: /보안 · 계정 관리/ }));
+    const logoutButton = await screen.findByRole('button', { name: '로그아웃' });
     fireEvent.click(logoutButton);
     fireEvent.click(logoutButton);
 
@@ -260,7 +303,7 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       )
       .mockResolvedValueOnce(null);
 
-    renderSettings();
+    renderSettings('/settings?tab=security');
 
     const currentInput = await screen.findByLabelText('현재 비밀번호');
     const newInput = screen.getByLabelText('새 비밀번호');
@@ -312,8 +355,8 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       .mockResolvedValueOnce(true);
     const deleteSpy = vi.spyOn(userService, 'deleteMyAccount').mockResolvedValueOnce(null);
 
-    renderSettings();
-    await screen.findByLabelText('이름');
+    renderSettings('/settings?tab=security');
+    await screen.findByLabelText('현재 비밀번호');
 
     fireEvent.click(screen.getByRole('button', { name: '회원탈퇴' }));
 
@@ -354,7 +397,7 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
       .mockResolvedValueOnce(false);
     const deleteSpy = vi.spyOn(userService, 'deleteMyAccount').mockResolvedValueOnce(null);
 
-    renderSettings();
+    renderSettings('/settings?tab=security');
 
     expect(
       await screen.findByText(/소셜 로그인\(KAKAO\) 계정은 해당 서비스에서 비밀번호를 관리하므로/),
@@ -405,7 +448,7 @@ describe('SettingsPage 내 정보 수정 및 로그아웃', () => {
         timezone: 'Asia/Seoul',
       });
 
-    renderSettings();
+    renderSettings('/settings?tab=notifications');
 
     const savePrefsBtn = await screen.findByRole('button', { name: '알림 세부 설정 저장' });
     fireEvent.click(savePrefsBtn);

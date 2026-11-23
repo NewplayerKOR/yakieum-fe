@@ -35,6 +35,7 @@ import {
   MAX_GROUP_NAME_LENGTH,
   type DurCheckDrugItem,
   type DurCheckResponse,
+  type Medication,
 } from '@/services/medication.service';
 import { DosageUnit } from '@/types/enums';
 
@@ -43,6 +44,7 @@ interface PrescriptionDurCheckModalProps {
   onOpenChange: (open: boolean) => void;
   profileId: number | null;
   canEdit: boolean;
+  activeMedications?: Medication[];
   onSelectDrugForRegistration: (drug: DrugDetail) => void;
   onBatchRegistered: (createdCount: number, failedNames: string[]) => Promise<void> | void;
 }
@@ -52,15 +54,19 @@ type DangerConfirmTarget =
   | { mode: 'single'; itemSeq: string; itemName: string }
   | null;
 
+type DurCheckMode = 'candidates' | 'active-only';
+
 /**
  * 다건 처방전 DUR 일괄 사전 체크 및 등록 연동 모달.
- * 통합 검색으로 최대 20개 품목을 담아 기존 활성 약물·신규 약물 간 충돌과 프로필 맞춤 경고를 일괄 점검한다.
+ * 통합 검색으로 최대 20개 품목을 담아 기존 활성 약물·신규 약물 간 충돌과 프로필 맞춤 경고를 일괄 점검하거나,
+ * 현재 복용 중인 등록 약물만으로 단독 DUR 점검을 실행한다.
  */
 export function PrescriptionDurCheckModal({
   open,
   onOpenChange,
   profileId,
   canEdit,
+  activeMedications = [],
   onSelectDrugForRegistration,
   onBatchRegistered,
 }: PrescriptionDurCheckModalProps) {
@@ -71,6 +77,8 @@ export function PrescriptionDurCheckModal({
   const [includeActiveMedications, setIncludeActiveMedications] = useState(true);
   const [prescriptionGroupName, setPrescriptionGroupName] = useState('');
   const [result, setResult] = useState<DurCheckResponse | null>(null);
+  const [resultMode, setResultMode] = useState<DurCheckMode>('candidates');
+  const [pendingMode, setPendingMode] = useState<DurCheckMode>('candidates');
   const [limitError, setLimitError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dangerConfirmTarget, setDangerConfirmTarget] = useState<DangerConfirmTarget>(null);
@@ -86,10 +94,38 @@ export function PrescriptionDurCheckModal({
     return map;
   }, [candidates]);
 
+  const activeCheckableMedications = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { itemSeq: string; itemImageUrl: string | null }[] = [];
+    for (const med of activeMedications) {
+      const seq = med.drugInfo?.itemSeq?.trim();
+      if (!seq || seen.has(seq)) {
+        continue;
+      }
+      seen.add(seq);
+      list.push({
+        itemSeq: seq,
+        itemImageUrl: med.drugInfo?.itemImageUrl ?? null,
+      });
+      if (list.length >= MAX_DUR_CHECK_ITEMS) {
+        break;
+      }
+    }
+    return list;
+  }, [activeMedications]);
+
+  const activeImageBySeq = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const item of activeCheckableMedications) {
+      map.set(item.itemSeq, item.itemImageUrl);
+    }
+    return map;
+  }, [activeCheckableMedications]);
+
   const registeredSet = useMemo(() => new Set(registeredItemSeqs), [registeredItemSeqs]);
 
   const checkMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (mode: DurCheckMode = 'candidates') => {
       if (profileId === null) {
         throw new Error('프로필을 먼저 선택해 주세요.');
       }
@@ -97,15 +133,21 @@ export function PrescriptionDurCheckModal({
       if (offlineMessage) {
         throw new Error(offlineMessage);
       }
+      setPendingMode(mode);
+      const itemSeqs =
+        mode === 'active-only'
+          ? activeCheckableMedications.map((m) => m.itemSeq)
+          : candidates.map((c) => c.itemSeq);
       return medicationService.checkMedicationsDur(profileId, {
-        itemSeqs: candidates.map((c) => c.itemSeq),
-        includeActiveMedications,
+        itemSeqs,
+        includeActiveMedications: mode === 'active-only' ? true : includeActiveMedications,
       });
     },
-    onSuccess: (data) => {
+    onSuccess: (data, mode) => {
       setActionError(null);
       setDangerConfirmTarget(null);
       setRegisteredItemSeqs([]);
+      setResultMode(mode ?? 'candidates');
       setResult(data);
     },
     onError: (error) => {
@@ -300,7 +342,11 @@ export function PrescriptionDurCheckModal({
                 }
               }}
               title="DUR 안전 점검 진행 중"
-              description={`선택한 처방 약물 ${candidates.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`}
+              description={
+                pendingMode === 'active-only'
+                  ? `현재 복용 중인 약물 ${activeCheckableMedications.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`
+                  : `선택한 처방 약물 ${candidates.length}건의 중복·병용·연령·임부 안전 정보를 확인하고 있습니다. 잠시만 기다려 주세요.`
+              }
               dismissible={false}
               hideCloseButton
               className="max-w-sm"
@@ -421,14 +467,32 @@ export function PrescriptionDurCheckModal({
               <span>현재 프로필의 활성 복용 약물과도 교차 점검</span>
             </label>
 
-            <Button
-              type="button"
-              disabled={candidates.length === 0 || checkMutation.isPending || profileId === null}
-              onClick={() => checkMutation.mutate()}
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {checkMutation.isPending ? '점검 중...' : 'DUR 안전 점검 실행'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {candidates.length === 0 && activeCheckableMedications.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={checkMutation.isPending || profileId === null}
+                  onClick={() => checkMutation.mutate('active-only')}
+                >
+                  <ShieldCheck className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
+                  {checkMutation.isPending && pendingMode === 'active-only'
+                    ? '점검 중...'
+                    : `현재 복용 중인 약물끼리 DUR 점검 (${activeCheckableMedications.length}건)`}
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                disabled={candidates.length === 0 || checkMutation.isPending || profileId === null}
+                onClick={() => checkMutation.mutate('candidates')}
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                {checkMutation.isPending && pendingMode === 'candidates'
+                  ? '점검 중...'
+                  : 'DUR 안전 점검 실행'}
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -467,6 +531,16 @@ export function PrescriptionDurCheckModal({
                 점검 품목 {result.checkedCount}건 · 기존 복용 약물 {result.activeMedicationCount}건 대조
               </span>
             </div>
+
+            {resultMode === 'active-only' && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-sage-border bg-sage px-3.5 py-2.5 text-xs font-semibold text-sage-foreground"
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0 text-icon-on-sage" aria-hidden="true" />
+                <span>현재 복용 중인 약물 {result.checkedCount}건의 DUR 안전 점검 결과입니다</span>
+              </div>
+            )}
 
             <ConsultationNoticeBanner
               notice={result.consultationNotice}
@@ -524,7 +598,10 @@ export function PrescriptionDurCheckModal({
               <div className="space-y-2.5">
                 {(result.items ?? []).map((item) => {
                   const candidate = candidateBySeq.get(item.itemSeq);
-                  const isRegistered = registeredSet.has(item.itemSeq);
+                  const imageUrl =
+                    candidate?.itemImageUrl ?? activeImageBySeq.get(item.itemSeq) ?? null;
+                  const isRegistered =
+                    resultMode === 'active-only' || registeredSet.has(item.itemSeq);
                   const itemWarnings = item.warnings ?? [];
 
                   return (
@@ -535,7 +612,7 @@ export function PrescriptionDurCheckModal({
                       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
                           <MedicationImage
-                            src={candidate?.itemImageUrl}
+                            src={imageUrl}
                             alt={item.itemName}
                             className="h-12 w-16 shrink-0 rounded-lg border border-border-subtle object-cover"
                             fallbackClassName="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sage text-icon-on-sage"
@@ -544,7 +621,11 @@ export function PrescriptionDurCheckModal({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-bold text-foreground">{item.itemName}</p>
                               {item.etcOtcName && <Badge variant="outline">{item.etcOtcName}</Badge>}
-                              {isRegistered && <Badge variant="taken">등록 완료</Badge>}
+                              {resultMode === 'active-only' ? (
+                                <Badge variant="outline">현재 복용 중</Badge>
+                              ) : (
+                                isRegistered && <Badge variant="taken">등록 완료</Badge>
+                              )}
                             </div>
                             <p className="text-xs text-muted-foreground">품목코드 {item.itemSeq}</p>
                           </div>
@@ -574,7 +655,7 @@ export function PrescriptionDurCheckModal({
               </div>
             </div>
 
-            {dangerConfirmTarget && (
+            {resultMode === 'candidates' && dangerConfirmTarget && (
               <div
                 role="alert"
                 className="space-y-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm text-danger-fg"
@@ -617,7 +698,7 @@ export function PrescriptionDurCheckModal({
               </div>
             )}
 
-            {canEdit && unregisteredItems.length > 0 && (
+            {resultMode === 'candidates' && canEdit && unregisteredItems.length > 0 && (
               <div className="space-y-1.5 border-t border-border-subtle pt-3">
                 <Label htmlFor={groupInputId}>처방 그룹명 (선택)</Label>
                 <Input
@@ -630,31 +711,33 @@ export function PrescriptionDurCheckModal({
               </div>
             )}
 
-            <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              {!canEdit ? (
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
-                  열람 전용(VIEWER) 권한에서는 사전 점검만 가능하며, 약물 등록은 편집 권한이 있는
-                  보호자만 진행할 수 있습니다.
-                </p>
-              ) : (
-                <span className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
-                  일괄 등록 시 기본 1회 1정으로 등록되며, 이후 수정 화면에서 복용량·수량을 변경할 수
-                  있습니다.
-                </span>
-              )}
+            {resultMode === 'candidates' && (
+              <div className="flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                {!canEdit ? (
+                  <p className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
+                    열람 전용(VIEWER) 권한에서는 사전 점검만 가능하며, 약물 등록은 편집 권한이 있는
+                    보호자만 진행할 수 있습니다.
+                  </p>
+                ) : (
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground break-words">
+                    일괄 등록 시 기본 1회 1정으로 등록되며, 이후 수정 화면에서 복용량·수량을 변경할 수
+                    있습니다.
+                  </span>
+                )}
 
-              {canEdit && unregisteredItems.length > 0 && (
-                <Button
-                  type="button"
-                  disabled={batchSubmitting || loadingDetailSeq !== null}
-                  onClick={handleRequestBatchRegister}
-                >
-                  {batchSubmitting
-                    ? '일괄 등록 중...'
-                    : `미등록 ${unregisteredItems.length}개 약물 일괄 등록`}
-                </Button>
-              )}
-            </div>
+                {canEdit && unregisteredItems.length > 0 && (
+                  <Button
+                    type="button"
+                    disabled={batchSubmitting || loadingDetailSeq !== null}
+                    onClick={handleRequestBatchRegister}
+                  >
+                    {batchSubmitting
+                      ? '일괄 등록 중...'
+                      : `미등록 ${unregisteredItems.length}개 약물 일괄 등록`}
+                  </Button>
+                )}
+              </div>
+            )}
           </section>
         )}
           </>

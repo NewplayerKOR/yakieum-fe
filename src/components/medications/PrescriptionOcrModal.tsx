@@ -7,9 +7,12 @@ import {
   FileUp,
   RotateCcw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { ConsultationNoticeBanner } from '@/components/medications/ConsultationNoticeBanner';
+import { WarningBadges } from '@/components/medications/WarningBadges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -118,6 +121,7 @@ export function PrescriptionOcrModal({
   const [groupName, setGroupName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [dangerConfirmOpen, setDangerConfirmOpen] = useState(false);
 
   const ocrMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -131,6 +135,7 @@ export function PrescriptionOcrModal({
       setFileError(null);
       setSaveError(null);
       setDurRecheckError(null);
+      setDangerConfirmOpen(false);
       setRematchByKey({});
       setDraftResponse(response);
       setDurCheckState(response.durCheck);
@@ -154,6 +159,7 @@ export function PrescriptionOcrModal({
     setDurCheckState(null);
     setIsRecheckingDur(false);
     setDurRecheckError(null);
+    setDangerConfirmOpen(false);
     setRematchByKey({});
     setDraftItems([]);
     setGroupName('');
@@ -291,33 +297,24 @@ export function PrescriptionOcrModal({
     }
   };
 
-  const handleSelectRematchDrug = async (key: string, drug: DrugSearchItem) => {
-    const nextItems = draftItems.map((item) =>
-      item.key === key
-        ? {
-            ...item,
-            itemSeq: drug.itemSeq,
-            matchedItemName: drug.itemName,
-            matchedEtcOtcName: drug.etcOtcName,
-            displayName: drug.itemName,
-          }
-        : item,
-    );
-    setDraftItems(nextItems);
-    setRematchByKey((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-
+  const runDurRecheckForItems = async (itemsToCheck: EditableOcrDraftItem[]) => {
     const matchedSeqs = Array.from(
       new Set(
-        nextItems
+        itemsToCheck
+          .filter((item) => item.selected)
           .map((item) => item.itemSeq?.trim() ?? '')
           .filter((seq) => seq.length > 0),
       ),
     );
     if (matchedSeqs.length === 0) {
+      setDurCheckState(null);
+      setDurRecheckError(null);
+      return;
+    }
+
+    const offlineMessage = assertOnlineForUnsupportedAction('DUR 사전 점검 갱신');
+    if (offlineMessage) {
+      setDurRecheckError(offlineMessage);
       return;
     }
 
@@ -342,32 +339,64 @@ export function PrescriptionOcrModal({
     }
   };
 
-  const handleSaveSelected = async () => {
+  const handleSelectRematchDrug = async (key: string, drug: DrugSearchItem) => {
+    const nextItems = draftItems.map((item) =>
+      item.key === key
+        ? {
+            ...item,
+            itemSeq: drug.itemSeq,
+            matchedItemName: drug.itemName,
+            matchedEtcOtcName: drug.etcOtcName,
+            displayName: drug.itemName,
+          }
+        : item,
+    );
+    setDraftItems(nextItems);
+    setRematchByKey((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+
+    await runDurRecheckForItems(nextItems);
+  };
+
+  const validateSelectedItemsBeforeSave = (): EditableOcrDraftItem[] | null => {
     setSaveError(null);
     const chosen = draftItems.filter((item) => item.selected);
     if (chosen.length === 0) {
       setSaveError('등록할 약물을 1개 이상 선택해 주세요.');
-      return;
+      return null;
     }
 
     const offlineMessage = assertOnlineForUnsupportedAction('OCR 약물 일괄 등록');
     if (offlineMessage) {
       setSaveError(offlineMessage);
-      return;
+      return null;
     }
 
     for (const item of chosen) {
       if (!item.displayName.trim()) {
         setSaveError('선택한 약물의 표시명을 입력해 주세요.');
-        return;
+        return null;
       }
       const dosage = Number(item.dosageAmount);
       if (!Number.isFinite(dosage) || dosage <= 0) {
         setSaveError(`'${item.displayName}'의 1회 복용량은 0보다 커야 합니다.`);
-        return;
+        return null;
       }
     }
 
+    return chosen;
+  };
+
+  const executeSaveSelected = async (chosenArg?: EditableOcrDraftItem[]) => {
+    const chosen = chosenArg ?? validateSelectedItemsBeforeSave();
+    if (!chosen) {
+      return;
+    }
+
+    setDangerConfirmOpen(false);
     setIsSaving(true);
     const todayDate = getLocalDateString();
     const trimmedGroup = groupName.trim() || null;
@@ -446,6 +475,27 @@ export function PrescriptionOcrModal({
       setIsSaving(false);
     }
   };
+
+  const handleRequestSaveSelected = () => {
+    const chosen = validateSelectedItemsBeforeSave();
+    if (!chosen) {
+      return;
+    }
+    const hasSelectedMatched = chosen.some((item) => Boolean(item.itemSeq?.trim()));
+    if (durCheckState?.hasDangerWarning && hasSelectedMatched) {
+      setDangerConfirmOpen(true);
+      return;
+    }
+    void executeSaveSelected(chosen);
+  };
+
+  const matchedItemCount = draftItems.filter((item) => Boolean(item.itemSeq?.trim())).length;
+  const unmatchedItemCount = draftItems.length - matchedItemCount;
+  const selectedMatchedSeqCount = new Set(
+    draftItems
+      .filter((item) => item.selected && Boolean(item.itemSeq?.trim()))
+      .map((item) => item.itemSeq!.trim()),
+  ).size;
 
   return (
     <Dialog
@@ -536,6 +586,7 @@ export function PrescriptionOcrModal({
                   setDraftResponse(null);
                   setDurCheckState(null);
                   setDurRecheckError(null);
+                  setDangerConfirmOpen(false);
                   setRematchByKey({});
                   setDraftItems([]);
                   setSaveError(null);
@@ -543,6 +594,34 @@ export function PrescriptionOcrModal({
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 다른 이미지 선택
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-foreground">DUR 안전 점검 대상 요약</span>
+                  <Badge variant="taken" className="px-2 py-0.5 text-xs">
+                    식약처 매칭(점검 포함) {matchedItemCount}건
+                  </Badge>
+                  <Badge variant="pending" className="px-2 py-0.5 text-xs">
+                    미매칭(수기 초안 · 점검 제외) {unmatchedItemCount}건
+                  </Badge>
+                </div>
+                <p className="text-muted-foreground">
+                  등록 포함 체크 또는 &lsquo;식약처 다시 찾기&rsquo; 변경 시 아래 버튼으로 선택된 매칭 약물의 DUR 경고를 최신화할 수 있습니다.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSaving || isRecheckingDur || selectedMatchedSeqCount === 0}
+                aria-busy={isRecheckingDur}
+                onClick={() => void runDurRecheckForItems(draftItems)}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-icon-on-sage" aria-hidden="true" />
+                {isRecheckingDur ? 'DUR 재점검 중...' : '선택 약물 DUR 다시 점검'}
               </Button>
             </div>
 
@@ -824,6 +903,51 @@ export function PrescriptionOcrModal({
                         })}
                       </div>
                     </div>
+
+                    <div className="space-y-2 border-t border-border-subtle pt-2.5">
+                      {!item.itemSeq ? (
+                        <Badge variant="pending" className="px-2.5 py-1 text-xs">
+                          식약처 미연결 — DUR 점검 제외 (&apos;식약처 다시 찾기&apos;로 연결 시 점검 가능)
+                        </Badge>
+                      ) : (
+                        (() => {
+                          const durItem = durCheckState?.items.find(
+                            (d) => d.itemSeq === item.itemSeq,
+                          );
+                          const itemWarnings = durItem?.warnings ?? [];
+                          const itemConflicts = (durCheckState?.conflicts ?? []).filter(
+                            (c) =>
+                              c.sourceItemSeq === item.itemSeq || c.targetItemSeq === item.itemSeq,
+                          );
+
+                          if (itemWarnings.length > 0) {
+                            return <WarningBadges warnings={itemWarnings} showDetails />;
+                          }
+                          if (itemConflicts.length > 0) {
+                            return (
+                              <div className="space-y-1">
+                                <Badge variant="warning" className="px-2.5 py-1 text-xs">
+                                  DUR 교차 충돌 {itemConflicts.length}건 감지
+                                </Badge>
+                                <ul className="list-disc space-y-0.5 pl-4 text-xs text-warning-fg">
+                                  {itemConflicts.map((conflict, idx) => (
+                                    <li key={`${conflict.sourceItemSeq}-${conflict.targetItemSeq}-${idx}`}>
+                                      {conflict.sourceItemName} ↔ {conflict.targetItemName}:{' '}
+                                      {conflict.message}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          }
+                          return (
+                            <Badge variant="taken" className="px-2.5 py-1 text-xs">
+                              DUR 금기·주의 없음
+                            </Badge>
+                          );
+                        })()
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -842,13 +966,63 @@ export function PrescriptionOcrModal({
                 type="button"
                 disabled={isSaving || draftItems.every((item) => !item.selected)}
                 aria-busy={isSaving}
-                onClick={() => void handleSaveSelected()}
+                onClick={handleRequestSaveSelected}
               >
                 {isSaving ? '저장 중...' : '선택 약물·스케줄 일괄 등록'}
               </Button>
             </div>
           </div>
         )}
+
+        <Dialog
+          open={dangerConfirmOpen}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !isSaving) {
+              setDangerConfirmOpen(false);
+            }
+          }}
+          title="처방전 DUR 금기(위험) 경고 확인"
+          description="금기(DANGER) 경고가 포함된 의약품이 있습니다. 등록 전 담당 의사·약사 상담 여부를 반드시 확인해 주세요."
+        >
+          <div className="space-y-4">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm font-medium text-danger-fg"
+            >
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-bold">
+                  선택한 약물 중 임부금기·병용금기·특정연령대금기 등 위험(DANGER) 경고가 감지되었습니다.
+                </p>
+                <p className="text-xs leading-relaxed">
+                  의사 또는 약사와 상담을 마친 처방인 경우에만 일괄 등록을 계속 진행하세요.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                autoFocus
+                data-autofocus="true"
+                disabled={isSaving}
+                onClick={() => setDangerConfirmOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isSaving}
+                aria-busy={isSaving}
+                onClick={() => void executeSaveSelected()}
+              >
+                {isSaving ? '저장 중...' : '위험 인지 후 일괄 등록'}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       </div>
     </Dialog>
   );

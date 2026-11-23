@@ -579,12 +579,14 @@ dialog.notification-drawer-dialog {
 
 /* 접근성 준수 탭 선택 언더라인 (Forced Colors 모드 대응: box-shadow 대신 border 사용) */
 .pill-search-tab,
-.schedule-view-tab {
+.schedule-view-tab,
+.settings-category-tab {
   position: relative;
 }
 
 .pill-search-tab[aria-selected='true']::after,
-.schedule-view-tab[aria-selected='true']::after {
+.schedule-view-tab[aria-selected='true']::after,
+.settings-category-tab[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset-inline: 0.75rem;
@@ -595,7 +597,8 @@ dialog.notification-drawer-dialog {
 
 @media (forced-colors: active) {
   .pill-search-tab[aria-selected='true']::after,
-  .schedule-view-tab[aria-selected='true']::after {
+  .schedule-view-tab[aria-selected='true']::after,
+  .settings-category-tab[aria-selected='true']::after {
     border-block-end-color: Highlight;
   }
 }

@@ -816,4 +816,69 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
       expect(document.activeElement).toBe(totalQtyInput);
     });
   });
+
+  it('MedicationsPage에서 처방전 DUR 점검 모달을 열면 현재 등록된 복용 약물이 전달되어 즉시 단독 DUR 점검을 실행할 수 있다', async () => {
+    vi.spyOn(medicationService, 'getMedicationGroups').mockResolvedValueOnce([]);
+    vi.spyOn(medicationService, 'getMedications').mockResolvedValueOnce([
+      {
+        medicationId: 301,
+        profileId: 12,
+        drugInfo: {
+          drugCacheId: 10,
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          itemImageUrl: null,
+        },
+        displayName: '타이레놀정',
+        groupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        totalQuantity: 10,
+        remainingQuantity: 10,
+        lowStockWarning: false,
+        instructionsMemo: null,
+        active: true,
+        warnings: [],
+      },
+    ]);
+    const durSpy = vi.spyOn(medicationService, 'checkMedicationsDur').mockResolvedValueOnce({
+      profileId: 12,
+      checkedCount: 1,
+      activeMedicationCount: 1,
+      hasDangerWarning: false,
+      hasWarning: false,
+      consultationNotice: '감지된 경고가 없습니다.',
+      conflicts: [],
+      items: [
+        {
+          itemSeq: '202106092',
+          itemName: '타이레놀정500밀리그람',
+          etcOtcName: '일반의약품',
+          warnings: [],
+        },
+      ],
+    });
+
+    renderMedicationsPage();
+
+    expect(await screen.findByRole('heading', { name: '타이레놀정' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '처방전 DUR 사전 점검' }));
+
+    const activeCheckBtn = await screen.findByRole('button', {
+      name: '현재 복용 중인 약물끼리 DUR 점검 (1건)',
+    });
+    fireEvent.click(activeCheckBtn);
+
+    await waitFor(() => {
+      expect(durSpy).toHaveBeenCalledWith(12, {
+        itemSeqs: ['202106092'],
+        includeActiveMedications: true,
+      });
+    });
+
+    expect(
+      await screen.findByText('현재 복용 중인 약물 1건의 DUR 안전 점검 결과입니다'),
+    ).toBeInTheDocument();
+  });
 });
