@@ -38,7 +38,7 @@ function SocialBrandIcon({ provider }: { provider: 'kakao' | 'google' }) {
         alt=""
         aria-hidden="true"
         data-brand-icon={provider}
-        className="h-5 w-5 shrink-0 rounded-full object-contain"
+        className="h-14 w-14 shrink-0 rounded-full object-contain"
       />
     );
   }
@@ -49,7 +49,7 @@ function SocialBrandIcon({ provider }: { provider: 'kakao' | 'google' }) {
         viewBox="0 0 24 24"
         aria-hidden="true"
         data-brand-icon="kakao"
-        className="h-5 w-5 shrink-0"
+        className="h-14 w-14 shrink-0"
       >
         <circle cx="12" cy="12" r="12" fill="#FEE500" />
         <path
@@ -65,7 +65,7 @@ function SocialBrandIcon({ provider }: { provider: 'kakao' | 'google' }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
       data-brand-icon="google"
-      className="h-5 w-5 shrink-0"
+      className="h-14 w-14 shrink-0"
     >
       <circle cx="12" cy="12" r="11.5" fill="#FFFFFF" stroke="#747775" />
       <path
@@ -287,25 +287,25 @@ export function LoginPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <Button
+            <div className="flex items-center justify-center gap-4">
+              <button
                 type="button"
-                variant="outline"
+                aria-label="카카오로 시작하기"
+                title="카카오로 시작하기"
                 onClick={() => handleOAuthLogin('kakao')}
-                className="w-full"
+                className="inline-flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <SocialBrandIcon provider="kakao" />
-                카카오로 시작하기
-              </Button>
-              <Button
+              </button>
+              <button
                 type="button"
-                variant="outline"
+                aria-label="Google로 시작하기"
+                title="Google로 시작하기"
                 onClick={() => handleOAuthLogin('google')}
-                className="w-full"
+                className="inline-flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <SocialBrandIcon provider="google" />
-                Google로 시작하기
-              </Button>
+              </button>
             </div>
 
             <p className="text-center text-sm text-muted-foreground">

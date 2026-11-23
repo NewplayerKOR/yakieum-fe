@@ -26,7 +26,7 @@ function getAdherenceTier(rate: number): 'high' | 'medium' | 'low' {
 }
 
 /**
- * 소유 및 공유받은 가족 전체 프로필의 오늘 복약 현황을 한눈에 집계·전환하는 대시보드 섹션.
+ * 소유 및 공유받은 전체 프로필의 오늘 복약 현황을 한눈에 집계·전환하는 대시보드 섹션.
  */
 export function FamilyDashboardSection({
   selectedProfileId,
@@ -41,7 +41,7 @@ export function FamilyDashboardSection({
     return (
       <Card>
         <CardContent className="py-5">
-          <p className="text-sm text-muted-foreground">가족 전체 오늘 복약 현황을 불러오는 중...</p>
+          <p className="text-sm text-muted-foreground">전체 프로필 오늘 복약 현황을 불러오는 중...</p>
         </CardContent>
       </Card>
     );
@@ -52,7 +52,7 @@ export function FamilyDashboardSection({
       <Card>
         <CardContent className="py-5">
           <p role="alert" className="text-sm font-medium text-missed-fg">
-            {getErrorMessage(dashboardQuery.error, '가족 전체 복약 현황을 불러오지 못했습니다.')}
+            {getErrorMessage(dashboardQuery.error, '전체 프로필 오늘 복약 현황을 불러오지 못했습니다.')}
           </p>
         </CardContent>
       </Card>
@@ -65,7 +65,7 @@ export function FamilyDashboardSection({
   }
 
   return (
-    <section aria-label="가족 전체 오늘 복약 대시보드">
+    <section aria-label="전체 프로필 오늘 복약 대시보드">
       <Card>
         <CardHeader className="pb-4">
           <div
@@ -75,7 +75,7 @@ export function FamilyDashboardSection({
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2">
                 <Users className="h-5 w-5 shrink-0 text-icon-brand" aria-hidden="true" />
-                <CardTitle>가족 전체 오늘 복약 대시보드</CardTitle>
+                <CardTitle>전체 프로필 오늘 복약 대시보드</CardTitle>
               </div>
               <CardDescription>
                 {data.date} 기준 관리 중인 {data.totalProfiles}명의 복약 진행 현황입니다. 카드를

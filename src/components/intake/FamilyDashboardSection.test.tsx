@@ -59,7 +59,10 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('가족 전체 오늘 복약 대시보드')).toBeInTheDocument();
+    expect(await screen.findByText('전체 프로필 오늘 복약 대시보드')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: '전체 프로필 오늘 복약 대시보드' }),
+    ).toBeInTheDocument();
     const header = screen.getByTestId('family-dashboard-header');
     expect(header).toHaveClass('flex-col');
     expect(header).toHaveClass('sm:flex-row');

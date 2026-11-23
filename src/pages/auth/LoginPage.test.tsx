@@ -105,21 +105,56 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     });
   });
 
-  it('카카오·구글 간편로그인 버튼에 브랜드 아이콘을 렌더링한다', () => {
+  it('카카오·구글 간편로그인 버튼을 가시 텍스트 없는 원형 브랜드 아이콘 전용 버튼(aria-label·title 유지)으로 렌더링하고 클릭 시 OAuth 연동을 수행한다', () => {
     vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('no session'));
+    vi.stubEnv('VITE_KAKAO_CLIENT_ID', 'kakao-client-test');
+    const assignMock = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        origin: 'http://localhost:5173',
+        assign: assignMock,
+      },
+    });
 
-    render(
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/login']}>
-          <LoginPage />
-        </MemoryRouter>
-      </AuthProvider>,
-    );
+    try {
+      render(
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/login']}>
+            <LoginPage />
+          </MemoryRouter>
+        </AuthProvider>,
+      );
 
-    const kakaoButton = screen.getByRole('button', { name: '카카오로 시작하기' });
-    const googleButton = screen.getByRole('button', { name: 'Google로 시작하기' });
+      const kakaoButton = screen.getByRole('button', { name: '카카오로 시작하기' });
+      const googleButton = screen.getByRole('button', { name: 'Google로 시작하기' });
 
-    expect(kakaoButton.querySelector('[data-brand-icon="kakao"]')).not.toBeNull();
-    expect(googleButton.querySelector('[data-brand-icon="google"]')).not.toBeNull();
+      expect(kakaoButton.textContent).toBe('');
+      expect(googleButton.textContent).toBe('');
+      expect(kakaoButton).toHaveAttribute('aria-label', '카카오로 시작하기');
+      expect(kakaoButton).toHaveAttribute('title', '카카오로 시작하기');
+      expect(googleButton).toHaveAttribute('aria-label', 'Google로 시작하기');
+      expect(googleButton).toHaveAttribute('title', 'Google로 시작하기');
+
+      const kakaoIcon = kakaoButton.querySelector('[data-brand-icon="kakao"]');
+      const googleIcon = googleButton.querySelector('[data-brand-icon="google"]');
+      expect(kakaoIcon).not.toBeNull();
+      expect(googleIcon).not.toBeNull();
+      expect(kakaoIcon).toHaveClass('h-14', 'w-14');
+      expect(googleIcon).toHaveClass('h-14', 'w-14');
+
+      fireEvent.click(kakaoButton);
+      expect(assignMock).toHaveBeenCalledWith(
+        expect.stringContaining('https://kauth.kakao.com/oauth/authorize?'),
+      );
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+      vi.unstubAllEnvs();
+    }
   });
 });

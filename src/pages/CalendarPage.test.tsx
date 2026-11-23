@@ -488,4 +488,76 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
       expect(readOfflineIntakeQueue()).toHaveLength(0);
     });
   });
+
+  it('전 시간대 미복용이 0건(100% 달성)일 때는 weakestTimeSlot이 내려오더라도 취약 시간대·집중 관리 필요 경고를 숨기고 100% 달성 격려 배너를 표시한다', async () => {
+    vi.spyOn(statisticsService, 'getMonthlyCalendar').mockResolvedValue({
+      profileId: 12,
+      year: 2026,
+      month: 11,
+      days: [],
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 0,
+        takenCount: 0,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceStatistics').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      overallAdherenceRate: 100.0,
+      totalScheduledCount: 14,
+      takenCount: 14,
+      missedCount: 0,
+      skippedCount: 0,
+      byMedication: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceInsights').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      currentStreakDays: 7,
+      longestStreakDays: 7,
+      weakestTimeSlot: 'MORNING',
+      byTimeSlot: [
+        {
+          timeSlot: 'MORNING',
+          totalCount: 7,
+          takenCount: 7,
+          missedCount: 0,
+          skippedCount: 0,
+          adherenceRate: 100.0,
+          missRate: 0.0,
+        },
+        {
+          timeSlot: 'DINNER',
+          totalCount: 7,
+          takenCount: 7,
+          missedCount: 0,
+          skippedCount: 0,
+          adherenceRate: 100.0,
+          missRate: 0.0,
+        },
+      ],
+    });
+
+    renderCalendarPage();
+
+    expect(
+      await screen.findByText(
+        '모든 시간대에서 복약을 100% 달성하고 있습니다! 현재 복약 습관을 유지해 보세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/취약 시간대:/)).not.toBeInTheDocument();
+    expect(screen.queryByText('집중 관리 필요')).not.toBeInTheDocument();
+  });
 });

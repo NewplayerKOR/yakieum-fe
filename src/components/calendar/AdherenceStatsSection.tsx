@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Flame, Lightbulb, Trophy } from 'lucide-react';
+import { BarChart3, CheckCircle2, Flame, Lightbulb, Trophy } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -132,6 +132,21 @@ export function AdherenceStatsSection({
 
   const stats = statsQuery.data;
   const clampedOverall = Math.min(100, Math.max(0, stats?.overallAdherenceRate ?? 0));
+  const insights = insightsQuery.data;
+  const weakestSlotStats = insights?.weakestTimeSlot
+    ? insights.byTimeSlot.find((slot) => slot.timeSlot === insights.weakestTimeSlot) ?? null
+    : null;
+  const hasActualWeakestSlot = Boolean(
+    insights?.weakestTimeSlot &&
+      (weakestSlotStats
+        ? weakestSlotStats.missedCount > 0 || weakestSlotStats.missRate > 0
+        : (stats?.missedCount ?? 0) > 0),
+  );
+  const isAllTimeSlotsPerfect = Boolean(
+    insights &&
+      insights.byTimeSlot.some((slot) => slot.totalCount > 0) &&
+      insights.byTimeSlot.every((slot) => slot.missedCount === 0 && slot.missRate === 0),
+  );
 
   return (
     <section className="space-y-4" aria-label="복약 순응도 통계 리포트">
@@ -312,7 +327,7 @@ export function AdherenceStatsSection({
                     </div>
                   </div>
 
-                  {insightsQuery.data.weakestTimeSlot && (
+                  {hasActualWeakestSlot && insightsQuery.data.weakestTimeSlot ? (
                     <div
                       role="status"
                       className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
@@ -330,7 +345,17 @@ export function AdherenceStatsSection({
                         </p>
                       </div>
                     </div>
-                  )}
+                  ) : isAllTimeSlotsPerfect ? (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2.5 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <p className="min-w-0 flex-1">
+                        모든 시간대에서 복약을 100% 달성하고 있습니다! 현재 복약 습관을 유지해 보세요.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {insightsQuery.data.byTimeSlot.length > 0 && (
                     <div className="space-y-2">
@@ -338,7 +363,10 @@ export function AdherenceStatsSection({
                       <ul className="space-y-2">
                         {insightsQuery.data.byTimeSlot.map((slot) => {
                           const slotRate = Math.min(100, Math.max(0, slot.adherenceRate));
-                          const isWeakest = insightsQuery.data?.weakestTimeSlot === slot.timeSlot;
+                          const isWeakest =
+                            hasActualWeakestSlot &&
+                            insightsQuery.data?.weakestTimeSlot === slot.timeSlot &&
+                            (slot.missedCount > 0 || slot.missRate > 0);
                           return (
                             <li
                               key={slot.timeSlot}
