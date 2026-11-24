@@ -157,4 +157,62 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('OAuth 클라이언트 ID의 공백을 제거해 연동하고, .env.example 플레이스홀더나 공백 값은 미설정 오류로 차단한다', () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('no session'));
+    const assignMock = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        origin: 'https://phill-log.ttagyulab.com',
+        assign: assignMock,
+      },
+    });
+
+    try {
+      vi.stubEnv('VITE_KAKAO_CLIENT_ID', '  your_kakao_rest_api_key  ');
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'your_google_client_id');
+
+      renderLoginPage();
+
+      fireEvent.click(screen.getByRole('button', { name: '카카오로 시작하기' }));
+      expect(assignMock).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '소셜 로그인 설정(VITE_KAKAO_CLIENT_ID)이 구성되지 않았습니다.',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Google로 시작하기' }));
+      expect(assignMock).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '소셜 로그인 설정(VITE_GOOGLE_CLIENT_ID)이 구성되지 않았습니다.',
+      );
+
+      vi.stubEnv('VITE_KAKAO_CLIENT_ID', '   ');
+      fireEvent.click(screen.getByRole('button', { name: '카카오로 시작하기' }));
+      expect(assignMock).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '소셜 로그인 설정(VITE_KAKAO_CLIENT_ID)이 구성되지 않았습니다.',
+      );
+
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '  google-prod-client-id  ');
+      fireEvent.click(screen.getByRole('button', { name: 'Google로 시작하기' }));
+      expect(assignMock).toHaveBeenCalledTimes(1);
+      const assignedUrl = new URL(assignMock.mock.calls[0][0] as string);
+      expect(assignedUrl.origin + assignedUrl.pathname).toBe(
+        'https://accounts.google.com/o/oauth2/v2/auth',
+      );
+      expect(assignedUrl.searchParams.get('client_id')).toBe('google-prod-client-id');
+      expect(assignedUrl.searchParams.get('redirect_uri')).toBe(
+        'https://phill-log.ttagyulab.com/auth/callback/google',
+      );
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+      vi.unstubAllEnvs();
+    }
+  });
 });

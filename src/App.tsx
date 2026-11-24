@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { FamilyDashboardSection } from '@/components/intake/FamilyDashboardSection';
 import { SafetyOnboardingCard } from '@/components/intake/SafetyOnboardingCard';
@@ -287,6 +287,8 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

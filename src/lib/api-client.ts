@@ -265,8 +265,14 @@ function toApiError(error: unknown): ApiError {
   });
 }
 
+/** VITE_API_BASE_URL 환경 변수의 앞뒤 공백과 끝 슬래시를 정규화한다 */
+export function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
+  const normalized = (rawBaseUrl ?? '').trim().replace(/\/+$/, '');
+  return normalized || '/api';
+}
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   withCredentials: true,
   timeout: DEFAULT_API_TIMEOUT_MS,
   headers: {

@@ -8,6 +8,7 @@ import {
   apiPost,
   isExplicitAuthError,
   isTransientNetworkOrServerError,
+  normalizeApiBaseUrl,
   parseRetryAfterSeconds,
 } from './api-client';
 import {
@@ -338,5 +339,20 @@ describe('apiClient 공통 클라이언트 및 토큰 재발급', () => {
       apiPost('/v1/auth/password-reset/confirm', { token: 't', newPassword: 'Password123!' }),
     ).rejects.toBeInstanceOf(ApiError);
     expect(refreshCalled).toBe(false);
+  });
+
+  it('normalizeApiBaseUrl이 앞뒤 공백·끝 슬래시·빈 값을 정규화해 이중 슬래시 요청을 차단한다', () => {
+    expect(normalizeApiBaseUrl(undefined)).toBe('/api');
+    expect(normalizeApiBaseUrl('')).toBe('/api');
+    expect(normalizeApiBaseUrl('   ')).toBe('/api');
+    expect(normalizeApiBaseUrl('/')).toBe('/api');
+    expect(normalizeApiBaseUrl('///')).toBe('/api');
+    expect(normalizeApiBaseUrl(' /api/ ')).toBe('/api');
+    expect(normalizeApiBaseUrl('https://phill-log-api.ttagyulab.com/api')).toBe(
+      'https://phill-log-api.ttagyulab.com/api',
+    );
+    expect(normalizeApiBaseUrl('  https://phill-log-api.ttagyulab.com/api///  ')).toBe(
+      'https://phill-log-api.ttagyulab.com/api',
+    );
   });
 });

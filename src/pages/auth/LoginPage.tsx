@@ -99,14 +99,32 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+const OAUTH_PLACEHOLDER_CLIENT_IDS: Record<'kakao' | 'google', string> = {
+  kakao: 'your_kakao_rest_api_key',
+  google: 'your_google_client_id',
+};
+
+function resolveOAuthClientId(provider: 'kakao' | 'google'): string | null {
+  const raw =
+    provider === 'kakao'
+      ? import.meta.env.VITE_KAKAO_CLIENT_ID
+      : import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed || trimmed === OAUTH_PLACEHOLDER_CLIENT_IDS[provider]) {
+    return null;
+  }
+  return trimmed;
+}
+
 function buildOAuthAuthorizeUrl(provider: 'kakao' | 'google'): string | null {
+  const clientId = resolveOAuthClientId(provider);
+  if (!clientId) {
+    return null;
+  }
+
   const redirectUri = `${window.location.origin}/auth/callback/${provider}`;
 
   if (provider === 'kakao') {
-    const clientId = import.meta.env.VITE_KAKAO_CLIENT_ID;
-    if (!clientId) {
-      return null;
-    }
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
@@ -115,10 +133,6 @@ function buildOAuthAuthorizeUrl(provider: 'kakao' | 'google'): string | null {
     return `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;
   }
 
-  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  if (!clientId) {
-    return null;
-  }
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,

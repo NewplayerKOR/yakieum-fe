@@ -587,4 +587,80 @@ describe('App 라우팅 및 홈 대시보드', () => {
     );
     expect(screen.queryByRole('region', { name: '묶음 복약 알림 안내' })).not.toBeInTheDocument();
   });
+
+  it('미매칭 경로 접근 시 비인증 사용자는 로그인 화면으로, 인증 사용자는 홈 대시보드로 폴백 리다이렉트된다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
+
+    const { unmount } = renderApp(['/unknown/non-existent-route']);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '필로그 로그인' })).toBeInTheDocument();
+    });
+    unmount();
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'valid-token',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      userId: 1,
+      email: 'user@phillog.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-25T00:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValueOnce([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 0,
+      },
+    ]);
+    vi.spyOn(profileService, 'getProfile').mockResolvedValueOnce({
+      profileId: 10,
+      ownerUserId: 1,
+      name: '홍길동',
+      relationship: 'SELF',
+      birthDate: '1990-05-15',
+      age: 36,
+      ageGroupWarningTarget: 'ADULT',
+      gender: 'MALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '08:00:00',
+      lunchSlotTime: '12:30:00',
+      dinnerSlotTime: '18:30:00',
+      bedtimeSlotTime: '22:30:00',
+      missedThresholdMinutes: 120,
+      myRole: 'OWNER',
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValueOnce({
+      profileId: 10,
+      profileName: '홍길동',
+      date: '2026-11-25',
+      summary: {
+        totalCount: 0,
+        takenCount: 0,
+        pendingCount: 0,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [],
+    });
+
+    renderApp(['/unknown/non-existent-route']);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+    });
+  });
 });
