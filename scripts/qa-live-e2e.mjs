@@ -74,15 +74,17 @@ async function main() {
   const ts = Date.now();
   const today = getKstTodayString();
   const password = 'Password123!';
-  const ownerEmail = `qa_live_owner_${ts}@phillog.com`;
-  const editorEmail = `qa_live_editor_${ts}@phillog.com`;
-  const viewerEmail = `qa_live_viewer_${ts}@phillog.com`;
+  const ownerEmail = `qa_live_owner_${ts}@yakieum.com`;
+  const editorEmail = `qa_live_editor_${ts}@yakieum.com`;
+  const viewerEmail = `qa_live_viewer_${ts}@yakieum.com`;
 
   // 1. 프록시 경유 헬스체크
   const health = await requestApi('GET', '/health');
   record(
-    '01. 프록시 경유 헬스체크 (GET /api/health)',
-    health.status === 200 && health.json?.data?.status === 'UP',
+    '01. 프록시 경유 헬스체크 (GET /api/health, yakieum-back)',
+    health.status === 200 &&
+      health.json?.data?.status === 'UP' &&
+      health.json?.data?.service === 'yakieum-back',
     { status: health.status, data: health.json?.data },
   );
 
@@ -453,7 +455,7 @@ async function main() {
   });
   const acceptNonExistent = await requestApi('POST', '/v1/profiles/shares/accept', {
     token: viewerToken,
-    body: { inviteCode: 'PL-0000-0000' },
+    body: { inviteCode: 'YI-0000-0000' },
   });
   const ownerSelfAccept = await requestApi('POST', '/v1/profiles/shares/accept', {
     token: ownerToken,
@@ -1831,16 +1833,18 @@ async function main() {
     { token: ownerToken },
   );
   record(
-    '35. [Phase 12] 복약 이력 CSV(UTF-8 BOM)/JSON 백업 다운로드 및 366일 초과 차단 검증',
+    '35. [Phase 12] 복약 이력 CSV(UTF-8 BOM)/JSON 백업 다운로드(yakieum-intake-*) 및 366일 초과 차단 검증',
     csvExportRaw.status === 200 &&
       hasUtf8Bom &&
       csvDisposition.toLowerCase().includes('attachment') &&
+      csvDisposition.includes('yakieum-intake-') &&
       jsonExportRaw.status === 200 &&
       jsonExportParsed !== null &&
       exportRangeFail.status === 400,
     {
       csvStatus: csvExportRaw.status,
       hasUtf8Bom,
+      csvDisposition,
       csvBytesLength: csvBytes.length,
       jsonStatus: jsonExportRaw.status,
       rangeFailStatus: exportRangeFail.status,
@@ -1861,7 +1865,7 @@ async function main() {
     body: { email: ownerEmail },
   });
   const pwResetNonExisting = await requestApi('POST', '/v1/auth/password-reset/request', {
-    body: { email: `nonexistent_${ts}@phillog.com` },
+    body: { email: `nonexistent_${ts}@yakieum.com` },
   });
   const pwResetInvalidToken = await requestApi('POST', '/v1/auth/password-reset/confirm', {
     body: { token: 'invalid-reset-token-qa', newPassword: 'NewResetPassword1!' },
