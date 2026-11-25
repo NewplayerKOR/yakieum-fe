@@ -50,7 +50,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -197,8 +197,18 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '공유 코드 등록' }));
     expect(screen.getByRole('dialog', { name: '공유 코드로 프로필 등록' })).toHaveAttribute('open');
-    fireEvent.change(screen.getByLabelText('전달받은 공유 코드'), {
-      target: { value: 'pl-9f8a-2c4b' },
+    const inviteCodeInput = screen.getByLabelText('전달받은 공유 코드');
+    fireEvent.change(inviteCodeInput, {
+      target: { value: 'XX-9F8A-2C4B' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '프로필 공유받기' }));
+    expect(
+      await screen.findByText('YI-XXXX-XXXX 형식의 공유 코드를 입력해 주세요.'),
+    ).toBeInTheDocument();
+    expect(acceptSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(inviteCodeInput, {
+      target: { value: 'yi-9f8a-2c4b' },
     });
     fireEvent.click(screen.getByRole('button', { name: '프로필 공유받기' }));
 
@@ -209,7 +219,7 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: '프로필 공유받기' }));
 
     await waitFor(() => {
-      expect(acceptSpy).toHaveBeenNthCalledWith(2, { inviteCode: 'PL-9F8A-2C4B' });
+      expect(acceptSpy).toHaveBeenNthCalledWith(2, { inviteCode: 'YI-9F8A-2C4B' });
     });
     expect(
       await screen.findByText("'외할머니' (김보호님 공유) 프로필을 추가하고 선택했습니다."),

@@ -326,7 +326,7 @@ export async function exportIntakeLogs(
     throw new Error(validationError);
   }
   const format: IntakeExportFormat = params.format ?? 'csv';
-  const fallbackFilename = `phill-log-intake-${profileId}-${params.startDate}_${params.endDate}.${format}`;
+  const fallbackFilename = `yakieum-intake-${profileId}-${params.startDate}_${params.endDate}.${format}`;
 
   const response = await apiClient.get<Blob>(`/v1/profiles/${profileId}/intake-logs/export`, {
     params: {

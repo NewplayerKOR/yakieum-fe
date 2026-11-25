@@ -84,7 +84,7 @@ export function SignupPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-icon-on-sage">
             <Pill className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">필로그 회원가입</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">약이음 회원가입</h1>
           <p className="text-sm text-muted-foreground">
             가입 즉시 본인 기본 프로필이 자동으로 생성됩니다.
           </p>
@@ -113,9 +113,11 @@ export function SignupPage() {
                   id="signup-email"
                   type="email"
                   autoComplete="username"
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="next"
-                  placeholder="user@phillog.com"
+                  placeholder="user@yakieum.com"
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? 'signup-email-error' : undefined}
                   {...register('email')}

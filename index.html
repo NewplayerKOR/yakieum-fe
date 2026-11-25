@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="약과 사람을 잇는 복약 알림, 원터치 복약 체크 및 다중 프로필 관리 서비스"
+    />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="text-scale" content="scale" />
     <meta name="color-scheme" content="light dark" />
@@ -12,7 +16,10 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <script>
       try {
-        var savedTheme = localStorage.getItem('phill-log-theme');
+        var savedTheme = localStorage.getItem('yakieum-theme');
+        if (savedTheme !== 'light' && savedTheme !== 'dark') {
+          savedTheme = localStorage.getItem('phill-log-theme');
+        }
         if (savedTheme === 'light' || savedTheme === 'dark') {
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedTheme);
         }
@@ -24,7 +31,7 @@
           .setAttribute('content', resolvedDark ? '#121314' : '#faf9f6');
       } catch (e) {}
     </script>
-    <title>필로그 (phill-log)</title>
+    <title>약이음 (yakieum)</title>
   </head>
   <body>
     <div id="root"></div>

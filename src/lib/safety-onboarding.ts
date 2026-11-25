@@ -1,6 +1,13 @@
-const SAFETY_ONBOARDING_DONE_PREFIX = 'phill-log-safety-onboarding-done:';
-const SAFETY_ONBOARDING_PENDING_PROFILE_PREFIX = 'phill-log-safety-onboarding-pending-profile:';
-const SAFETY_ONBOARDING_PENDING_USER_PREFIX = 'phill-log-safety-onboarding-pending-user:';
+import {
+  LEGACY_STORAGE_PREFIXES,
+  STORAGE_PREFIXES,
+  migrateLegacyStorageKey,
+  removeLegacyStorageKey,
+} from '@/lib/storage-migration';
+
+const SAFETY_ONBOARDING_DONE_PREFIX = STORAGE_PREFIXES.SAFETY_ONBOARDING_DONE;
+const SAFETY_ONBOARDING_PENDING_PROFILE_PREFIX = STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_PROFILE;
+const SAFETY_ONBOARDING_PENDING_USER_PREFIX = STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_USER;
 
 function safeGetItem(key: string): string | null {
   try {
@@ -45,7 +52,9 @@ export function markSafetyOnboardingPending(
 
 /** 해당 프로필의 안전 온보딩이 이미 완료(저장 또는 닫기)되었는지 확인한다 */
 export function isSafetyOnboardingCompleted(profileId: number): boolean {
-  return safeGetItem(getSafetyOnboardingDoneKey(profileId)) === '1';
+  const doneKey = getSafetyOnboardingDoneKey(profileId);
+  migrateLegacyStorageKey(`${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_DONE}${profileId}`, doneKey);
+  return safeGetItem(doneKey) === '1';
 }
 
 /** 홈 진입 시 1회성 안전 온보딩 카드를 표시해야 하는지 판별한다 */
@@ -56,16 +65,23 @@ export function shouldShowSafetyOnboarding(profileId: number, userId?: number | 
   if (isSafetyOnboardingCompleted(profileId)) {
     return false;
   }
-  if (safeGetItem(`${SAFETY_ONBOARDING_PENDING_PROFILE_PREFIX}${profileId}`) === '1') {
+  const pendingProfileKey = `${SAFETY_ONBOARDING_PENDING_PROFILE_PREFIX}${profileId}`;
+  migrateLegacyStorageKey(
+    `${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_PROFILE}${profileId}`,
+    pendingProfileKey,
+  );
+  if (safeGetItem(pendingProfileKey) === '1') {
     return true;
   }
-  if (
-    typeof userId === 'number' &&
-    Number.isInteger(userId) &&
-    userId > 0 &&
-    safeGetItem(`${SAFETY_ONBOARDING_PENDING_USER_PREFIX}${userId}`) === '1'
-  ) {
-    return true;
+  if (typeof userId === 'number' && Number.isInteger(userId) && userId > 0) {
+    const pendingUserKey = `${SAFETY_ONBOARDING_PENDING_USER_PREFIX}${userId}`;
+    migrateLegacyStorageKey(
+      `${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_USER}${userId}`,
+      pendingUserKey,
+    );
+    if (safeGetItem(pendingUserKey) === '1') {
+      return true;
+    }
   }
   return false;
 }
@@ -76,8 +92,11 @@ export function markSafetyOnboardingCompleted(
   userId?: number | null,
 ): void {
   safeSetItem(getSafetyOnboardingDoneKey(profileId), '1');
+  removeLegacyStorageKey(`${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_DONE}${profileId}`);
   safeRemoveItem(`${SAFETY_ONBOARDING_PENDING_PROFILE_PREFIX}${profileId}`);
+  removeLegacyStorageKey(`${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_PROFILE}${profileId}`);
   if (typeof userId === 'number' && Number.isInteger(userId) && userId > 0) {
     safeRemoveItem(`${SAFETY_ONBOARDING_PENDING_USER_PREFIX}${userId}`);
+    removeLegacyStorageKey(`${LEGACY_STORAGE_PREFIXES.SAFETY_ONBOARDING_PENDING_USER}${userId}`);
   }
 }

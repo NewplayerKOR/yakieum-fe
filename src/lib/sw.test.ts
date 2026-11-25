@@ -42,7 +42,7 @@ function loadServiceWorker() {
   };
   const normalizeRequestKey = (reqOrUrl: string | { url: string }) => {
     const raw = typeof reqOrUrl === 'string' ? reqOrUrl : reqOrUrl.url;
-    return new URL(raw, 'https://phillog.example').toString();
+    return new URL(raw, 'https://yakieum.example').toString();
   };
 
   const mockCaches = {
@@ -74,7 +74,7 @@ function loadServiceWorker() {
   );
 
   const mockSelf = {
-    location: { origin: 'https://phillog.example' },
+    location: { origin: 'https://yakieum.example' },
     skipWaiting: vi.fn(),
     clients: {
       claim: vi.fn().mockResolvedValue(undefined),
@@ -157,7 +157,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     // Case 1: 기존 열린 창이 있는 경우 navigate + focus
     sw.matchAllMock.mockResolvedValueOnce([
       {
-        url: 'https://phillog.example/',
+        url: 'https://yakieum.example/',
         navigate: sw.navigateMock,
         focus: sw.focusMock,
       },
@@ -181,7 +181,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     await Promise.all(snoozePromises);
     expect(closeSnooze).toHaveBeenCalledTimes(1);
     expect(sw.navigateMock).toHaveBeenCalledWith(
-      'https://phillog.example/profiles/12/intake-logs?intakeLogId=1002&notificationType=INTAKE_SNOOZE_REMINDER',
+      'https://yakieum.example/profiles/12/intake-logs?intakeLogId=1002&notificationType=INTAKE_SNOOZE_REMINDER',
     );
 
     // Case 2: 열린 창이 없는 경우 openWindow(외부 URL 주입 방어 포함)
@@ -202,7 +202,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
 
     await Promise.all(missedPromises);
     expect(sw.openWindowMock).toHaveBeenCalledWith(
-      'https://phillog.example/profiles/15/intake-logs?intakeLogId=1099&notificationType=CAREGIVER_MISSED_ALERT',
+      'https://yakieum.example/profiles/15/intake-logs?intakeLogId=1099&notificationType=CAREGIVER_MISSED_ALERT',
     );
   });
 
@@ -434,9 +434,54 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(openedUrl.searchParams.get('medicationId')).toBe('201');
   });
 
-  it('install·activate 시 App Shell 자산을 프리캐싱하고 이전 버전 phill-log-* 캐시를 정리한다', async () => {
+  it('push 이벤트에 페이로드가 없거나 평문 텍스트일 때 약이음 기본 알림 제목·태그로 폴백한다', async () => {
+    const sw = loadServiceWorker();
+    const pushHandler = sw.listeners.get('push');
+    expect(pushHandler).toBeDefined();
+
+    const emptyWaits: Promise<unknown>[] = [];
+    pushHandler!({
+      data: null,
+      waitUntil: (p: Promise<unknown>) => emptyWaits.push(p),
+    });
+    await Promise.all(emptyWaits);
+
+    expect(sw.showNotification).toHaveBeenNthCalledWith(
+      1,
+      '약이음 복약 알림',
+      expect.objectContaining({
+        body: '오늘의 복약 일정을 확인해 주세요.',
+        tag: 'yakieum-notification',
+      }),
+    );
+
+    const textWaits: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => {
+          throw new SyntaxError('plain text');
+        },
+        text: () => '저녁 약 복용 시간입니다.',
+      },
+      waitUntil: (p: Promise<unknown>) => textWaits.push(p),
+    });
+    await Promise.all(textWaits);
+
+    expect(sw.showNotification).toHaveBeenNthCalledWith(
+      2,
+      '약이음 복약 알림',
+      expect.objectContaining({
+        body: '저녁 약 복용 시간입니다.',
+        tag: 'yakieum-notification',
+      }),
+    );
+  });
+
+  it('install·activate 시 yakieum-app-shell-v1에 App Shell을 프리캐싱하고 이전 yakieum-* 및 구 phill-log-* 캐시를 정리한다', async () => {
     const sw = loadServiceWorker();
     sw.cacheStores.set('phill-log-app-shell-v0', new Map());
+    sw.cacheStores.set('phill-log-app-shell-v1', new Map());
+    sw.cacheStores.set('yakieum-app-shell-v0', new Map());
     sw.cacheStores.set('third-party-cache', new Map());
 
     const installHandler = sw.listeners.get('install');
@@ -448,19 +493,21 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     installHandler!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
     await Promise.all(installWaits);
 
-    const activeStore = sw.cacheStores.get('phill-log-app-shell-v1');
+    const activeStore = sw.cacheStores.get('yakieum-app-shell-v1');
     expect(activeStore).toBeDefined();
-    expect(activeStore!.has('https://phillog.example/')).toBe(true);
-    expect(activeStore!.has('https://phillog.example/index.html')).toBe(true);
-    expect(activeStore!.has('https://phillog.example/manifest.webmanifest')).toBe(true);
-    expect(activeStore!.has('https://phillog.example/icons/icon-192.png')).toBe(true);
+    expect(activeStore!.has('https://yakieum.example/')).toBe(true);
+    expect(activeStore!.has('https://yakieum.example/index.html')).toBe(true);
+    expect(activeStore!.has('https://yakieum.example/manifest.webmanifest')).toBe(true);
+    expect(activeStore!.has('https://yakieum.example/icons/icon-192.png')).toBe(true);
 
     const activateWaits: Promise<unknown>[] = [];
     activateHandler!({ waitUntil: (p: Promise<unknown>) => activateWaits.push(p) });
     await Promise.all(activateWaits);
 
     expect(sw.cacheStores.has('phill-log-app-shell-v0')).toBe(false);
-    expect(sw.cacheStores.has('phill-log-app-shell-v1')).toBe(true);
+    expect(sw.cacheStores.has('phill-log-app-shell-v1')).toBe(false);
+    expect(sw.cacheStores.has('yakieum-app-shell-v0')).toBe(false);
+    expect(sw.cacheStores.has('yakieum-app-shell-v1')).toBe(true);
     expect(sw.cacheStores.has('third-party-cache')).toBe(true);
   });
 
@@ -476,14 +523,14 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     // 1. /api/* GET 요청 및 비-GET 요청은 respondWith를 호출하지 않아야 한다 (민감정보 캐싱 제외)
     const apiRespond = vi.fn();
     fetchHandler!({
-      request: { method: 'GET', url: 'https://phillog.example/api/v1/profiles', mode: 'cors' },
+      request: { method: 'GET', url: 'https://yakieum.example/api/v1/profiles', mode: 'cors' },
       respondWith: apiRespond,
     });
     expect(apiRespond).not.toHaveBeenCalled();
 
     const postRespond = vi.fn();
     fetchHandler!({
-      request: { method: 'POST', url: 'https://phillog.example/assets/app.js', mode: 'cors' },
+      request: { method: 'POST', url: 'https://yakieum.example/assets/app.js', mode: 'cors' },
       respondWith: postRespond,
     });
     expect(postRespond).not.toHaveBeenCalled();
@@ -491,31 +538,31 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     // 2. /assets/* 정적 번들은 최초 네트워크 응답 후 Cache Storage에 저장되고 이후 캐시 히트된다
     let assetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
     fetchHandler!({
-      request: { method: 'GET', url: 'https://phillog.example/assets/index-123.js', mode: 'cors' },
+      request: { method: 'GET', url: 'https://yakieum.example/assets/index-123.js', mode: 'cors' },
       respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
         assetPromise = p;
       },
     });
     const firstAsset = await assetPromise!;
-    expect(firstAsset.body).toBe('network:https://phillog.example/assets/index-123.js');
-    expect(sw.cacheStores.get('phill-log-app-shell-v1')!.has('https://phillog.example/assets/index-123.js')).toBe(true);
+    expect(firstAsset.body).toBe('network:https://yakieum.example/assets/index-123.js');
+    expect(sw.cacheStores.get('yakieum-app-shell-v1')!.has('https://yakieum.example/assets/index-123.js')).toBe(true);
 
     sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
     let cachedAssetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
     fetchHandler!({
-      request: { method: 'GET', url: 'https://phillog.example/assets/index-123.js', mode: 'cors' },
+      request: { method: 'GET', url: 'https://yakieum.example/assets/index-123.js', mode: 'cors' },
       respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
         cachedAssetPromise = p;
       },
     });
     const secondAsset = await cachedAssetPromise!;
-    expect(secondAsset.body).toBe('network:https://phillog.example/assets/index-123.js');
+    expect(secondAsset.body).toBe('network:https://yakieum.example/assets/index-123.js');
 
     // 3. 오프라인 상태 SPA 내비게이션(/medications)은 캐시된 /index.html로 폴백된다
     sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
     let navPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
     fetchHandler!({
-      request: { method: 'GET', url: 'https://phillog.example/medications', mode: 'navigate' },
+      request: { method: 'GET', url: 'https://yakieum.example/medications', mode: 'navigate' },
       respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
         navPromise = p;
       },

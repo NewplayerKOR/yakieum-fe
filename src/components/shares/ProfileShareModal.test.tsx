@@ -54,7 +54,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 2,
-      email: 'caregiver@phillog.com',
+      email: 'caregiver@yakieum.com',
       name: '김보호',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -101,7 +101,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         profileId: 12,
         sharedUserId: 2,
         sharedUserName: '김보호',
-        sharedUserEmail: 'caregiver@phillog.com',
+        sharedUserEmail: 'caregiver@yakieum.com',
         inviteCode: null,
         inviteExpiresAt: null,
         shareRole: 'CAREGIVER_EDITOR',
@@ -114,7 +114,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         sharedUserId: null,
         sharedUserName: null,
         sharedUserEmail: null,
-        inviteCode: 'PL-1111-2222',
+        inviteCode: 'YI-1111-2222',
         inviteExpiresAt: '2026-11-16T09:00:00+09:00',
         shareRole: 'VIEWER',
         receiveMissedAlert: true,
@@ -124,7 +124,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
     const inviteSpy = vi.spyOn(shareService, 'createShareInvite').mockResolvedValueOnce({
       shareId: 51,
       profileId: 12,
-      inviteCode: 'PL-9F8A-2C4B',
+      inviteCode: 'YI-9F8A-2C4B',
       shareRole: 'VIEWER',
       receiveMissedAlert: false,
       inviteExpiresAt: '2026-11-14T09:00:00+09:00',
@@ -135,7 +135,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
       profileId: 12,
       sharedUserId: 2,
       sharedUserName: '김보호',
-      sharedUserEmail: 'caregiver@phillog.com',
+      sharedUserEmail: 'caregiver@yakieum.com',
       inviteCode: null,
       inviteExpiresAt: null,
       shareRole: 'VIEWER',
@@ -174,11 +174,11 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
       });
     });
 
-    expect(await screen.findByText('PL-9F8A-2C4B')).toBeInTheDocument();
+    expect(await screen.findByText('YI-9F8A-2C4B')).toBeInTheDocument();
     expect(screen.getByText(/새로 발급된 공유 코드/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '코드 복사' }));
     await waitFor(() => {
-      expect(writeTextMock).toHaveBeenCalledWith('PL-9F8A-2C4B');
+      expect(writeTextMock).toHaveBeenCalledWith('YI-9F8A-2C4B');
     });
 
     fireEvent.change(screen.getByLabelText('김보호 권한 변경'), { target: { value: 'VIEWER' } });
@@ -202,7 +202,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         profileId: 12,
         sharedUserId: 2,
         sharedUserName: '김보호',
-        sharedUserEmail: 'caregiver@phillog.com',
+        sharedUserEmail: 'caregiver@yakieum.com',
         inviteCode: null,
         inviteExpiresAt: null,
         shareRole: 'VIEWER',
@@ -214,7 +214,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
         profileId: 12,
         sharedUserId: 3,
         sharedUserName: '이간병',
-        sharedUserEmail: 'other@phillog.com',
+        sharedUserEmail: 'other@yakieum.com',
         inviteCode: null,
         inviteExpiresAt: null,
         shareRole: 'CAREGIVER_EDITOR',
@@ -227,7 +227,7 @@ describe('ProfileShareModal 보호자 공유 관리', () => {
       profileId: 12,
       sharedUserId: 2,
       sharedUserName: '김보호',
-      sharedUserEmail: 'caregiver@phillog.com',
+      sharedUserEmail: 'caregiver@yakieum.com',
       inviteCode: null,
       inviteExpiresAt: null,
       shareRole: 'VIEWER',

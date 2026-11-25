@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import vm from 'node:vm';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { ThemeProvider } from './theme';
+import { LEGACY_STORAGE_KEYS } from './storage-migration';
+import { THEME_STORAGE_KEY, ThemeProvider } from './theme';
 
 describe('ThemeProvider 및 ThemeToggle', () => {
   let originalMatchMedia: PropertyDescriptor | undefined;
@@ -36,20 +38,75 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     expect(meta).toHaveAttribute('content', 'light dark');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
 
+    expect(THEME_STORAGE_KEY).toBe('yakieum-theme');
+
     fireEvent.click(screen.getByRole('button', { name: '다크 테마' }));
-    expect(localStorage.getItem('phill-log-theme')).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     expect(meta).toHaveAttribute('content', 'dark');
     expect(themeColorMeta).toHaveAttribute('content', '#121314');
 
     fireEvent.click(screen.getByRole('button', { name: '라이트 테마' }));
-    expect(localStorage.getItem('phill-log-theme')).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
     expect(meta).toHaveAttribute('content', 'light');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
 
     fireEvent.click(screen.getByRole('button', { name: /시스템 설정 따름/ }));
-    expect(localStorage.getItem('phill-log-theme')).toBeNull();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
     expect(meta).toHaveAttribute('content', 'light dark');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
+  });
+
+  it('구 phill-log-theme 키가 존재하면 yakieum-theme로 1회 이관하고 구 키를 제거한다', () => {
+    localStorage.setItem(LEGACY_STORAGE_KEYS.THEME, 'dark');
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>,
+    );
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(localStorage.getItem(LEGACY_STORAGE_KEYS.THEME)).toBeNull();
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#121314',
+    );
+  });
+
+  it('index.html 메타데이터와 FOUC 방지 스크립트가 yakieum-theme 우선 및 phill-log-theme 폴백을 지원한다', () => {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+    expect(html).toContain('<title>약이음 (yakieum)</title>');
+    expect(html).toContain(
+      'content="약과 사람을 잇는 복약 알림, 원터치 복약 체크 및 다중 프로필 관리 서비스"',
+    );
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    const inlineScript = scriptMatch![1];
+
+    // 1. 구 phill-log-theme만 있을 때 FOUC 방지 폴백 동작
+    localStorage.clear();
+    localStorage.setItem(LEGACY_STORAGE_KEYS.THEME, 'dark');
+    document.head.innerHTML =
+      '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#faf9f6" />';
+    vm.runInNewContext(inlineScript, { localStorage, document, window });
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#121314',
+    );
+
+    // 2. yakieum-theme와 phill-log-theme가 함께 있으면 yakieum-theme가 우선한다
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    document.head.innerHTML =
+      '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#faf9f6" />';
+    vm.runInNewContext(inlineScript, { localStorage, document, window });
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#faf9f6',
+    );
   });
 
   it('system 모드에서 OS 다크 모드 변경 시 theme-color와 data-theme가 즉시 반영된다', () => {

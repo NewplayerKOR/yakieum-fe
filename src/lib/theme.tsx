@@ -6,10 +6,16 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {
+  LEGACY_STORAGE_KEYS,
+  STORAGE_KEYS,
+  migrateLegacyStorageKey,
+  removeLegacyStorageKey,
+} from '@/lib/storage-migration';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-const STORAGE_KEY = 'phill-log-theme';
+export const THEME_STORAGE_KEY = STORAGE_KEYS.THEME;
 
 interface ThemeContextValue {
   theme: ThemePreference;
@@ -21,7 +27,8 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStoredTheme(): ThemePreference {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    migrateLegacyStorageKey(LEGACY_STORAGE_KEYS.THEME, THEME_STORAGE_KEY);
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') {
       return raw;
     }
@@ -67,10 +74,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       syncColorSchemeMeta(next, nextResolved);
       try {
         if (next === 'system') {
-          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(THEME_STORAGE_KEY);
         } else {
-          localStorage.setItem(STORAGE_KEY, next);
+          localStorage.setItem(THEME_STORAGE_KEY, next);
         }
+        removeLegacyStorageKey(LEGACY_STORAGE_KEYS.THEME);
       } catch {
         // 저장소 쓰기 실패 시에도 현재 세션 테마는 유지
       }
@@ -98,7 +106,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) {
+      if (event.key !== THEME_STORAGE_KEY) {
         return;
       }
       const next =

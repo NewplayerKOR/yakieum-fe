@@ -85,7 +85,7 @@ function HomePage({
       <section className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            필로그 (phill-log)
+            약이음 (yakieum)
           </h1>
           <p className="text-base text-muted-foreground">
             {selectedProfile

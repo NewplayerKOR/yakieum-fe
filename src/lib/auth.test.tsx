@@ -1,11 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider, LAST_USER_STORAGE_KEY, useAuth } from '@/lib/auth';
+import {
+  ACTIVE_PROFILE_STORAGE_KEY,
+  AuthProvider,
+  LAST_USER_STORAGE_KEY,
+  useAuth,
+} from '@/lib/auth';
 import { notifyAuthExpired, setAccessToken } from '@/lib/auth-token';
 import { OFFLINE_INTAKE_QUEUE_KEY, enqueueOfflineIntakeStatus } from '@/lib/offline-intake-queue';
 import { SNAPSHOT_KEY_PREFIX, buildSnapshotStorageKey } from '@/lib/offline-snapshots';
 import { useProfileContext } from '@/lib/profile';
+import { LEGACY_STORAGE_KEYS } from '@/lib/storage-migration';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
 import * as userService from '@/services/user.service';
@@ -25,7 +31,7 @@ function SessionSwitchProbe() {
         type="button"
         onClick={() =>
           void login({
-            email: 'userB@phillog.com',
+            email: 'userB@yakieum.com',
             password: 'Password123!',
           })
         }
@@ -55,7 +61,7 @@ describe('AuthProvider 세션 만료 캐시 초기화 및 사용자별 프로필
     vi.spyOn(userService, 'getMyInfo')
       .mockResolvedValueOnce({
         userId: 1,
-        email: 'userA@phillog.com',
+        email: 'userA@yakieum.com',
         name: '계정A',
         authProvider: 'LOCAL',
         pushEnabled: true,
@@ -64,7 +70,7 @@ describe('AuthProvider 세션 만료 캐시 초기화 및 사용자별 프로필
       })
       .mockResolvedValueOnce({
         userId: 2,
-        email: 'userB@phillog.com',
+        email: 'userB@yakieum.com',
         name: '계정B',
         authProvider: 'LOCAL',
         pushEnabled: true,
@@ -124,7 +130,7 @@ describe('AuthProvider 세션 만료 캐시 초기화 및 사용자별 프로필
 
     vi.spyOn(authService, 'login').mockResolvedValueOnce({
       userId: 2,
-      email: 'userB@phillog.com',
+      email: 'userB@yakieum.com',
       name: '계정B',
       authProvider: 'LOCAL',
       defaultProfileId: 20,
@@ -204,7 +210,7 @@ function OfflineSessionProbe() {
         type="button"
         onClick={() =>
           void signup({
-            email: 'new@phillog.com',
+            email: 'new@yakieum.com',
             password: 'Password123!',
             name: '신규가입자',
           })
@@ -233,7 +239,7 @@ function OfflineSessionProbe() {
 describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복구', () => {
   const savedUser: userService.UserMe = {
     userId: 7,
-    email: 'saved@phillog.com',
+    email: 'saved@yakieum.com',
     name: '저장사용자',
     authProvider: 'LOCAL',
     pushEnabled: true,
@@ -246,9 +252,11 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
     localStorage.clear();
   });
 
-  it('bootstrapSession이 503·오프라인(ERR_NETWORK)으로 실패해도 마지막 스냅샷(phill-log-last-user)과 activeProfileId를 보존한다', async () => {
+  it('bootstrapSession이 503·오프라인(ERR_NETWORK)으로 실패해도 마지막 스냅샷(yakieum-last-user)과 activeProfileId를 보존한다', async () => {
+    expect(LAST_USER_STORAGE_KEY).toBe('yakieum-last-user');
+    expect(ACTIVE_PROFILE_STORAGE_KEY).toBe('yakieum-active-profile-id');
     localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(savedUser));
-    localStorage.setItem('phill-log-active-profile-id', '42');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '42');
 
     vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(
       new ApiError({
@@ -272,12 +280,43 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
     expect(screen.getByTestId('user-name')).toHaveTextContent('저장사용자');
     expect(screen.getByTestId('active-profile-id')).toHaveTextContent('42');
     expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).not.toBeNull();
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBe('42');
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('42');
+  });
+
+  it('구 phill-log-last-user·phill-log-active-profile-id 키가 있으면 yakieum-* 키로 1회 이관하고 세션을 보존한다', async () => {
+    localStorage.setItem(LEGACY_STORAGE_KEYS.LAST_USER, JSON.stringify(savedUser));
+    localStorage.setItem(LEGACY_STORAGE_KEYS.ACTIVE_PROFILE_ID, '42');
+
+    vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(
+      new ApiError({
+        status: 503,
+        code: TransientErrorCode.HTTP_503,
+        message: 'Service Unavailable',
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <OfflineSessionProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('init-state')).toHaveTextContent('false');
+    });
+
+    expect(screen.getByTestId('auth-state')).toHaveTextContent('true');
+    expect(screen.getByTestId('user-name')).toHaveTextContent('저장사용자');
+    expect(screen.getByTestId('active-profile-id')).toHaveTextContent('42');
+    expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).toContain('저장사용자');
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('42');
+    expect(localStorage.getItem(LEGACY_STORAGE_KEYS.LAST_USER)).toBeNull();
+    expect(localStorage.getItem(LEGACY_STORAGE_KEYS.ACTIVE_PROFILE_ID)).toBeNull();
   });
 
   it('일시 장애 복구 후 online·창 focus 이벤트 시 백그라운드 refreshSession으로 최신 사용자 스냅샷을 갱신한다', async () => {
     localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(savedUser));
-    localStorage.setItem('phill-log-active-profile-id', '42');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '42');
 
     const refreshSpy = vi
       .spyOn(authService, 'refreshSession')
@@ -339,7 +378,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
 
   it('백그라운드 재시도 또는 초기 부트스트랩에서 명시적 401/403 반환 시 스냅샷과 세션을 정리한다', async () => {
     localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(savedUser));
-    localStorage.setItem('phill-log-active-profile-id', '42');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '42');
 
     vi.spyOn(authService, 'refreshSession')
       .mockRejectedValueOnce(
@@ -376,12 +415,12 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       expect(screen.getByTestId('active-profile-id')).toHaveTextContent('none');
     });
     expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBeNull();
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBeNull();
   });
 
   it('초기 bootstrapSession 자체가 명시적 403 거부이면 즉시 스냅샷을 정리하고 비인증으로 전환한다', async () => {
     localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(savedUser));
-    localStorage.setItem('phill-log-active-profile-id', '42');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '42');
 
     vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(
       new ApiError({
@@ -402,7 +441,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
     });
     expect(screen.getByTestId('auth-state')).toHaveTextContent('false');
     expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBeNull();
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBeNull();
   });
 
   it('회원가입·OAuth2·refreshUser 성공 시 스냅샷을 갱신하고 명시적 logout 시 정리한다', async () => {
@@ -411,7 +450,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       setAccessToken('signup-token');
       return {
         userId: 11,
-        email: 'new@phillog.com',
+        email: 'new@yakieum.com',
         name: '신규가입자',
         authProvider: 'LOCAL',
         defaultProfileId: 101,
@@ -423,7 +462,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       setAccessToken('kakao-token');
       return {
         userId: 12,
-        email: 'kakao@phillog.com',
+        email: 'kakao@yakieum.com',
         name: '카카오사용자',
         authProvider: 'KAKAO',
         defaultProfileId: 102,
@@ -434,7 +473,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
     vi.spyOn(userService, 'getMyInfo')
       .mockResolvedValueOnce({
         userId: 11,
-        email: 'new@phillog.com',
+        email: 'new@yakieum.com',
         name: '신규가입자',
         authProvider: 'LOCAL',
         pushEnabled: true,
@@ -443,7 +482,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       })
       .mockResolvedValueOnce({
         userId: 11,
-        email: 'new@phillog.com',
+        email: 'new@yakieum.com',
         name: '이름수정됨',
         authProvider: 'LOCAL',
         pushEnabled: true,
@@ -452,7 +491,7 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       })
       .mockResolvedValueOnce({
         userId: 12,
-        email: 'kakao@phillog.com',
+        email: 'kakao@yakieum.com',
         name: '카카오사용자',
         authProvider: 'KAKAO',
         pushEnabled: true,

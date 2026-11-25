@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as userService from '@/services/user.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
@@ -42,7 +42,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
   it('로그인 성공 시 defaultProfileId를 활성화하고 홈으로 이동한다', async () => {
     const loginSpy = vi.spyOn(authService, 'login').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       defaultProfileId: 10,
       accessToken: 'jwt-access-token',
@@ -50,7 +50,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -61,7 +61,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     renderLoginPage();
 
     fireEvent.change(screen.getByLabelText('이메일'), {
-      target: { value: 'user@phillog.com' },
+      target: { value: 'user@yakieum.com' },
     });
     fireEvent.change(screen.getByLabelText('비밀번호'), {
       target: { value: 'Password123!' },
@@ -73,10 +73,10 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     });
 
     expect(loginSpy).toHaveBeenCalledWith({
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       password: 'Password123!',
     });
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBe('10');
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('10');
   });
 
   it('인증 실패 시 표준 에러 코드에 맞는 사용자 메시지를 표시한다', async () => {
@@ -91,7 +91,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     renderLoginPage();
 
     fireEvent.change(screen.getByLabelText('이메일'), {
-      target: { value: 'user@phillog.com' },
+      target: { value: 'user@yakieum.com' },
     });
     fireEvent.change(screen.getByLabelText('비밀번호'), {
       target: { value: 'WrongPass!' },
@@ -166,7 +166,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
       configurable: true,
       value: {
         ...originalLocation,
-        origin: 'https://phill-log.ttagyulab.com',
+        origin: 'https://yakieum.ttagyulab.com',
         assign: assignMock,
       },
     });
@@ -205,7 +205,7 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
       );
       expect(assignedUrl.searchParams.get('client_id')).toBe('google-prod-client-id');
       expect(assignedUrl.searchParams.get('redirect_uri')).toBe(
-        'https://phill-log.ttagyulab.com/auth/callback/google',
+        'https://yakieum.ttagyulab.com/auth/callback/google',
       );
     } finally {
       Object.defineProperty(window, 'location', {

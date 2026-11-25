@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
@@ -30,14 +30,14 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
-    localStorage.setItem('phill-log-active-profile-id', '10');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '10');
     vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
       accessToken: 'token-1',
       accessTokenExpiresIn: 3600,
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -114,6 +114,6 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
       expect(screen.getByTestId('active-profile')).toHaveTextContent('12');
       expect(screen.getByTestId('dependent-query')).toHaveTextContent('meds-for-12');
     });
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBe('12');
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('12');
   });
 });

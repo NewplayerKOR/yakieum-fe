@@ -74,6 +74,7 @@ describe('DatePicker 컴포넌트 및 날짜 경계 유틸', () => {
 
     const popover = screen.getByRole('dialog', { name: '날짜 선택 달력' });
     expect(popover).toBeInTheDocument();
+    expect(popover).toHaveClass('yakieum-day-picker');
 
     const yearSelect = popover.querySelector('select.rdp-years_dropdown') as HTMLSelectElement | null;
     expect(yearSelect).not.toBeNull();

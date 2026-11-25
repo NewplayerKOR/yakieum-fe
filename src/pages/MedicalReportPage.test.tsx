@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
 import * as reportService from '@/services/report.service';
@@ -28,7 +28,7 @@ describe('MedicalReportPage 병원·약국 진료 요약 리포트 및 인쇄 �
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
-    localStorage.setItem('phill-log-active-profile-id', '12');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '12');
 
     vi.spyOn(authService, 'refreshSession').mockResolvedValue({
       accessToken: 'token-1',
@@ -36,7 +36,7 @@ describe('MedicalReportPage 병원·약국 진료 요약 리포트 및 인쇄 �
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -153,7 +153,7 @@ describe('MedicalReportPage 병원·약국 진료 요약 리포트 및 인쇄 �
 
     renderReportPage();
 
-    expect(await screen.findByText('필로그 복약 요약 리포트')).toBeInTheDocument();
+    expect(await screen.findByText('약이음 복약 요약 리포트')).toBeInTheDocument();
     expect(screen.getByText(/페니실린 알레르기/)).toBeInTheDocument();
     expect(screen.getByText(/고령자 주의 성분입니다\./)).toBeInTheDocument();
     expect(screen.getByText(/암로디핀베실산염/)).toBeInTheDocument();

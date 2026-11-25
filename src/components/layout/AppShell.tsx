@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-1 text-xl font-bold tracking-tight text-primary transition-transform active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:justify-start"
             >
               <Pill className="h-6 w-6 shrink-0 text-icon-brand" aria-hidden="true" />
-              <span className="sr-only sm:not-sr-only">필로그</span>
+              <span className="sr-only sm:not-sr-only">약이음</span>
             </NavLink>
 
             <nav aria-label="주 메뉴" className="hidden items-center gap-1 md:flex">

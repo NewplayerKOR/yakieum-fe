@@ -40,7 +40,7 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -170,7 +170,7 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     const mainLandmark = screen.getByRole('main');
     expect(mainLandmark).toHaveAttribute('id', 'main-content');
     expect(mainLandmark).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('link', { name: '필로그' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: '약이음' })).toHaveAttribute('href', '/');
 
     expect(
       screen.queryByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),

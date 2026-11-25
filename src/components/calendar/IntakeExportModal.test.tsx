@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdherenceStatsSection } from '@/components/calendar/AdherenceStatsSection';
+import { apiClient } from '@/lib/api-client';
 import * as intakeService from '@/services/intake.service';
 import {
   parseContentDispositionFilename,
@@ -29,16 +30,31 @@ describe('IntakeExportModal 백업 내보내기 및 AdherenceStatsSection 인사
 
     expect(
       parseContentDispositionFilename(
-        'attachment; filename="phill-log-intake-12-2026-10-21_2026-11-19.csv"',
+        'attachment; filename="yakieum-intake-12-2026-10-21_2026-11-19.csv"',
         'fallback.csv',
       ),
-    ).toBe('phill-log-intake-12-2026-10-21_2026-11-19.csv');
+    ).toBe('yakieum-intake-12-2026-10-21_2026-11-19.csv');
     expect(
       parseContentDispositionFilename(
-        "attachment; filename*=UTF-8''phill-log-2026.json",
+        "attachment; filename*=UTF-8''yakieum-2026.json",
         'fallback.json',
       ),
-    ).toBe('phill-log-2026.json');
+    ).toBe('yakieum-2026.json');
+  });
+
+  it('exportIntakeLogs는 Content-Disposition 헤더가 없을 때 yakieum-intake-* 형식의 fallback 파일명을 사용한다', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: new Blob(['type,date\n'], { type: 'text/csv; charset=UTF-8' }),
+      headers: {},
+    });
+
+    const exported = await intakeService.exportIntakeLogs(12, {
+      startDate: '2026-10-21',
+      endDate: '2026-11-19',
+      format: 'csv',
+    });
+
+    expect(exported.filename).toBe('yakieum-intake-12-2026-10-21_2026-11-19.csv');
   });
 
   it('CSV/JSON 백업 다운로드를 실행하고 Blob URL 생성 및 해제를 수행한다', async () => {
@@ -47,7 +63,7 @@ describe('IntakeExportModal 백업 내보내기 및 AdherenceStatsSection 인사
 
     const exportSpy = vi.spyOn(intakeService, 'exportIntakeLogs').mockResolvedValue({
       blob: new Blob(['\uFEFFtype,date\nREGULAR,2026-11-19'], { type: 'text/csv; charset=UTF-8' }),
-      filename: 'phill-log-intake-12-2026-10-21_2026-11-19.csv',
+      filename: 'yakieum-intake-12-2026-10-21_2026-11-19.csv',
       contentType: 'text/csv; charset=UTF-8',
     });
 

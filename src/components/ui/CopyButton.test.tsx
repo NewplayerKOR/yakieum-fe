@@ -20,7 +20,7 @@ describe('CopyButton', () => {
     });
     document.execCommand = vi.fn().mockReturnValue(false);
 
-    render(<CopyButton text="PL-1234-5678" label="코드 복사" />);
+    render(<CopyButton text="YI-1234-5678" label="코드 복사" />);
 
     const button = screen.getByRole('button', { name: '코드 복사' });
     fireEvent.click(button);
@@ -50,7 +50,7 @@ describe('CopyButton', () => {
       },
     });
 
-    const { unmount } = render(<CopyButton text="PL-9999-0000" />);
+    const { unmount } = render(<CopyButton text="YI-9999-0000" />);
 
     fireEvent.click(screen.getByRole('button', { name: '복사' }));
     const timersBeforeUnmount = setTimeoutSpy.mock.calls.length;

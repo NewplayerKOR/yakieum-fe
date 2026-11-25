@@ -41,7 +41,7 @@ describe('ProtectedRoute 접근 제어', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,

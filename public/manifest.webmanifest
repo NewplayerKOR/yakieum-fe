@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "필로그 (phill-log) - 복약 알림 및 체크",
-  "short_name": "필로그",
-  "description": "다중 프로필 복용 알림, 원터치 복약 체크 및 보호자 공동 관리 서비스",
+  "name": "약이음 (yakieum) - 복약 알림 및 체크",
+  "short_name": "약이음",
+  "description": "약과 사람을 잇는 복약 알림, 원터치 복약 체크 및 다중 프로필 관리 서비스",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

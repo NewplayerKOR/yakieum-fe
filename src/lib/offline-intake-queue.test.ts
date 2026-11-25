@@ -10,6 +10,7 @@ import {
   readOfflineIntakeQueue,
   syncOfflineIntakeQueue,
 } from '@/lib/offline-intake-queue';
+import { LEGACY_STORAGE_KEYS } from '@/lib/storage-migration';
 import * as intakeService from '@/services/intake.service';
 import type { IntakeChecklistResponse } from '@/services/intake.service';
 import { ApiError, ErrorCode, TransientErrorCode } from '@/types/error-codes';
@@ -367,5 +368,30 @@ describe('offline-intake-queue', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['intake-logs', 12] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['medications', 12] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['statistics', 12] });
+  });
+
+  it('구 phill-log-offline-intake-queue 키의 임시 복약 기록을 yakieum-offline-intake-queue로 1회 이관하고 구 키를 정리한다', () => {
+    expect(OFFLINE_INTAKE_QUEUE_KEY).toBe('yakieum-offline-intake-queue');
+    localStorage.setItem(
+      LEGACY_STORAGE_KEYS.OFFLINE_INTAKE_QUEUE,
+      JSON.stringify([
+        {
+          userId: 1,
+          profileId: 12,
+          logId: 801,
+          status: 'TAKEN',
+          actualTakenAt: '2026-11-16T08:00:00.000Z',
+          note: null,
+          queuedAt: '2026-11-16T08:00:00.000Z',
+        },
+      ]),
+    );
+
+    const queue = readOfflineIntakeQueue();
+
+    expect(queue).toHaveLength(1);
+    expect(queue[0]?.logId).toBe(801);
+    expect(localStorage.getItem(OFFLINE_INTAKE_QUEUE_KEY)).toContain('801');
+    expect(localStorage.getItem(LEGACY_STORAGE_KEYS.OFFLINE_INTAKE_QUEUE)).toBeNull();
   });
 });

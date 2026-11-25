@@ -193,7 +193,7 @@ export function LoginPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-icon-on-sage">
             <Pill className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">필로그 로그인</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">약이음 로그인</h1>
           <p className="text-sm text-muted-foreground">
             가족과 함께 챙기는 안전한 복약 기록
           </p>
@@ -222,9 +222,11 @@ export function LoginPage() {
                   id="login-email"
                   type="email"
                   autoComplete="username"
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="next"
-                  placeholder="user@phillog.com"
+                  placeholder="user@yakieum.com"
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? 'login-email-error' : undefined}
                   {...register('email')}

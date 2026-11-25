@@ -47,7 +47,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -103,7 +103,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     renderApp(['/']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '약이음 (yakieum)' })).toBeInTheDocument();
     });
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     renderApp(['/']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '필로그 로그인' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '약이음 로그인' })).toBeInTheDocument();
     });
   });
 
@@ -133,7 +133,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -233,7 +233,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -362,7 +362,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -482,7 +482,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '김소유',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -594,7 +594,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     const { unmount } = renderApp(['/unknown/non-existent-route']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '필로그 로그인' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '약이음 로그인' })).toBeInTheDocument();
     });
     unmount();
 
@@ -604,7 +604,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -660,7 +660,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     renderApp(['/unknown/non-existent-route']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '필로그 (phill-log)' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '약이음 (yakieum)' })).toBeInTheDocument();
     });
   });
 });

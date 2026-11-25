@@ -51,7 +51,7 @@ describe('AppShell Bell 버튼 및 NotificationDrawer 인앱 알림 이력함', 
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,

@@ -1,6 +1,11 @@
 import { isTransientNetworkOrServerError } from '@/lib/api-client';
+import {
+  LEGACY_STORAGE_PREFIXES,
+  STORAGE_PREFIXES,
+  migrateLegacyStorageKey,
+} from '@/lib/storage-migration';
 
-export const SNAPSHOT_KEY_PREFIX = 'phill-log-snapshot:v1:';
+export const SNAPSHOT_KEY_PREFIX = STORAGE_PREFIXES.SNAPSHOT;
 
 export type SnapshotResource =
   | 'profiles'
@@ -49,6 +54,10 @@ export function buildSnapshotStorageKey(scope: Omit<SnapshotScope, 'userId'> & {
 /** localStorage에서 스냅샷 엔벨로프를 안전하게 조회한다 */
 export function readSnapshot<T>(storageKey: string): SnapshotEnvelope<T> | null {
   try {
+    if (storageKey.startsWith(SNAPSHOT_KEY_PREFIX)) {
+      const legacyKey = `${LEGACY_STORAGE_PREFIXES.SNAPSHOT}${storageKey.slice(SNAPSHOT_KEY_PREFIX.length)}`;
+      migrateLegacyStorageKey(legacyKey, storageKey);
+    }
     const raw = localStorage.getItem(storageKey);
     if (!raw) {
       return null;
@@ -126,7 +135,10 @@ export function clearAllOfflineSnapshots(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(SNAPSHOT_KEY_PREFIX)) {
+      if (
+        key &&
+        (key.startsWith(SNAPSHOT_KEY_PREFIX) || key.startsWith(LEGACY_STORAGE_PREFIXES.SNAPSHOT))
+      ) {
         keysToRemove.push(key);
       }
     }

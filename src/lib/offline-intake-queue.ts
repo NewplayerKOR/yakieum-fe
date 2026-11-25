@@ -2,6 +2,12 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { isExplicitAuthError, isTransientNetworkOrServerError } from '@/lib/api-client';
 import { isNetworkOnline } from '@/lib/offline-write-guard';
+import {
+  LEGACY_STORAGE_KEYS,
+  STORAGE_KEYS,
+  migrateLegacyStorageKey,
+  removeLegacyStorageKey,
+} from '@/lib/storage-migration';
 import * as intakeService from '@/services/intake.service';
 import type {
   BatchUpdateIntakeStatusRequest,
@@ -15,7 +21,7 @@ import type {
 import { MAX_BATCH_INTAKE_LOG_IDS } from '@/services/intake.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
 
-export const OFFLINE_INTAKE_QUEUE_KEY = 'phill-log-offline-intake-queue';
+export const OFFLINE_INTAKE_QUEUE_KEY = STORAGE_KEYS.OFFLINE_INTAKE_QUEUE;
 export const OFFLINE_QUEUED_BADGE_TEXT = '오프라인 임시 저장됨 · 연결 복구 시 자동 반영';
 
 export type QueuedIntakeTargetStatus = 'TAKEN' | 'SKIPPED' | 'PENDING';
@@ -116,6 +122,7 @@ function isValidQueuedIntakeItem(value: unknown): value is QueuedIntakeStatusIte
 /** localStorage에서 오프라인 복약 큐 전체를 안전하게 읽는다 (동일 상태 시 참조 유지) */
 export function readOfflineIntakeQueue(): QueuedIntakeStatusItem[] {
   try {
+    migrateLegacyStorageKey(LEGACY_STORAGE_KEYS.OFFLINE_INTAKE_QUEUE, OFFLINE_INTAKE_QUEUE_KEY);
     const raw = localStorage.getItem(OFFLINE_INTAKE_QUEUE_KEY);
     if (raw === cachedRaw) {
       return cachedQueue;
@@ -287,6 +294,7 @@ export function clearOfflineIntakeQueue(userId?: number | null): void {
     } catch {
       // 스토리지 오류 무시
     }
+    removeLegacyStorageKey(LEGACY_STORAGE_KEYS.OFFLINE_INTAKE_QUEUE);
     cachedRaw = null;
     cachedQueue = [];
     notifyListeners();

@@ -24,8 +24,8 @@ const acceptInviteSchema = z.object({
     .min(1, '공유 코드를 입력해 주세요.')
     .transform((value) => value.toUpperCase())
     .refine(
-      (value) => /^PL-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value),
-      'PL-XXXX-XXXX 형식의 공유 코드를 입력해 주세요.',
+      (value) => /^YI-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value),
+      'YI-XXXX-XXXX 형식의 공유 코드를 입력해 주세요.',
     ),
 });
 
@@ -94,7 +94,7 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
       open={open}
       onOpenChange={handleDialogOpenChange}
       title="공유 코드로 프로필 등록"
-      description="가족이나 보호자에게 전달받은 PL-XXXX-XXXX 형식의 공유 코드를 입력하면, 해당 프로필을 함께 확인·관리할 수 있습니다."
+      description="가족이나 보호자에게 전달받은 YI-XXXX-XXXX 형식의 공유 코드를 입력하면, 해당 프로필을 함께 확인·관리할 수 있습니다."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <OfflineNotice actionLabel="공유 코드 등록" />
@@ -115,9 +115,12 @@ export function ShareAcceptModal({ open, onOpenChange, onAccepted }: ShareAccept
             id="accept-invite-code"
             autoFocus
             data-autofocus="true"
-            placeholder="PL-9F8A-2C4B"
+            placeholder="YI-9F8A-2C4B"
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="characters"
             spellCheck={false}
+            enterKeyHint="done"
             className="font-mono uppercase"
             aria-invalid={Boolean(errors.inviteCode)}
             aria-describedby={errors.inviteCode ? 'accept-invite-code-error' : undefined}

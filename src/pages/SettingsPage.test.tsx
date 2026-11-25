@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider, LAST_USER_STORAGE_KEY } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider, LAST_USER_STORAGE_KEY } from '@/lib/auth';
 import { getAccessToken, setAccessToken } from '@/lib/auth-token';
 import {
   OFFLINE_INTAKE_QUEUE_KEY,
@@ -52,7 +52,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,
@@ -115,7 +115,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
   it('이름과 알림 설정을 수정하고 카테고리 전환 후에도 상태를 유지하며 PATCH /api/v1/users/me를 호출한다', async () => {
     const updateSpy = vi.spyOn(userService, 'updateMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동(보호자)',
       authProvider: 'LOCAL',
       pushEnabled: false,
@@ -226,7 +226,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     vi.spyOn(pushNotifications, 'getActivePushSubscription').mockResolvedValue(null);
     const updateSpy = vi.spyOn(userService, 'updateMyInfo').mockResolvedValueOnce({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: false,
@@ -345,7 +345,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
 
   it('LOCAL 회원탈퇴 확인 모달은 취소 버튼에 초기 포커스를 두고 탈퇴 완료 시 기기 알림 해제·세션/스냅샷/큐 정리 후 /login으로 이동한다', async () => {
     clearOfflineIntakeQueue();
-    localStorage.setItem('phill-log-active-profile-id', '10');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '10');
     const snapshotKey = buildSnapshotStorageKey({ userId: 1, resource: 'profiles' });
     writeSnapshot(snapshotKey, []);
     enqueueOfflineIntakeStatus({ userId: 1, profileId: 10, logId: 501, status: 'TAKEN' });
@@ -377,7 +377,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     expect(deleteSpy).toHaveBeenCalledWith({ currentPassword: 'MyPass123!' });
     expect(getAccessToken()).toBeNull();
     expect(localStorage.getItem(LAST_USER_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBeNull();
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBeNull();
     expect(localStorage.getItem(snapshotKey)).toBeNull();
     expect(localStorage.getItem(OFFLINE_INTAKE_QUEUE_KEY)).toBeNull();
   });
@@ -385,7 +385,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
   it('소셜 로그인 계정은 비밀번호 변경 안내를 표시하고 확인 동의 후 회원탈퇴를 처리한다', async () => {
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 2,
-      email: 'kakao@phillog.com',
+      email: 'kakao@yakieum.com',
       name: '김소셜',
       authProvider: 'KAKAO',
       pushEnabled: true,

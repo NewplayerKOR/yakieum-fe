@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider } from '@/lib/auth';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
   clearOfflineIntakeQueue,
@@ -41,7 +41,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
       configurable: true,
       value: true,
     });
-    localStorage.setItem('phill-log-active-profile-id', '12');
+    localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, '12');
     vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
 
     vi.spyOn(statisticsService, 'getLocalCalendarAnchor').mockReturnValue({
@@ -56,7 +56,7 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
       userId: 1,
-      email: 'user@phillog.com',
+      email: 'user@yakieum.com',
       name: '홍길동',
       authProvider: 'LOCAL',
       pushEnabled: true,

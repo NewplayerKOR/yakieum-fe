@@ -348,11 +348,11 @@ describe('apiClient 공통 클라이언트 및 토큰 재발급', () => {
     expect(normalizeApiBaseUrl('/')).toBe('/api');
     expect(normalizeApiBaseUrl('///')).toBe('/api');
     expect(normalizeApiBaseUrl(' /api/ ')).toBe('/api');
-    expect(normalizeApiBaseUrl('https://phill-log-api.ttagyulab.com/api')).toBe(
-      'https://phill-log-api.ttagyulab.com/api',
+    expect(normalizeApiBaseUrl('https://yakieum-api.ttagyulab.com/api')).toBe(
+      'https://yakieum-api.ttagyulab.com/api',
     );
-    expect(normalizeApiBaseUrl('  https://phill-log-api.ttagyulab.com/api///  ')).toBe(
-      'https://phill-log-api.ttagyulab.com/api',
+    expect(normalizeApiBaseUrl('  https://yakieum-api.ttagyulab.com/api///  ')).toBe(
+      'https://yakieum-api.ttagyulab.com/api',
     );
   });
 });

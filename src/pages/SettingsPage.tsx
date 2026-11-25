@@ -797,7 +797,7 @@ export function SettingsPage() {
             <CardHeader>
               <CardTitle>홈 화면에 앱 설치 (PWA)</CardTitle>
               <CardDescription>
-                홈 화면이나 바탕화면에 필로그 앱을 설치해 독립 창으로 빠르게 실행합니다.
+                홈 화면이나 바탕화면에 약이음 앱을 설치해 독립 창으로 빠르게 실행합니다.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -814,12 +814,12 @@ export function SettingsPage() {
                   }}
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  {pwaInstall.isInstalling ? '설치 진행 중...' : '필로그 앱 설치'}
+                  {pwaInstall.isInstalling ? '설치 진행 중...' : '약이음 앱 설치'}
                 </Button>
               ) : (
                 <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
                   {pwaInstall.statusMessage ??
-                    '브라우저 주소창의 앱 설치 아이콘 또는 모바일 공유 메뉴의 "홈 화면에 추가"를 눌러 필로그를 앱처럼 사용할 수 있습니다.'}
+                    '브라우저 주소창의 앱 설치 아이콘 또는 모바일 공유 메뉴의 "홈 화면에 추가"를 눌러 약이음을 앱처럼 사용할 수 있습니다.'}
                 </p>
               )}
               {pwaInstall.canInstall && pwaInstall.statusMessage && (
@@ -1019,7 +1019,7 @@ export function SettingsPage() {
                 </form>
               ) : (
                 <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
-                  소셜 로그인({me?.authProvider}) 계정은 해당 서비스에서 비밀번호를 관리하므로 필로그에서
+                  소셜 로그인({me?.authProvider}) 계정은 해당 서비스에서 비밀번호를 관리하므로 약이음에서
                   비밀번호를 변경할 수 없습니다.
                 </p>
               )}
@@ -1030,7 +1030,7 @@ export function SettingsPage() {
             <CardHeader>
               <CardTitle>계정 관리</CardTitle>
               <CardDescription>
-                현재 기기에서 로그아웃하거나 필로그 계정을 영구 탈퇴할 수 있습니다.
+                현재 기기에서 로그아웃하거나 약이음 계정을 영구 탈퇴할 수 있습니다.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

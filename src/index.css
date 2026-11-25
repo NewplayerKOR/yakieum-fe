@@ -350,7 +350,7 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 /* react-day-picker (DatePicker) 딥 틸 · 세이지 그린 테마 및 터치 타겟 오버라이드 */
-.phillog-day-picker .rdp-root {
+.yakieum-day-picker .rdp-root {
   --rdp-accent-color: var(--brand-primary);
   --rdp-accent-background-color: var(--brand-sage-bg);
   --rdp-today-color: var(--brand-primary);
@@ -364,26 +364,26 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 @media (pointer: coarse) {
-  .phillog-day-picker .rdp-root {
+  .yakieum-day-picker .rdp-root {
     --rdp-day_button-height: 44px;
   }
 }
 
-.phillog-day-picker .rdp-selected .rdp-day_button {
+.yakieum-day-picker .rdp-selected .rdp-day_button {
   background-color: var(--brand-primary);
   color: var(--brand-primary-fg);
   font-weight: 700;
 }
 
-.phillog-day-picker .rdp-day_button:hover:not(:disabled) {
+.yakieum-day-picker .rdp-day_button:hover:not(:disabled) {
   background-color: var(--bg-subtle);
 }
 
-.phillog-day-picker .rdp-selected .rdp-day_button:hover:not(:disabled) {
+.yakieum-day-picker .rdp-selected .rdp-day_button:hover:not(:disabled) {
   background-color: var(--brand-primary-hover);
 }
 
-.phillog-day-picker .rdp-caption_label {
+.yakieum-day-picker .rdp-caption_label {
   color: var(--text-primary);
   font-size: 0.95rem;
   font-weight: 700;
@@ -392,12 +392,12 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   border-radius: 0.5rem;
 }
 
-.phillog-day-picker .rdp-dropdown option {
+.yakieum-day-picker .rdp-dropdown option {
   background-color: var(--bg-surface);
   color: var(--text-primary);
 }
 
-.phillog-day-picker .rdp-weekday {
+.yakieum-day-picker .rdp-weekday {
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 600;

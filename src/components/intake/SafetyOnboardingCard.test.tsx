@@ -14,7 +14,7 @@ function createSelfProfile(overrides: Partial<ProfileDetail> = {}): ProfileDetai
   return {
     profileId: 101,
     ownerUserId: 7,
-    name: '김필로',
+    name: '김약이',
     relationship: RelationshipType.SELF,
     birthDate: '1994-05-12',
     age: 32,

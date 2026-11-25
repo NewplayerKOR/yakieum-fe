@@ -62,7 +62,7 @@ export function usePwaInstall() {
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
       setIsInstalled(true);
-      setStatusMessage('필로그 앱이 기기에 설치되었습니다.');
+      setStatusMessage('약이음 앱이 기기에 설치되었습니다.');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -100,7 +100,7 @@ export function usePwaInstall() {
         const { outcome } = await promptEvent.userChoice;
         if (outcome === 'accepted') {
           setIsInstalled(true);
-          setStatusMessage('필로그 앱 설치를 완료했습니다.');
+          setStatusMessage('약이음 앱 설치를 완료했습니다.');
         } else {
           setStatusMessage('앱 설치가 취소되었습니다.');
         }

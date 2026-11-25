@@ -486,7 +486,7 @@ export function DatePicker({
                 }
           }
           className={cn(
-            'phillog-day-picker m-0 overflow-y-auto rounded-2xl border border-border bg-surface p-3 text-foreground',
+            'yakieum-day-picker m-0 overflow-y-auto rounded-2xl border border-border bg-surface p-3 text-foreground',
             isInlineFallback
               ? 'mt-2 w-full shadow-md'
               : 'fixed z-50 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] shadow-xl',

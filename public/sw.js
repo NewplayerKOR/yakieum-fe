@@ -1,7 +1,8 @@
 /* global self, fetch */
 
-var APP_SHELL_CACHE = 'phill-log-app-shell-v1';
-var APP_SHELL_CACHE_PREFIX = 'phill-log-';
+var APP_SHELL_CACHE = 'yakieum-app-shell-v1';
+var APP_SHELL_CACHE_PREFIX = 'yakieum-';
+var LEGACY_APP_SHELL_CACHE_PREFIX = 'phill-log-';
 var APP_SHELL_PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -84,7 +85,9 @@ function cleanupOldCaches() {
   return self.caches.keys().then(function (keys) {
     return Promise.all(
       keys.map(function (key) {
-        if (key.indexOf(APP_SHELL_CACHE_PREFIX) === 0 && key !== APP_SHELL_CACHE) {
+        var isCurrentAppCache = key.indexOf(APP_SHELL_CACHE_PREFIX) === 0;
+        var isLegacyAppCache = key.indexOf(LEGACY_APP_SHELL_CACHE_PREFIX) === 0;
+        if ((isCurrentAppCache && key !== APP_SHELL_CACHE) || isLegacyAppCache) {
           return self.caches.delete(key);
         }
         return Promise.resolve(false);
@@ -162,10 +165,10 @@ function normalizePositiveIntArray(value) {
 
 function parseWebPushPayload(pushData) {
   var fallback = {
-    title: '필로그 복약 알림',
+    title: '약이음 복약 알림',
     body: '오늘의 복약 일정을 확인해 주세요.',
     url: '/',
-    tag: 'phill-log-notification',
+    tag: 'yakieum-notification',
     data: {},
   };
 

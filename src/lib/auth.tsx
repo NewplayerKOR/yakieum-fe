@@ -18,6 +18,12 @@ import {
 import { clearOfflineIntakeQueue } from '@/lib/offline-intake-queue';
 import { clearAllOfflineSnapshots } from '@/lib/offline-snapshots';
 import * as pushNotifications from '@/lib/push-notifications';
+import {
+  LEGACY_STORAGE_KEYS,
+  STORAGE_KEYS,
+  migrateLegacyStorageKey,
+  removeLegacyStorageKey,
+} from '@/lib/storage-migration';
 import * as authService from '@/services/auth.service';
 import type {
   AuthTokenResponse,
@@ -28,11 +34,12 @@ import type {
 import * as userService from '@/services/user.service';
 import type { UserMe } from '@/services/user.service';
 
-const ACTIVE_PROFILE_STORAGE_KEY = 'phill-log-active-profile-id';
-export const LAST_USER_STORAGE_KEY = 'phill-log-last-user';
+export const ACTIVE_PROFILE_STORAGE_KEY = STORAGE_KEYS.ACTIVE_PROFILE_ID;
+export const LAST_USER_STORAGE_KEY = STORAGE_KEYS.LAST_USER;
 
 function readStoredProfileId(): number | null {
   try {
+    migrateLegacyStorageKey(LEGACY_STORAGE_KEYS.ACTIVE_PROFILE_ID, ACTIVE_PROFILE_STORAGE_KEY);
     const raw = localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY);
     if (!raw) {
       return null;
@@ -51,6 +58,7 @@ function writeStoredProfileId(profileId: number | null) {
     } else {
       localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, String(profileId));
     }
+    removeLegacyStorageKey(LEGACY_STORAGE_KEYS.ACTIVE_PROFILE_ID);
   } catch {
     // 저장소 접근 제한 환경 무시
   }
@@ -72,6 +80,7 @@ function isValidStoredUser(value: unknown): value is UserMe {
 
 function readStoredLastUser(): UserMe | null {
   try {
+    migrateLegacyStorageKey(LEGACY_STORAGE_KEYS.LAST_USER, LAST_USER_STORAGE_KEY);
     const raw = localStorage.getItem(LAST_USER_STORAGE_KEY);
     if (!raw) {
       return null;
@@ -94,6 +103,7 @@ function writeStoredLastUser(nextUser: UserMe | null) {
     } else {
       localStorage.setItem(LAST_USER_STORAGE_KEY, JSON.stringify(nextUser));
     }
+    removeLegacyStorageKey(LEGACY_STORAGE_KEYS.LAST_USER);
   } catch {
     // 저장소 접근 제한 환경 무시
   }

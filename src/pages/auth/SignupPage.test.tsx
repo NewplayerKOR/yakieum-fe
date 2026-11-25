@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '@/lib/auth';
+import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider } from '@/lib/auth';
 import * as authService from '@/services/auth.service';
 import * as userService from '@/services/user.service';
 import { SignupPage } from './SignupPage';
@@ -25,13 +25,13 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
     );
 
     fireEvent.change(screen.getByLabelText('이메일'), {
-      target: { value: 'new@phillog.com' },
+      target: { value: 'new@yakieum.com' },
     });
     fireEvent.change(screen.getByLabelText('비밀번호'), {
       target: { value: '1234' },
     });
     fireEvent.change(screen.getByLabelText('이름'), {
-      target: { value: '김필로그' },
+      target: { value: '김약이음' },
     });
     fireEvent.click(screen.getByRole('button', { name: '회원가입 완료' }));
 
@@ -43,16 +43,16 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
   it('회원가입 성공 시 defaultProfileId를 활성화하고 홈으로 이동한다', async () => {
     const signupSpy = vi.spyOn(authService, 'signup').mockResolvedValueOnce({
       userId: 2,
-      email: 'new@phillog.com',
-      name: '김필로그',
+      email: 'new@yakieum.com',
+      name: '김약이음',
       defaultProfileId: 21,
       accessToken: 'jwt-signup-token',
       accessTokenExpiresIn: 3600,
     });
     vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
       userId: 2,
-      email: 'new@phillog.com',
-      name: '김필로그',
+      email: 'new@yakieum.com',
+      name: '김약이음',
       authProvider: 'LOCAL',
       pushEnabled: true,
       timezone: 'Asia/Seoul',
@@ -77,13 +77,13 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('이메일'), {
-      target: { value: 'new@phillog.com' },
+      target: { value: 'new@yakieum.com' },
     });
     fireEvent.change(screen.getByLabelText('비밀번호'), {
       target: { value: 'Password123!' },
     });
     fireEvent.change(screen.getByLabelText('이름'), {
-      target: { value: '김필로그' },
+      target: { value: '김약이음' },
     });
     fireEvent.click(screen.getByRole('button', { name: '회원가입 완료' }));
 
@@ -92,13 +92,13 @@ describe('SignupPage 폼 검증 및 회원가입 연동', () => {
     });
 
     expect(signupSpy).toHaveBeenCalledWith({
-      email: 'new@phillog.com',
+      email: 'new@yakieum.com',
       password: 'Password123!',
-      name: '김필로그',
+      name: '김약이음',
       birthDate: undefined,
       gender: undefined,
     });
-    expect(localStorage.getItem('phill-log-active-profile-id')).toBe('21');
-    expect(localStorage.getItem('phill-log-safety-onboarding-pending-profile:21')).toBe('1');
+    expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('21');
+    expect(localStorage.getItem('yakieum-safety-onboarding-pending-profile:21')).toBe('1');
   });
 });

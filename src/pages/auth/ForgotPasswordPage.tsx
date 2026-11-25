@@ -118,10 +118,12 @@ export function ForgotPasswordPage() {
                     id="forgot-email"
                     type="email"
                     autoComplete="username"
+                    autoCorrect="off"
+                    autoCapitalize="none"
                     spellCheck={false}
                     enterKeyHint="done"
                     required
-                    placeholder="user@phillog.com"
+                    placeholder="user@yakieum.com"
                     aria-invalid={Boolean(errors.email)}
                     aria-describedby={errors.email ? 'forgot-email-error' : undefined}
                     {...register('email')}

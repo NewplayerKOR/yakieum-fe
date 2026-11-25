@@ -157,7 +157,7 @@ export function MedicalReportPage() {
           <header className="print-avoid-break border-b border-border-subtle pb-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-xl font-bold text-foreground">필로그 복약 요약 리포트</h2>
+                <h2 className="text-xl font-bold text-foreground">약이음 복약 요약 리포트</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   조회 기간: {reportQuery.data.periodStartDate} ~ {reportQuery.data.periodEndDate} (
                   {reportQuery.data.days}일)
