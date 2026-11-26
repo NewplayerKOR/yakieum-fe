@@ -159,6 +159,10 @@ describe('ScheduleSection', () => {
     expect(within(panel).getByText('비타민D')).toBeInTheDocument();
 
     const filterGroup = screen.getByRole('group', { name: '복약 스케줄 약물 그룹 필터' });
+    for (const chipName of ['전체 그룹', '고혈압약', '미분류']) {
+      const chip = within(filterGroup).getByRole('button', { name: chipName });
+      expect(chip).toHaveClass('touch-target-expand', '[@media(pointer:coarse)]:min-h-11');
+    }
     fireEvent.click(within(filterGroup).getByRole('button', { name: '고혈압약' }));
     expect(within(panel).getByText('아모디핀정')).toBeInTheDocument();
     expect(within(panel).queryByText('코싹엘정')).not.toBeInTheDocument();

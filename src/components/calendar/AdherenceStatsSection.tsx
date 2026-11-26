@@ -466,7 +466,7 @@ export function AdherenceStatsSection({
                                 className="px-4 py-3 text-left font-bold text-foreground"
                               >
                                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                  <span className="min-w-0 break-words">{med.displayName}</span>
+                                  <span className="min-w-0 max-w-full break-words">{med.displayName}</span>
                                   {med.groupName && <Badge variant="default">{med.groupName}</Badge>}
                                 </div>
                               </th>

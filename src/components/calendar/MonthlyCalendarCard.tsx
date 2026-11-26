@@ -123,14 +123,14 @@ export function MonthlyCalendarCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4 px-3 sm:px-6">
+      <CardContent className="space-y-4 px-2 sm:px-6">
         {isError ? (
           <p role="alert" className="py-6 text-center text-sm font-medium text-missed-fg">
             {errorMessage || '월간 복약 캘린더를 불러오지 못했습니다.'}
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1 text-center sm:gap-1.5" role="presentation">
+            <div className="grid grid-cols-7 gap-0.5 text-center sm:gap-1.5" role="presentation">
               {WEEKDAYS.map((weekday, idx) => (
                 <div
                   key={weekday}
@@ -153,7 +153,7 @@ export function MonthlyCalendarCard({
                 월간 복약 현황을 불러오는 중입니다...
               </p>
             ) : (
-              <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label="월간 복약 날짜 목록">
+              <div className="grid grid-cols-7 gap-0.5 sm:gap-1.5" role="group" aria-label="월간 복약 날짜 목록">
                 {calendarCells.map((cell) => {
                   if (!cell.dayNumber || !cell.dateKey) {
                     return <div key={cell.key} aria-hidden="true" className="min-h-14 min-w-0 sm:min-h-16" />;

@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/layout/AppShell';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
+import { resetTopLayerFeatureCacheForTest } from '@/lib/top-layer';
 import * as authService from '@/services/auth.service';
 import * as notificationService from '@/services/notification.service';
 import * as profileService from '@/services/profile.service';
@@ -44,6 +45,7 @@ function renderShellWithDrawer() {
 describe('AppShell Bell 버튼 및 NotificationDrawer 인앱 알림 이력함', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetTopLayerFeatureCacheForTest();
     localStorage.clear();
     vi.spyOn(authService, 'refreshSession').mockResolvedValue({
       accessToken: 'token-1',
@@ -166,6 +168,14 @@ describe('AppShell Bell 버튼 및 NotificationDrawer 인앱 알림 이력함', 
     expect(dialogEl?.tagName).toBe('DIALOG');
     expect(dialogEl).not.toHaveAttribute('role');
     expect(dialogEl).not.toHaveAttribute('aria-modal');
+    expect(dialogEl).toHaveAttribute('closedby', 'any');
+
+    const heading = screen.getByRole('heading', { level: 2, name: '알림 이력함' });
+    expect(heading.className).not.toContain('truncate');
+    expect(heading).toHaveClass('min-w-0', 'break-words');
+
+    const scrollBody = screen.getByTestId('notification-drawer-scroll-body');
+    expect(scrollBody.style.paddingBottom).toContain('safe-area-inset-bottom');
 
     expect(await screen.findByText('약물 소진 임박 알림')).toBeInTheDocument();
 
@@ -193,5 +203,66 @@ describe('AppShell Bell 버튼 및 NotificationDrawer 인앱 알림 이력함', 
       expect(markReadSpy).toHaveBeenCalledWith(9001);
       expect(screen.getByText('프로필 약물 화면')).toBeInTheDocument();
     });
+  });
+
+  it('Top-Layer 퇴장(overlay) 미지원 환경에서 cancel(Esc) 시 data-closing과 getAnimations 완료 대기 후 닫힌다', async () => {
+    vi.spyOn(notificationService, 'getNotifications').mockResolvedValue({
+      unreadCount: 0,
+      notifications: {
+        content: [],
+        page: 0,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+      },
+    });
+
+    const originalCss = window.CSS;
+    Object.defineProperty(window, 'CSS', {
+      configurable: true,
+      writable: true,
+      value: { supports: vi.fn(() => false) },
+    });
+
+    try {
+      renderShellWithDrawer();
+      const bellButton = await screen.findByRole('button', { name: /알림 이력함 열기/ });
+      fireEvent.click(bellButton);
+
+      const dialogEl = document.getElementById('notification-drawer') as HTMLDialogElement;
+      expect(dialogEl).toHaveAttribute('open');
+
+      let resolveFinished: () => void = () => {};
+      const finishedPromise = new Promise<void>((resolve) => {
+        resolveFinished = resolve;
+      });
+      dialogEl.getAnimations = vi.fn(() => [{ finished: finishedPromise } as unknown as Animation]);
+
+      const cancelEvent = new Event('cancel', { cancelable: true });
+      act(() => {
+        dialogEl.dispatchEvent(cancelEvent);
+      });
+
+      expect(cancelEvent.defaultPrevented).toBe(true);
+      expect(dialogEl).toHaveAttribute('data-closing', '');
+      expect(dialogEl).toHaveAttribute('open');
+
+      await act(async () => {
+        resolveFinished();
+        await finishedPromise;
+      });
+
+      await waitFor(() => {
+        expect(dialogEl).not.toHaveAttribute('open');
+        expect(dialogEl).not.toHaveAttribute('data-closing');
+      });
+    } finally {
+      Object.defineProperty(window, 'CSS', {
+        configurable: true,
+        writable: true,
+        value: originalCss,
+      });
+    }
   });
 });

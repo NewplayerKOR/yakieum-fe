@@ -259,13 +259,13 @@ export function ProfileShareModal({
 
             <form onSubmit={handleSubmit(onCreateInvite)} noValidate className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="invite-share-role">부여할 권한</Label>
                   <select
                     id="invite-share-role"
                     autoFocus={isOwner}
                     data-autofocus={isOwner ? 'true' : undefined}
-                    className="flex min-h-11 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    className="flex min-h-11 w-full min-w-0 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                     {...register('shareRole')}
                   >
                     <option value={ShareRole.CAREGIVER_EDITOR}>

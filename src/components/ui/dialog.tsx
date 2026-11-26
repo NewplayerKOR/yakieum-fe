@@ -1,48 +1,8 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { shouldIgnoreDialogBackdropDismiss } from '@/components/ui/date-picker';
+import { closeDialogImmediate, supportsTopLayerExit } from '@/lib/top-layer';
 import { cn } from '@/lib/utils';
-
-let cachedSupportsDisplayTransition: boolean | undefined;
-
-function canTransitionDisplay(): boolean {
-  if (cachedSupportsDisplayTransition !== undefined) {
-    return cachedSupportsDisplayTransition;
-  }
-  if (
-    typeof window === 'undefined' ||
-    typeof document === 'undefined' ||
-    !document.body ||
-    !window.CSS?.supports?.('transition-behavior', 'allow-discrete')
-  ) {
-    return false;
-  }
-  const probe = document.createElement('div');
-  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
-  document.body.appendChild(probe);
-  void getComputedStyle(probe).display;
-  probe.style.display = 'none';
-  cachedSupportsDisplayTransition = getComputedStyle(probe).display === 'block';
-  probe.remove();
-  return cachedSupportsDisplayTransition;
-}
-
-function supportsTopLayerExit(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    Boolean(window.CSS?.supports?.('overlay', 'auto')) &&
-    canTransitionDisplay()
-  );
-}
-
-function closeImmediate(dialog: HTMLDialogElement) {
-  dialog.removeAttribute('data-closing');
-  if (typeof dialog.close === 'function') {
-    dialog.close();
-  } else {
-    dialog.removeAttribute('open');
-  }
-}
 
 interface DialogProps {
   open: boolean;
@@ -82,14 +42,14 @@ export function Dialog({
     }
 
     if (supportsTopLayerExit() || typeof dialog.getAnimations !== 'function') {
-      closeImmediate(dialog);
+      closeDialogImmediate(dialog);
       return;
     }
 
     dialog.setAttribute('data-closing', '');
     const animations = dialog.getAnimations({ subtree: true });
     if (animations.length === 0) {
-      closeImmediate(dialog);
+      closeDialogImmediate(dialog);
       return;
     }
 
@@ -101,7 +61,7 @@ export function Dialog({
       if (closeEpochRef.current !== epoch || !dialog.hasAttribute('data-closing')) {
         return;
       }
-      closeImmediate(dialog);
+      closeDialogImmediate(dialog);
     });
   }, []);
 
@@ -121,7 +81,7 @@ export function Dialog({
           'dialog[open][data-closing]',
         )) {
           if (closingDialog !== dialog) {
-            closeImmediate(closingDialog);
+            closeDialogImmediate(closingDialog);
           }
         }
       }

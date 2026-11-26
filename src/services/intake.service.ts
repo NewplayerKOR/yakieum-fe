@@ -137,10 +137,15 @@ export function getLocalDateString(date: Date = new Date()): string {
 
 export function formatIsoTime(isoString: string | null): string {
   if (!isoString) return '';
-  const parsed = new Date(isoString);
+  const trimmed = isoString.trim();
+  const shortTimeMatch = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(trimmed);
+  if (shortTimeMatch) {
+    return `${shortTimeMatch[1]}:${shortTimeMatch[2]}`;
+  }
+  const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
-    const timeMatch = isoString.match(/T(\d{2}:\d{2})/);
-    return timeMatch ? timeMatch[1] : isoString;
+    const timeMatch = trimmed.match(/T(\d{2}:\d{2})/);
+    return timeMatch ? timeMatch[1] : trimmed;
   }
   return new Intl.DateTimeFormat('ko-KR', {
     hour: '2-digit',

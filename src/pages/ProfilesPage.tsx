@@ -241,12 +241,12 @@ function ProfileFormModal({
             )}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="profile-relationship">관계</Label>
             <select
               id="profile-relationship"
               disabled={readOnly || editingDetail?.relationship === RelationshipType.SELF}
-              className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+              className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
               {...register('relationship')}
             >
               {Object.entries(RELATIONSHIP_LABELS).map(([value, label]) => (
@@ -259,7 +259,7 @@ function ProfileFormModal({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="profile-birthdate">생년월일</Label>
             <Controller
               control={control}
@@ -287,12 +287,12 @@ function ProfileFormModal({
             )}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="profile-gender">성별</Label>
             <select
               id="profile-gender"
               disabled={readOnly}
-              className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+              className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
               {...register('gender')}
             >
               <option value="">선택 안 함</option>

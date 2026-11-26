@@ -247,7 +247,7 @@ export function LoginPage() {
                   <Label htmlFor="login-password">비밀번호</Label>
                   <Link
                     to="/forgot-password"
-                    className="rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="touch-target-expand inline-flex items-center rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     비밀번호 찾기
                   </Link>

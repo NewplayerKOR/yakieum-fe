@@ -12,6 +12,8 @@ describe('ThemeProvider 및 ThemeToggle', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.removeProperty('color-scheme');
     originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
     document.head.innerHTML =
       '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#faf9f6" />';
@@ -19,6 +21,8 @@ describe('ThemeProvider 및 ThemeToggle', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.removeProperty('color-scheme');
     if (originalMatchMedia) {
       Object.defineProperty(window, 'matchMedia', originalMatchMedia);
     } else {
@@ -26,7 +30,7 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     }
   });
 
-  it('초기 상태는 system이며 라이트/다크 전환 시 localStorage와 meta 태그가 동기화된다', () => {
+  it('초기 상태는 system이며 라이트/다크 전환 시 localStorage, meta(only light), data-theme, 인라인 colorScheme이 동기화된다', () => {
     render(
       <ThemeProvider>
         <ThemeToggle />
@@ -37,6 +41,8 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     expect(meta).toHaveAttribute('content', 'light dark');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement.style.colorScheme).toBe('');
 
     expect(THEME_STORAGE_KEY).toBe('yakieum-theme');
 
@@ -44,16 +50,22 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     expect(meta).toHaveAttribute('content', 'dark');
     expect(themeColorMeta).toHaveAttribute('content', '#121314');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
 
     fireEvent.click(screen.getByRole('button', { name: '라이트 테마' }));
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    expect(meta).toHaveAttribute('content', 'light');
+    expect(meta).toHaveAttribute('content', 'only light');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(document.documentElement.style.colorScheme).toMatch(/^(only light|light only)$/);
 
     fireEvent.click(screen.getByRole('button', { name: /시스템 설정 따름/ }));
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
     expect(meta).toHaveAttribute('content', 'light dark');
     expect(themeColorMeta).toHaveAttribute('content', '#faf9f6');
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement.style.colorScheme).toBe('');
   });
 
   it('구 phill-log-theme 키가 존재하면 yakieum-theme로 1회 이관하고 구 키를 제거한다', () => {
@@ -92,21 +104,106 @@ describe('ThemeProvider 및 ThemeToggle', () => {
       '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#faf9f6" />';
     vm.runInNewContext(inlineScript, { localStorage, document, window });
     expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       'content',
       '#121314',
     );
 
-    // 2. yakieum-theme와 phill-log-theme가 함께 있으면 yakieum-theme가 우선한다
+    // 2. yakieum-theme와 phill-log-theme가 함께 있으면 yakieum-theme(only light)가 우선한다
     localStorage.setItem(THEME_STORAGE_KEY, 'light');
     document.head.innerHTML =
       '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#faf9f6" />';
     vm.runInNewContext(inlineScript, { localStorage, document, window });
-    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'only light',
+    );
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(document.documentElement.style.colorScheme).toMatch(/^(only light|light only)$/);
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       'content',
       '#faf9f6',
     );
+
+    // 3. 저장값이 없으면 system(light dark)로 복귀하고 data-theme와 인라인 color-scheme을 정리한다
+    localStorage.clear();
+    document.head.innerHTML =
+      '<meta name="color-scheme" content="only light" /><meta name="theme-color" content="#faf9f6" />';
+    vm.runInNewContext(inlineScript, { localStorage, document, window });
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'light dark',
+    );
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement.style.colorScheme).toBe('');
+  });
+
+  it('모바일 2-state 컴팩트 토글은 현재 렌더링 테마의 반대로 전환하고 OS 테마와 일치하면 저장값을 제거한다', () => {
+    let matchesDark = true;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        get matches() {
+          return query === '(prefers-color-scheme: dark)' ? matchesDark : false;
+        },
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, cb: (event: MediaQueryListEvent) => void) =>
+          listeners.add(cb),
+        removeEventListener: (_event: string, cb: (event: MediaQueryListEvent) => void) =>
+          listeners.delete(cb),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle mode="two-state" />
+      </ThemeProvider>,
+    );
+
+    // OS 다크 + system 상태 → 버튼은 라이트 테마로 전환을 안내
+    const toLightBtn = screen.getByRole('button', { name: '라이트 테마로 전환' });
+    expect(toLightBtn).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(toLightBtn);
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'only light',
+    );
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(document.documentElement.style.colorScheme).toMatch(/^(only light|light only)$/);
+
+    // OS가 라이트로 바뀌어도 저장된 'light' 고정값은 소급 삭제하지 않는다
+    act(() => {
+      matchesDark = false;
+      const event = { matches: false } as MediaQueryListEvent;
+      listeners.forEach((cb) => cb(event));
+    });
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+
+    // 라이트 상태에서 토글 → 목표(dark)가 현재 OS(light)와 다르므로 'dark' 저장
+    fireEvent.click(screen.getByRole('button', { name: '다크 테마로 전환' }));
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+
+    // 다크 상태에서 다시 토글 → 목표(light)가 현재 OS(light)와 일치하므로 저장값 제거(system 복귀)
+    fireEvent.click(screen.getByRole('button', { name: '라이트 테마로 전환' }));
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'light dark',
+    );
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement.style.colorScheme).toBe('');
   });
 
   it('system 모드에서 OS 다크 모드 변경 시 theme-color와 data-theme가 즉시 반영된다', () => {
@@ -270,5 +367,14 @@ describe('ThemeProvider 및 ThemeToggle', () => {
       'scrollbar-color: light-dark(#94a3b8, #52525b) light-dark(#f1f5f9, #1a1b1e);',
     );
     expect(css).toContain('rgb(9 10 12 / 0.6)');
+    expect(css).toContain('color-scheme: only light;');
+    expect(css).toContain('&[data-theme="light"]');
+    expect(css).toContain('&[data-theme="dark"]');
+    expect(css).toContain('meta[name="color-scheme"][content="only light"]');
+    expect(css).toContain('scroll-padding-top:');
+    expect(css).toContain('scroll-padding-bottom:');
+    expect(css).toContain('@media (width >= 48rem)');
+    expect(css).toContain('scroll-padding-top: calc(8.5rem + env(safe-area-inset-top, 0px));');
+    expect(css).toContain('@media (width >= 64rem)');
   });
 });

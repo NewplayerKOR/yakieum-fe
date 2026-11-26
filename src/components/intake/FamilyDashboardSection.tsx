@@ -118,9 +118,9 @@ export function FamilyDashboardSection({
                       : 'border-border-subtle bg-subtle/50 hover:border-border hover:bg-subtle',
                   )}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="text-base font-bold text-foreground break-words">
+                      <span className="min-w-0 max-w-full text-base font-bold text-foreground break-words">
                         {profile.profileName}
                       </span>
                       <Badge variant="outline" className="px-2 py-0.5 text-xs">

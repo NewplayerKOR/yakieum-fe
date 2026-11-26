@@ -75,6 +75,9 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
   it('4대 카테고리(계정 · 프로필, 알림 · 방해 금지, 화면 · 앱 환경, 보안 · 계정 관리)를 클릭하면 선택된 카테고리 섹션만 표시된다', async () => {
     renderSettings();
 
+    const tablist = screen.getByRole('tablist', { name: '설정 카테고리' });
+    expect(tablist).toHaveClass('grid', 'grid-cols-2', 'md:grid-cols-4');
+
     const accountTab = screen.getByRole('tab', { name: /계정 · 프로필/ });
     const notificationsTab = screen.getByRole('tab', { name: /알림 · 방해 금지/ });
     const displayTab = screen.getByRole('tab', { name: /화면 · 앱 환경/ });
@@ -309,6 +312,11 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     const newInput = screen.getByLabelText('새 비밀번호');
     const confirmInput = screen.getByLabelText('새 비밀번호 확인');
 
+    for (const label of ['현재 비밀번호 표시', '새 비밀번호 표시', '새 비밀번호 확인 표시']) {
+      const toggleBtn = screen.getByRole('button', { name: label });
+      expect(toggleBtn).toHaveClass('min-h-11', 'min-w-11');
+    }
+
     // 공백 포함 및 확인 불일치 유효성 검증
     fireEvent.change(currentInput, { target: { value: 'OldPass123!' } });
     fireEvent.change(newInput, { target: { value: 'New Pass123!' } });
@@ -367,6 +375,10 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     expect(screen.getByText(/익명 보존/)).toBeInTheDocument();
 
     const deletePasswordInput = screen.getByLabelText('현재 비밀번호 확인');
+    expect(screen.getByRole('button', { name: '비밀번호 표시' })).toHaveClass(
+      'min-h-11',
+      'min-w-11',
+    );
     fireEvent.change(deletePasswordInput, { target: { value: 'MyPass123!' } });
     fireEvent.click(screen.getByRole('button', { name: '영구 탈퇴' }));
 

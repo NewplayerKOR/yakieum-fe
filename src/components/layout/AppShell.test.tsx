@@ -171,6 +171,15 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     expect(mainLandmark).toHaveAttribute('id', 'main-content');
     expect(mainLandmark).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('link', { name: '약이음' })).toHaveAttribute('href', '/');
+    expect(screen.getByTestId('app-header-inner')).toHaveClass('max-w-6xl');
+    const primaryNav = screen.getByRole('navigation', { name: '주 메뉴' });
+    for (const navLink of primaryNav.querySelectorAll('a')) {
+      expect(navLink).toHaveClass('whitespace-nowrap');
+    }
+    const mobileThemeToggle = screen.getByRole('button', { name: /테마로 전환/ });
+    expect(mobileThemeToggle).toHaveClass('md:hidden', 'min-h-11', 'min-w-11');
+    const desktopThemeGroup = screen.getByRole('group', { name: '화면 테마 선택' });
+    expect(desktopThemeGroup).toHaveClass('hidden', 'md:inline-flex');
 
     expect(
       screen.queryByText('오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다'),

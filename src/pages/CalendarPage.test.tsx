@@ -216,6 +216,10 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     expect(
       screen.getByRole('button', { name: '2026년 11월 4일, 예정 없음' }),
     ).toBeInTheDocument();
+    const calendarGrid = screen.getByRole('group', { name: '월간 복약 날짜 목록' });
+    expect(calendarGrid).toHaveClass('gap-0.5', 'sm:gap-1.5');
+    expect(calendarGrid.parentElement).toHaveClass('px-2', 'sm:px-6');
+
     const todayButton = screen.getByRole('button', { name: '2026년 11월 13일, 오늘, 예정 없음' });
     expect(todayButton).toHaveAttribute('aria-current', 'date');
     expect(todayButton).toHaveAttribute('data-calendar-today', 'true');

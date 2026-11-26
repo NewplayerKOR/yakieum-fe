@@ -7,8 +7,17 @@
     color-scheme: dark;
   }
 
-  &:has(> head > meta[name="color-scheme"][content="light"]) {
-    color-scheme: light;
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]),
+  &:has(> head > meta[name="color-scheme"][content="only light"]) {
+    color-scheme: only light;
+  }
+
+  &[data-theme="light"] {
+    color-scheme: only light;
   }
 
   /* 기본 배경 및 표면 (Warm Off-White / Neutral Charcoal Gray) */
@@ -133,6 +142,24 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (width >= 48rem) {
+    html {
+      scroll-padding-top: calc(8.5rem + env(safe-area-inset-top, 0px));
+      scroll-padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  @media (width >= 64rem) {
+    html {
+      scroll-padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+    }
+  }
+
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);

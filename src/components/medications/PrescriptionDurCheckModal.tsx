@@ -354,7 +354,7 @@ export function PrescriptionDurCheckModal({
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Loader2
-                    className="h-5 w-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                    className="h-5 w-5 shrink-0 text-primary motion-safe:animate-spin"
                     aria-hidden="true"
                   />
                   <span className="text-xs font-medium text-muted-foreground">

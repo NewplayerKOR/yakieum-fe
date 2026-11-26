@@ -339,8 +339,8 @@ export function ScheduleSection({
                 onClick={() => setSelectedGroupFilter(ALL_GROUP_FILTER)}
                 className={
                   effectiveGroupFilter === ALL_GROUP_FILTER
-                    ? 'min-h-10 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                    : 'min-h-10 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                    ? 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                    : 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                 }
               >
                 전체 그룹
@@ -355,8 +355,8 @@ export function ScheduleSection({
                     onClick={() => setSelectedGroupFilter(groupName)}
                     className={
                       active
-                        ? 'min-h-10 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                        : 'min-h-10 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                        ? 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                        : 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                     }
                   >
                     {groupName}
@@ -370,8 +370,8 @@ export function ScheduleSection({
                   onClick={() => setSelectedGroupFilter(UNGROUPED_FILTER)}
                   className={
                     effectiveGroupFilter === UNGROUPED_FILTER
-                      ? 'min-h-10 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                      : 'min-h-10 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                      ? 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-primary bg-sage px-3.5 py-1.5 text-xs font-semibold text-sage-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                      : 'touch-target-expand min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                   }
                 >
                   미분류

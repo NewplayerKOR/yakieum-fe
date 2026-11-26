@@ -68,7 +68,7 @@ describe('TimePicker 컴포넌트 및 12/24시간 변환', () => {
     expect(periodSelect).toBeDisabled();
     expect(hourSelect).toBeDisabled();
     expect(minuteSelect).toBeDisabled();
-    expect(periodSelect.className).toContain('min-w-[4.75rem]');
+    expect(periodSelect.className).toContain('min-w-[5.75rem]');
     expect(hourSelect.className).toContain('min-w-[4rem]');
     expect(hourSelect.className).toContain('tabular-nums');
     expect(minuteSelect.className).toContain('min-w-[4rem]');

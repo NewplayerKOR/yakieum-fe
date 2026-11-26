@@ -458,7 +458,7 @@ export function SettingsPage() {
       <div
         role="tablist"
         aria-label="설정 카테고리"
-        className="flex flex-nowrap items-stretch gap-2 overflow-x-auto border-b border-border-subtle pb-1"
+        className="grid grid-cols-2 gap-2 border-b border-border-subtle pb-2 md:grid-cols-4 md:pb-1"
       >
         {SETTINGS_CATEGORIES.map(({ key, title, summary, Icon }) => {
           const isSelected = activeCategory === key;
@@ -472,8 +472,8 @@ export function SettingsPage() {
               onClick={() => handleSelectCategory(key)}
               className={
                 isSelected
-                  ? 'settings-category-tab flex min-h-14 min-w-[11rem] shrink-0 flex-1 cursor-pointer items-start gap-2.5 rounded-t-xl bg-sage/45 px-3.5 py-2.5 text-left text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                  : 'settings-category-tab flex min-h-14 min-w-[11rem] shrink-0 flex-1 cursor-pointer items-start gap-2.5 rounded-t-xl px-3.5 py-2.5 text-left text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                  ? 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl bg-sage/45 px-3 py-2.5 text-left text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none'
+                  : 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl px-3 py-2.5 text-left text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none'
               }
             >
               <Icon
@@ -897,7 +897,7 @@ export function SettingsPage() {
                           showCurrentPassword ? '현재 비밀번호 숨기기' : '현재 비밀번호 표시'
                         }
                         onClick={() => setShowCurrentPassword((prev) => !prev)}
-                        className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                        className="absolute inset-y-0 right-0.5 my-auto inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         {showCurrentPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -941,7 +941,7 @@ export function SettingsPage() {
                         aria-pressed={showNewPassword}
                         aria-label={showNewPassword ? '새 비밀번호 숨기기' : '새 비밀번호 표시'}
                         onClick={() => setShowNewPassword((prev) => !prev)}
-                        className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                        className="absolute inset-y-0 right-0.5 my-auto inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         {showNewPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -988,7 +988,7 @@ export function SettingsPage() {
                           showConfirmPassword ? '새 비밀번호 확인 숨기기' : '새 비밀번호 확인 표시'
                         }
                         onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                        className="absolute inset-y-0 right-0.5 my-auto inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         {showConfirmPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -1127,7 +1127,7 @@ export function SettingsPage() {
                   aria-pressed={showDeletePassword}
                   aria-label={showDeletePassword ? '비밀번호 숨기기' : '비밀번호 표시'}
                   onClick={() => setShowDeletePassword((prev) => !prev)}
-                  className="absolute inset-y-0 right-1 my-auto inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
+                  className="absolute inset-y-0 right-0.5 my-auto inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-icon-muted hover:text-icon focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {showDeletePassword ? (
                     <EyeOff className="h-4 w-4" aria-hidden="true" />

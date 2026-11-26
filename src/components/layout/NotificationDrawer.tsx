@@ -8,6 +8,7 @@ import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import { closeDialogImmediate, supportsTopLayerExit } from '@/lib/top-layer';
 import * as notificationService from '@/services/notification.service';
 import {
   NOTIFICATION_TYPE_LABELS,
@@ -122,6 +123,7 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
   const [loadingMore, setLoadingMore] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const pressedOutsideRef = useRef(false);
+  const closeEpochRef = useRef(0);
 
   const notificationsQuery = useQuery({
     queryKey: ['notifications', 'list', { unreadOnly, page: 0 }],
@@ -149,19 +151,58 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
   const canLoadMore =
     loadedPage === 0 ? Boolean(notificationsQuery.data?.notifications.hasNext) : hasMorePages;
 
+  const finishClose = useCallback(
+    (dialog: HTMLDialogElement) => {
+      const hasNativeClose = typeof dialog.close === 'function';
+      closeDialogImmediate(dialog);
+      if (!hasNativeClose) {
+        onOpenChange(false);
+      }
+    },
+    [onOpenChange],
+  );
+
+  const closeWithTransition = useCallback(
+    (dialog: HTMLDialogElement) => {
+      if (!dialog.open) {
+        dialog.removeAttribute('data-closing');
+        return;
+      }
+
+      if (supportsTopLayerExit() || typeof dialog.getAnimations !== 'function') {
+        finishClose(dialog);
+        return;
+      }
+
+      dialog.setAttribute('data-closing', '');
+      const animations = dialog.getAnimations({ subtree: true });
+      if (animations.length === 0) {
+        finishClose(dialog);
+        return;
+      }
+
+      const epoch = ++closeEpochRef.current;
+      void Promise.race([
+        Promise.allSettled(animations.map((animation) => animation.finished)),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+      ]).then(() => {
+        if (closeEpochRef.current !== epoch || !dialog.hasAttribute('data-closing')) {
+          return;
+        }
+        finishClose(dialog);
+      });
+    },
+    [finishClose],
+  );
+
   const closeDialog = useCallback(() => {
     const dialog = dialogRef.current;
     if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-        onOpenChange(false);
-      }
+      closeWithTransition(dialog);
       return;
     }
     onOpenChange(false);
-  }, [onOpenChange]);
+  }, [closeWithTransition, onOpenChange]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -170,6 +211,19 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
     }
 
     if (open) {
+      closeEpochRef.current += 1;
+      dialog.removeAttribute('data-closing');
+
+      if (typeof document !== 'undefined') {
+        for (const closingDialog of document.querySelectorAll<HTMLDialogElement>(
+          'dialog[open][data-closing]',
+        )) {
+          if (closingDialog !== dialog) {
+            closeDialogImmediate(closingDialog);
+          }
+        }
+      }
+
       if (!dialog.open) {
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
@@ -184,13 +238,9 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
         preferredFocus.focus();
       }
     } else if (dialog.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-      }
+      closeWithTransition(dialog);
     }
-  }, [open]);
+  }, [open, closeWithTransition]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -198,6 +248,7 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
       return;
     }
     const handleClose = () => {
+      dialog.removeAttribute('data-closing');
       onOpenChange(false);
     };
     dialog.addEventListener('close', handleClose);
@@ -207,6 +258,29 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {
+      return;
+    }
+    const handleCancel = (event: Event) => {
+      if (
+        !supportsTopLayerExit() &&
+        typeof dialog.getAnimations === 'function' &&
+        event.cancelable
+      ) {
+        event.preventDefault();
+        closeWithTransition(dialog);
+      }
+    };
+    dialog.addEventListener('cancel', handleCancel);
+    return () => dialog.removeEventListener('cancel', handleCancel);
+  }, [closeWithTransition]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    // `closedby="any"` 네이티브 지원 브라우저(Chrome 134+, Firefox 141+)는 기본 라이트 디스미스·cancel 경로를 사용한다.
+    if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
       return;
     }
     const isOutside = (event: PointerEvent) => {
@@ -223,7 +297,7 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
     };
     const handlePointerUp = (event: PointerEvent) => {
       if (pressedOutsideRef.current && isOutside(event)) {
-        closeDialog();
+        closeWithTransition(dialog);
       }
       pressedOutsideRef.current = false;
     };
@@ -233,7 +307,7 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [closeDialog]);
+  }, [closeWithTransition]);
 
   const invalidateNotificationQueries = useCallback(async () => {
     await Promise.all([
@@ -325,17 +399,21 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
       id={NOTIFICATION_DRAWER_ID}
       ref={dialogRef}
       aria-labelledby={titleId}
+      {...({ closedby: 'any' } as Record<string, string>)}
       className="notification-drawer-dialog shadow-2xl"
     >
       <div className="flex h-[100svh] flex-col bg-surface text-foreground">
-        <header className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2">
+        <header
+          className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 pb-3.5 sm:px-5"
+          style={{ paddingTop: 'max(0.875rem, env(safe-area-inset-top, 0px))' }}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Bell className="h-5 w-5 shrink-0 text-icon-brand" aria-hidden="true" />
-            <h2 id={titleId} className="truncate text-lg font-bold text-foreground">
+            <h2 id={titleId} className="min-w-0 break-words text-lg font-bold text-foreground">
               알림 이력함
             </h2>
             {unreadCount > 0 && (
-              <Badge variant="default" className="px-2 py-0.5 text-xs">
+              <Badge variant="default" className="shrink-0 px-2 py-0.5 text-xs">
                 미읽음 {unreadCount > 99 ? '99+' : unreadCount}
               </Badge>
             )}
@@ -387,7 +465,11 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5">
+        <div
+          data-testid="notification-drawer-scroll-body"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 sm:px-5"
+          style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           {actionError && (
             <div
               role="alert"

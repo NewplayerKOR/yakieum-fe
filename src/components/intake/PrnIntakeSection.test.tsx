@@ -164,4 +164,41 @@ describe('PrnIntakeSection PRN 안전 가드 및 복용 기록·삭제', () => {
     expect(screen.queryByRole('button', { name: '필요시 복용 기록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
   });
+
+  it('공백 없는 긴 약물명도 flex-wrap 내부에서 min-w-0 max-w-full break-words로 줄바꿈되며 remainingQuantity undefined 시 잔여 문구를 숨긴다', async () => {
+    const longMedicationName = '타이레놀8시간이알서방정650밀리그램(아세트아미노펜)';
+    vi.spyOn(intakeService, 'getPrnIntakeLogs').mockResolvedValue([
+      {
+        prnLogId: 3009,
+        profileId: 12,
+        medicationId: 205,
+        medicationName: longMedicationName,
+        medicationGroupName: '상비약',
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        takenAt: '2026-11-19T14:20:00+09:00',
+        checkedByUserName: '홍길동',
+        note: null,
+        safetyOverride: false,
+        remainingQuantity: undefined as unknown as null,
+      },
+    ]);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PrnIntakeSection
+          profileId={12}
+          selectedDate="2026-11-19"
+          canEdit={false}
+          medications={[PRN_MED]}
+        />
+      </QueryClientProvider>,
+    );
+
+    const nameEl = await screen.findByText(longMedicationName);
+    expect(nameEl).toHaveClass('min-w-0', 'max-w-full', 'break-words');
+    expect(nameEl.parentElement).toHaveClass('min-w-0', 'flex-wrap');
+    expect(screen.queryByText(/잔여/)).not.toBeInTheDocument();
+  });
 });

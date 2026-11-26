@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as dashboardService from '@/services/dashboard.service';
+import { formatIsoTime } from '@/services/intake.service';
 import { FamilyDashboardSection } from './FamilyDashboardSection';
 
 describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () => {
@@ -44,7 +45,7 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
           missedCount: 1,
           skippedCount: 0,
           adherenceRate: 25.0,
-          nextPendingTime: '2026-11-19T13:00:00+09:00',
+          nextPendingTime: '19:00:00',
           lowStockMedicationCount: 1,
         },
       ],
@@ -70,9 +71,23 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
     expect(screen.getByText('미복용 1건')).toBeInTheDocument();
     expect(screen.getByText('미읽음 2건')).toBeInTheDocument();
     expect(screen.getByText('잔여 부족 1건')).toBeInTheDocument();
+    expect(screen.getByText('다음 19:30')).toBeInTheDocument();
+    expect(screen.getByText('다음 19:00')).toBeInTheDocument();
+    expect(screen.queryByText('다음 19:00:00')).not.toBeInTheDocument();
+
+    const motherName = screen.getByText('어머니');
+    expect(motherName).toHaveClass('min-w-0', 'max-w-full', 'break-words');
 
     const motherButton = screen.getByRole('button', { name: /어머니/ });
     fireEvent.click(motherButton);
     expect(onSelectProfile).toHaveBeenCalledWith(12);
+  });
+
+  it('formatIsoTime이 ISO 일시와 HH:mm:ss 단축 시각을 모두 HH:mm으로 정규화한다', () => {
+    expect(formatIsoTime('19:00:00')).toBe('19:00');
+    expect(formatIsoTime('08:05:30.123')).toBe('08:05');
+    expect(formatIsoTime('07:30')).toBe('07:30');
+    expect(formatIsoTime('2026-11-19T19:30:00+09:00')).toBe('19:30');
+    expect(formatIsoTime(null)).toBe('');
   });
 });

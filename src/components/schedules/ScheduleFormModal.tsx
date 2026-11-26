@@ -698,13 +698,13 @@ export function ScheduleFormModal({
         {scheduleType === ScheduleType.TIME_SLOT &&
           (isEditMode ? (
             <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="schedule-time-slot">생활 슬롯</Label>
                 <select
                   id="schedule-time-slot"
                   aria-invalid={Boolean(errors.timeSlot)}
                   aria-describedby={errors.timeSlot ? 'schedule-time-slot-error' : undefined}
-                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   {...register('timeSlot')}
                 >
                   {Object.entries(TIME_SLOT_LABELS).map(([value, label]) => (
@@ -720,11 +720,11 @@ export function ScheduleFormModal({
                 )}
               </div>
 
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="schedule-meal-timing">식전/식후 오프셋</Label>
                 <select
                   id="schedule-meal-timing"
-                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   {...register('mealTiming')}
                 >
                   {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (
@@ -822,11 +822,11 @@ export function ScheduleFormModal({
                 )}
               </div>
 
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="schedule-meal-timing">식전/식후 오프셋</Label>
                 <select
                   id="schedule-meal-timing"
-                  className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   {...register('mealTiming')}
                 >
                   {Object.entries(MEAL_TIMING_LABELS).map(([value, label]) => (

@@ -12,15 +12,47 @@ const THEME_OPTIONS: Array<{
   { value: 'dark', label: '다크', Icon: Moon },
 ];
 
-/** 시스템/라이트/다크 3상태 테마 전환 토글 */
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
-  const { theme, resolvedTheme, setTheme } = useTheme();
+interface ThemeToggleProps {
+  compact?: boolean;
+  /** 'three-state': 시스템/라이트/다크 3버튼, 'two-state': 모바일 헤더용 단일 반대 테마 토글 */
+  mode?: 'three-state' | 'two-state';
+  className?: string;
+}
+
+/** 시스템/라이트/다크 3상태 또는 모바일 2-state 컴팩트 테마 전환 토글 */
+export function ThemeToggle({
+  compact = false,
+  mode = 'three-state',
+  className,
+}: ThemeToggleProps) {
+  const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
+
+  if (mode === 'two-state') {
+    const isDark = resolvedTheme === 'dark';
+    const ToggleIcon = isDark ? Sun : Moon;
+    return (
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? '라이트 테마로 전환' : '다크 테마로 전환'}
+        className={cn(
+          'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-surface text-icon transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          className,
+        )}
+      >
+        <ToggleIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <div
       role="group"
       aria-label="화면 테마 선택"
-      className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-subtle p-1"
+      className={cn(
+        'inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-subtle p-1',
+        className,
+      )}
     >
       {THEME_OPTIONS.map(({ value, label, Icon }) => {
         const active = theme === value;

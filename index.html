@@ -20,15 +20,28 @@
         if (savedTheme !== 'light' && savedTheme !== 'dark') {
           savedTheme = localStorage.getItem('phill-log-theme');
         }
-        if (savedTheme === 'light' || savedTheme === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedTheme);
+        var root = document.documentElement;
+        var colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+        if (savedTheme === 'light') {
+          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'only light');
+          root.setAttribute('data-theme', 'light');
+          root.style.colorScheme = 'only light';
+        } else if (savedTheme === 'dark') {
+          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'dark');
+          root.setAttribute('data-theme', 'dark');
+          root.style.colorScheme = 'dark';
+        } else {
+          if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', 'light dark');
+          root.removeAttribute('data-theme');
+          root.style.removeProperty('color-scheme');
         }
         var prefersDark =
           window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var resolvedDark = savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark);
-        document
-          .querySelector('meta[name="theme-color"]')
-          .setAttribute('content', resolvedDark ? '#121314' : '#faf9f6');
+        var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute('content', resolvedDark ? '#121314' : '#faf9f6');
+        }
       } catch (e) {}
     </script>
     <title>약이음 (yakieum)</title>

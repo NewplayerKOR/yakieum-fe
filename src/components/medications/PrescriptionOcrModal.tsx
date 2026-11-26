@@ -819,7 +819,7 @@ export function PrescriptionOcrModal({
                         )}
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <Label htmlFor={`ocr-dosage-${item.key}`}>1회 복용량</Label>
                         <Input
                           id={`ocr-dosage-${item.key}`}
@@ -837,7 +837,7 @@ export function PrescriptionOcrModal({
                         />
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <Label htmlFor={`ocr-unit-${item.key}`}>복용 단위</Label>
                         <select
                           id={`ocr-unit-${item.key}`}
@@ -848,7 +848,7 @@ export function PrescriptionOcrModal({
                               dosageUnit: event.target.value as DosageUnit,
                             }))
                           }
-                          className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                          className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           {Object.entries(DOSAGE_UNIT_LABELS).map(([val, label]) => (
                             <option key={val} value={val}>

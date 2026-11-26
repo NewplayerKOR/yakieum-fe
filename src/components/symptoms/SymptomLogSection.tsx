@@ -337,7 +337,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
           )}
 
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-subtle/50 p-3.5 sm:grid-cols-3">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="symptom-filter-start">시작일</Label>
               <DatePicker
                 id="symptom-filter-start"
@@ -349,7 +349,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
                 }}
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="symptom-filter-end">종료일</Label>
               <DatePicker
                 id="symptom-filter-end"
@@ -361,7 +361,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
                 }}
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="symptom-filter-med">관련 약물</Label>
               <select
                 id="symptom-filter-med"
@@ -370,7 +370,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
                   setFilterMedicationId(event.target.value);
                   setPage(0);
                 }}
-                className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <option value="">전체 약물</option>
                 {medications.map((med) => (

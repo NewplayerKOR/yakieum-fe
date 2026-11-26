@@ -27,8 +27,12 @@ describe('LoginPage 폼 검증 및 로그인 연동', () => {
     vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'));
   });
 
-  it('잘못된 이메일 또는 빈 비밀번호 제출 시 유효성 오류를 표시한다', async () => {
+  it('잘못된 이메일 또는 빈 비밀번호 제출 시 유효성 오류를 표시하고 비밀번호 찾기 링크가 터치 영역 확장을 지원한다', async () => {
     renderLoginPage();
+
+    const forgotLink = screen.getByRole('link', { name: '비밀번호 찾기' });
+    expect(forgotLink).toHaveAttribute('href', '/forgot-password');
+    expect(forgotLink).toHaveClass('touch-target-expand');
 
     fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'invalid-email' } });
     fireEvent.click(screen.getByRole('button', { name: '로그인' }));

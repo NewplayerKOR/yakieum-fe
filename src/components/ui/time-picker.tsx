@@ -132,7 +132,7 @@ export function TimePicker({
 
   const baseSelectClass =
     'min-h-11 cursor-pointer rounded-lg border border-border-subtle bg-subtle/60 px-1.5 py-1.5 text-sm leading-normal font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:px-2';
-  const periodSelectClass = cn(baseSelectClass, 'min-w-[4.75rem] flex-[1.2_1_4.75rem]');
+  const periodSelectClass = cn(baseSelectClass, 'min-w-[5.75rem] flex-[1.2_1_5.75rem]');
   const unitSelectClass = cn(baseSelectClass, 'min-w-[4rem] flex-[1_1_4rem] tabular-nums');
 
   return (

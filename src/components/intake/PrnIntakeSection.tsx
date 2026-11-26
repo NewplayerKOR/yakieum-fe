@@ -225,7 +225,7 @@ export function PrnIntakeSection({
               className="space-y-3 rounded-xl border border-border-subtle bg-subtle/60 p-4"
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5 sm:col-span-2">
+                <div className="min-w-0 space-y-1.5 sm:col-span-2">
                   <Label htmlFor="prn-medication-select">PRN 약물 선택</Label>
                   <select
                     id="prn-medication-select"
@@ -238,7 +238,7 @@ export function PrnIntakeSection({
                         setDosageAmountInput(String(found.dosageAmount));
                       }
                     }}
-                    className="flex min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    className="flex min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     {prnMedications.map((med) => (
                       <option key={med.medicationId} value={med.medicationId}>
@@ -250,7 +250,7 @@ export function PrnIntakeSection({
                   </select>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="prn-dosage-amount">
                     복용량 ({selectedMed ? DOSAGE_UNIT_LABELS[selectedMed.dosageUnit] : '단위'})
                   </Label>
@@ -307,8 +307,8 @@ export function PrnIntakeSection({
                   className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-foreground break-words">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 max-w-full font-bold text-foreground break-words">
                         {log.medicationName}
                       </span>
                       <Badge variant="outline" className="px-2 py-0.5 text-xs">
@@ -329,7 +329,7 @@ export function PrnIntakeSection({
                     <p className="text-xs text-muted-foreground">
                       복용 시각 {formatIsoTime(log.takenAt)}
                       {log.checkedByUserName ? ` · 기록: ${log.checkedByUserName}` : ''}
-                      {log.remainingQuantity !== null
+                      {log.remainingQuantity != null
                         ? ` · 잔여 ${log.remainingQuantity}${DOSAGE_UNIT_LABELS[log.dosageUnit]}`
                         : ''}
                     </p>

@@ -20,8 +20,8 @@ export function ProfileSwitcher() {
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
+    <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-initial">
+      <div className="flex min-h-11 min-w-0 max-w-[196px] flex-1 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 sm:max-w-none sm:flex-initial sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
         <Users className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
         <select
           aria-label="복약 대상 프로필 선택"
@@ -32,7 +32,7 @@ export function ProfileSwitcher() {
               void selectProfile(nextId);
             }
           }}
-          className="min-h-11 min-w-0 max-w-[108px] cursor-pointer truncate bg-transparent pr-5 text-sm font-semibold text-foreground focus-visible:outline-none sm:max-w-[200px]"
+          className="min-h-11 w-full min-w-0 max-w-[168px] cursor-pointer truncate bg-transparent pr-5 text-sm font-semibold text-foreground focus-visible:outline-none sm:w-auto sm:max-w-[168px] xl:max-w-[200px]"
         >
           {profiles.map((profile) => (
             <option
@@ -48,7 +48,7 @@ export function ProfileSwitcher() {
 
       <Link
         to="/profiles"
-        className="hidden min-h-11 min-w-11 items-center rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex"
+        className="hidden min-h-11 min-w-11 shrink-0 items-center whitespace-nowrap rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-muted-foreground transition-[color,background-color,transform] hover:bg-subtle hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex xl:px-3"
       >
         관리
       </Link>

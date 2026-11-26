@@ -120,8 +120,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       <header className="safe-header-padding sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm print:hidden">
-        <div className="mx-auto flex min-h-16 max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
-          <div className="flex shrink-0 items-center gap-4">
+        <div
+          data-testid="app-header-inner"
+          className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:gap-3"
+        >
+          <div className="flex shrink-0 items-center gap-2 lg:gap-4">
             <NavLink
               to="/"
               end
@@ -139,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      'group inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                      'group inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-3',
                       isActive
                         ? 'bg-sage text-sage-foreground'
                         : 'text-muted-foreground hover:bg-subtle hover:text-foreground',
@@ -163,10 +166,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2 md:flex-initial">
             <ProfileSwitcher />
             {queryClient && <NotificationBellControl enabled={Boolean(auth?.user ?? true)} />}
-            <ThemeToggle compact />
+            <ThemeToggle mode="two-state" className="md:hidden" />
+            <ThemeToggle compact className="hidden md:inline-flex" />
           </div>
         </div>
         {showOfflineBanner && (
@@ -175,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-live="polite"
             className="border-t border-warning-border/40 bg-warning-bg text-warning-fg"
           >
-            <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-2 text-xs font-medium sm:px-6 sm:text-sm">
+            <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 text-xs font-medium sm:px-6 sm:text-sm">
               <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">{OFFLINE_BANNER_MESSAGE}</span>
             </div>
