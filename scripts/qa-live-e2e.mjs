@@ -1939,21 +1939,29 @@ async function main() {
     },
   );
 
-  // 34. [Phase 19] Web Push 테스트 알림 즉시 진단(POST /v1/notifications/test) 및 sw.js v2 YAKIEUM_PUSH_RECEIVED 브로드캐스트 검증
+  // 34. [Phase 19 · Phase 22] Web Push 테스트 알림 즉시 진단(POST /v1/notifications/test) 및 sw.js v3(meta.osNotification·setAppBadge·pushsubscriptionchange) 검증
   const testPushUnauth = await requestApi('POST', '/v1/notifications/test');
   const testPushOk = await requestApi('POST', '/v1/notifications/test', {
     token: ownerToken,
   });
   const testPushData = testPushOk.json?.data;
 
-  // sw.js VM 실행으로 APP_SHELL_CACHE v2, TEST_NOTIFICATION 경로 및 동일 오리진 postMessage 브로드캐스트 검증
+  // sw.js v3 VM 실행으로 APP_SHELL_CACHE v3, TEST_NOTIFICATION 경로, meta.osNotification 텔레메트리, setAppBadge 및 pushsubscriptionchange 검증
   const swEventHandlers = {};
   const swPostedMessages = [];
   const swShownNotifications = [];
+  const swBadgeCalls = [];
+  const swResubscribeCalls = [];
+  let swShowShouldFail = false;
   const swBroadcastCtx = {
     self: {
       location: { origin: 'http://localhost:5173' },
       skipWaiting: () => {},
+      navigator: {
+        setAppBadge: async (count) => {
+          swBadgeCalls.push(count);
+        },
+      },
       clients: {
         claim: async () => {},
         matchAll: async () => [
@@ -1970,7 +1978,18 @@ async function main() {
       },
       registration: {
         showNotification: async (title, opts) => {
+          if (swShowShouldFail) {
+            throw new Error('OS notification blocked');
+          }
           swShownNotifications.push({ title, opts });
+        },
+        getNotifications: async ({ tag } = {}) =>
+          swShownNotifications.filter((n) => !tag || n.opts?.tag === tag),
+        pushManager: {
+          subscribe: async (opts) => {
+            swResubscribeCalls.push(opts);
+            return { endpoint: 'https://fcm.googleapis.com/fcm/send/rotated-sub' };
+          },
         },
       },
       addEventListener: (name, fn) => {
@@ -1980,6 +1999,8 @@ async function main() {
     URL,
   };
   vm.runInNewContext(swCode, swBroadcastCtx);
+
+  // (a) TEST_NOTIFICATION 성공: showNotification ok=true, activeCount=1, setAppBadge 미호출
   let swPushWaitPromise = Promise.resolve();
   swEventHandlers.push?.({
     data: {
@@ -1996,15 +2017,68 @@ async function main() {
     },
   });
   await swPushWaitPromise;
+
+  // (b) 일반 알림(unreadCount=4) 성공: setAppBadge(4) 호출 + badge-monochrome.png 확인
+  let swIntakePushWait = Promise.resolve();
+  swEventHandlers.push?.({
+    data: {
+      json: () => ({
+        title: '복약 시간 알림',
+        body: '어머니QA님의 약 복용 시간입니다.',
+        url: `/profiles/${seniorProfileId}/intake-logs`,
+        tag: 'intake-reminder-v3-qa',
+        data: { type: 'INTAKE_REMINDER', profileId: seniorProfileId, unreadCount: 4 },
+      }),
+    },
+    waitUntil: (p) => {
+      swIntakePushWait = p;
+    },
+  });
+  await swIntakePushWait;
+
+  // (c) showNotification 실패 시 meta.osNotification.ok === false + unreadCount 미전달 시 setAppBadge(1) 폴백
+  swShowShouldFail = true;
+  let swFailPushWait = Promise.resolve();
+  swEventHandlers.push?.({
+    data: {
+      json: () => ({
+        title: 'OS 차단 시뮬레이션 알림',
+        body: 'OS 알림 실패 텔레메트리 검증',
+        url: '/',
+        tag: 'intake-fail-v3-qa',
+        data: { type: 'INTAKE_REMINDER', profileId: seniorProfileId },
+      }),
+    },
+    waitUntil: (p) => {
+      swFailPushWait = p;
+    },
+  });
+  await swFailPushWait;
+  swShowShouldFail = false;
+
+  // (d) pushsubscriptionchange 자동 재구독 및 동일 오리진 YAKIEUM_PUSH_SUBSCRIPTION_CHANGED 브로드캐스트
+  let swSubChangeWait = Promise.resolve();
+  const mockAppServerKey = new Uint8Array([4, 1, 2, 3]);
+  swEventHandlers.pushsubscriptionchange?.({
+    oldSubscription: { options: { applicationServerKey: mockAppServerKey } },
+    waitUntil: (p) => {
+      swSubChangeWait = p;
+    },
+  });
+  await swSubChangeWait;
+
   const testPushTargetUrl = new URL(
     swBroadcastCtx.resolveNotificationTargetUrl(
       { type: 'TEST_NOTIFICATION' },
       'http://localhost:5173',
     ),
   );
+  const testPushMsg = swPostedMessages[0]?.msg;
+  const failPushMsg = swPostedMessages[2]?.msg;
+  const subChangeMsg = swPostedMessages[3]?.msg;
 
   record(
-    '38. [Phase 19] POST /v1/notifications/test 진단 계약 및 sw.js v2 YAKIEUM_PUSH_RECEIVED 동일 오리진 브로드캐스트 검증',
+    '38. [Phase 19 · Phase 22] POST /v1/notifications/test 진단 및 sw.js v3(meta.osNotification·setAppBadge·pushsubscriptionchange) 검증',
     testPushUnauth.status === 401 &&
       testPushOk.status === 200 &&
       typeof testPushData?.vapidEnabled === 'boolean' &&
@@ -2014,11 +2088,23 @@ async function main() {
       typeof testPushData?.sentCount === 'number' &&
       typeof testPushData?.failedCount === 'number' &&
       typeof testPushData?.goneCount === 'number' &&
-      swCode.includes("'yakieum-app-shell-v2'") &&
-      swShownNotifications.length === 1 &&
-      swPostedMessages.length === 1 &&
-      swPostedMessages[0]?.target === 'same-origin' &&
-      swPostedMessages[0]?.msg?.type === 'YAKIEUM_PUSH_RECEIVED' &&
+      swCode.includes("'yakieum-app-shell-v3'") &&
+      swShownNotifications.length === 2 &&
+      swShownNotifications[0]?.opts?.badge === '/icons/badge-monochrome.png' &&
+      swShownNotifications[0]?.opts?.silent === false &&
+      swPostedMessages.length === 4 &&
+      swPostedMessages.every((entry) => entry.target === 'same-origin') &&
+      testPushMsg?.type === 'YAKIEUM_PUSH_RECEIVED' &&
+      testPushMsg?.meta?.osNotification?.ok === true &&
+      testPushMsg?.meta?.osNotification?.activeCount === 1 &&
+      failPushMsg?.type === 'YAKIEUM_PUSH_RECEIVED' &&
+      failPushMsg?.meta?.osNotification?.ok === false &&
+      Boolean(failPushMsg?.meta?.osNotification?.error) &&
+      JSON.stringify(swBadgeCalls) === JSON.stringify([4, 1]) &&
+      swResubscribeCalls.length === 1 &&
+      swResubscribeCalls[0]?.applicationServerKey === mockAppServerKey &&
+      subChangeMsg?.type === 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED' &&
+      subChangeMsg?.payload?.resubscribed === true &&
       testPushTargetUrl.pathname === '/settings' &&
       testPushTargetUrl.searchParams.get('tab') === 'notifications' &&
       testPushTargetUrl.searchParams.get('notificationType') === 'TEST_NOTIFICATION',
@@ -2027,6 +2113,11 @@ async function main() {
       testPushStatus: testPushOk.status,
       testPushData,
       swPostedCount: swPostedMessages.length,
+      swBadgeCalls,
+      swResubscribeCount: swResubscribeCalls.length,
+      testOsNotif: testPushMsg?.meta?.osNotification ?? null,
+      failOsNotif: failPushMsg?.meta?.osNotification ?? null,
+      subChangePayload: subChangeMsg?.payload ?? null,
       testPushUrl: testPushTargetUrl.pathname + testPushTargetUrl.search,
     },
   );
