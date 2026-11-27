@@ -20,8 +20,9 @@ function renderCalendarPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <MemoryRouter>
@@ -30,6 +31,8 @@ function renderCalendarPage() {
       </AuthProvider>
     </QueryClientProvider>,
   );
+
+  return { ...view, queryClient, invalidateSpy };
 }
 
 describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
@@ -666,5 +669,163 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     expect(
       screen.getByRole('button', { name: /2026년 11월 13일.*일부 복용\/예정, 0\/1건/ }),
     ).toBeInTheDocument();
+  });
+
+  it('캘린더 복약 내역에서 2건 동시 연속 클릭 시 타 버튼 비잠금·0ms 반영되고, 1건 500 실패 시 실패 logId만 개별 롤백하며 최종 완료 시 1회만 무효화한다', async () => {
+    vi.spyOn(statisticsService, 'getMonthlyCalendar').mockResolvedValue({
+      profileId: 12,
+      year: 2026,
+      month: 11,
+      days: [
+        {
+          date: '2026-11-13',
+          totalCount: 2,
+          takenCount: 0,
+          missedCount: 0,
+          skippedCount: 0,
+          adherenceRate: 0,
+          dailyBadge: 'PARTIAL',
+        },
+      ],
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 2,
+        takenCount: 0,
+        pendingCount: 2,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 7801,
+          scheduleId: 1,
+          medicationId: 201,
+          medicationDisplayName: '아침 혈압약',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:00:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+        {
+          logId: 7802,
+          scheduleId: 2,
+          medicationId: 202,
+          medicationDisplayName: '아침 비타민',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'CAPSULE',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:30:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceStatistics').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      overallAdherenceRate: 0,
+      totalScheduledCount: 2,
+      takenCount: 0,
+      missedCount: 0,
+      skippedCount: 0,
+      byMedication: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceInsights').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      currentStreakDays: 0,
+      longestStreakDays: 0,
+      weakestTimeSlot: null,
+      byTimeSlot: [],
+    });
+
+    const deferred = new Map<
+      number,
+      {
+        resolve: (value: Awaited<ReturnType<typeof intakeService.updateIntakeStatus>>) => void;
+        reject: (reason?: unknown) => void;
+      }
+    >();
+
+    vi.spyOn(intakeService, 'updateIntakeStatus').mockImplementation(
+      (_profileId, logId) =>
+        new Promise((resolve, reject) => {
+          deferred.set(logId, { resolve, reject });
+        }),
+    );
+
+    const { invalidateSpy } = renderCalendarPage();
+
+    expect(await screen.findByText('아침 혈압약')).toBeInTheDocument();
+    const takenButtons = await screen.findAllByRole('button', { name: '먹었어요' });
+    expect(takenButtons).toHaveLength(2);
+
+    // 1번 약물 클릭 직후 2번 약물 버튼은 잠기지 않고 즉시 연속 클릭 가능해야 한다
+    fireEvent.click(takenButtons[0]);
+    expect(takenButtons[1]).toBeEnabled();
+    fireEvent.click(takenButtons[1]);
+
+    // 2건 모두 응답 전 0ms 낙관적 반영 (복용 취소 2건 + 월간 달력 전체 완료 2/2건)
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(2);
+    });
+    expect(
+      screen.getByRole('button', { name: /2026년 11월 13일.*전체 완료, 2\/2건/ }),
+    ).toBeInTheDocument();
+
+    // 1번 약물만 서버 500 실패 → 1번만 개별 롤백, 2번은 TAKEN 유지, 아직 2번 진행 중이므로 invalidateQueries 미호출
+    deferred.get(7801)!.reject(new Error('서버 오류 500'));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '먹었어요' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(1);
+    });
+    expect(
+      screen.getByRole('button', { name: /2026년 11월 13일.*일부 복용\/예정, 1\/2건/ }),
+    ).toBeInTheDocument();
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    // 2번 약물 최종 성공 → 모든 동시 뮤테이션이 0건에 도달해 1회만 invalidateQueries 호출
+    deferred.get(7802)!.resolve({
+      logId: 7802,
+      previousStatus: 'PENDING',
+      currentStatus: 'TAKEN',
+      actualTakenAt: '2026-11-13T08:31:00+09:00',
+      checkedByUserId: 1,
+      checkedByUserName: '홍길동',
+      medicationRemainingQuantity: 29,
+      lowStockWarning: false,
+    });
+
+    await waitFor(() => {
+      const intakeInvalidations = invalidateSpy.mock.calls.filter(
+        ([arg]) =>
+          Array.isArray(arg?.queryKey) &&
+          arg.queryKey[0] === 'intake-logs' &&
+          arg.queryKey[1] === 12,
+      );
+      expect(intakeInvalidations).toHaveLength(1);
+    });
   });
 });

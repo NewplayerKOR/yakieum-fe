@@ -904,4 +904,260 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
     });
     expect(readOfflineIntakeQueue()).toHaveLength(2);
   });
+
+  it('오늘의 복약에서 지연 Promise 2건 연속 클릭 시 타 약물 비잠금·0ms 반영되고, 부분 500 실패 시 해당 logId만 롤백하며 최종 완료 시 1회만 무효화한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 7001,
+        scheduleId: 401,
+        medicationId: 201,
+        medicationDisplayName: '아침 혈압약',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 7002,
+        scheduleId: 402,
+        medicationId: 202,
+        medicationDisplayName: '점심 비타민D',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'CAPSULE',
+        timeSlot: 'LUNCH',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T12:30:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+
+    const deferred = new Map<
+      number,
+      {
+        resolve: (value: Awaited<ReturnType<typeof intakeService.updateIntakeStatus>>) => void;
+        reject: (reason?: unknown) => void;
+      }
+    >();
+
+    vi.spyOn(intakeService, 'updateIntakeStatus').mockImplementation(
+      (_profileId, logId) =>
+        new Promise((resolve, reject) => {
+          deferred.set(logId, { resolve, reject });
+        }),
+    );
+
+    const { invalidateSpy } = renderSection(true);
+    await screen.findByText('아침 혈압약');
+
+    const takenButtons = screen.getAllByRole('button', { name: '먹었어요' });
+    expect(takenButtons).toHaveLength(2);
+
+    // 7001 클릭 직후 7002 버튼은 잠기지 않고 즉시 연속 클릭 가능
+    fireEvent.click(takenButtons[0]);
+    expect(takenButtons[1]).toBeEnabled();
+    fireEvent.click(takenButtons[1]);
+
+    // 2건 모두 0ms 즉시 TAKEN 반영
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(2);
+    });
+
+    // 7001만 500 실패 → 7001만 PENDING 복원, 7002는 TAKEN 유지, 진행 중 1건 남았으므로 무효화 미실행
+    deferred.get(7001)!.reject(
+      new ApiError({
+        status: 500,
+        code: ErrorCode.COMMON_INTERNAL_ERROR,
+        message: '서버 오류',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '먹었어요' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(1);
+    });
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    // 7002 최종 성공 → 진행 중 0건 도달 시점에 1회만 invalidateQueries 실행
+    deferred.get(7002)!.resolve({
+      logId: 7002,
+      previousStatus: 'PENDING',
+      currentStatus: 'TAKEN',
+      actualTakenAt: '2026-11-27T12:31:00+09:00',
+      checkedByUserId: 1,
+      checkedByUserName: '홍길동',
+      medicationRemainingQuantity: 19,
+      lowStockWarning: false,
+    });
+
+    await waitFor(() => {
+      const intakeInvalidations = invalidateSpy.mock.calls.filter(
+        ([arg]) =>
+          Array.isArray(arg?.queryKey) &&
+          arg.queryKey[0] === 'intake-logs' &&
+          arg.queryKey[1] === 12,
+      );
+      expect(intakeInvalidations).toHaveLength(1);
+    });
+  });
+
+  it('아침 섹션 일괄 복용 중에도 점심 섹션 약물 버튼은 잠기지 않고 즉시 클릭할 수 있다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 7101,
+        scheduleId: 411,
+        medicationId: 211,
+        medicationDisplayName: '아침 약 1',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 7102,
+        scheduleId: 412,
+        medicationId: 212,
+        medicationDisplayName: '아침 약 2',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 7103,
+        scheduleId: 413,
+        medicationId: 213,
+        medicationDisplayName: '점심 약 1',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'CAPSULE',
+        timeSlot: 'LUNCH',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T12:30:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+
+    let resolveBatch: (
+      value: Awaited<ReturnType<typeof intakeService.batchUpdateIntakeStatus>>,
+    ) => void = () => {};
+    vi.spyOn(intakeService, 'batchUpdateIntakeStatus').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveBatch = resolve;
+        }),
+    );
+
+    let resolveLunch: (
+      value: Awaited<ReturnType<typeof intakeService.updateIntakeStatus>>,
+    ) => void = () => {};
+    const singleSpy = vi.spyOn(intakeService, 'updateIntakeStatus').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLunch = resolve;
+        }),
+    );
+
+    const { invalidateSpy } = renderSection(true);
+    const batchButton = await screen.findByRole('button', { name: '2건 모두 먹었어요' });
+    fireEvent.click(batchButton);
+
+    // 아침 2건은 즉시 복용 취소(잠금)로 전환되고, 점심 1건의 '먹었어요' 버튼은 비잠금 유지
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(2);
+    });
+    const lunchButton = screen.getByRole('button', { name: '먹었어요' });
+    expect(lunchButton).toBeEnabled();
+
+    fireEvent.click(lunchButton);
+    await waitFor(() => {
+      expect(singleSpy).toHaveBeenCalledWith(12, 7103, { status: 'TAKEN' });
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(3);
+    });
+
+    resolveBatch({
+      targetStatus: 'TAKEN',
+      updatedCount: 2,
+      skippedCount: 0,
+      items: [
+        {
+          logId: 7101,
+          previousStatus: 'PENDING',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: false,
+          medicationRemainingQuantity: 29,
+          lowStockWarning: false,
+        },
+        {
+          logId: 7102,
+          previousStatus: 'PENDING',
+          currentStatus: 'TAKEN',
+          alreadyUpdated: false,
+          medicationRemainingQuantity: 29,
+          lowStockWarning: false,
+        },
+      ],
+    });
+    await Promise.resolve();
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    resolveLunch({
+      logId: 7103,
+      previousStatus: 'PENDING',
+      currentStatus: 'TAKEN',
+      actualTakenAt: '2026-11-27T12:31:00+09:00',
+      checkedByUserId: 1,
+      checkedByUserName: '홍길동',
+      medicationRemainingQuantity: 19,
+      lowStockWarning: false,
+    });
+
+    await waitFor(() => {
+      const intakeInvalidations = invalidateSpy.mock.calls.filter(
+        ([arg]) =>
+          Array.isArray(arg?.queryKey) &&
+          arg.queryKey[0] === 'intake-logs' &&
+          arg.queryKey[1] === 12,
+      );
+      expect(intakeInvalidations).toHaveLength(1);
+    });
+  });
 });

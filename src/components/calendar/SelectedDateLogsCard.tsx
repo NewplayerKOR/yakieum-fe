@@ -8,7 +8,7 @@ import {
   SkipForward,
   UserCheck,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
 import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +22,9 @@ import {
   applyOptimisticMedicationStock,
   applyOptimisticMonthlyCalendar,
   computeIntakeStockDeltas,
+  invertStockDeltas,
   keepSameProfilePreviousData,
+  restoreOptimisticIntakeItems,
 } from '@/lib/optimistic-cache';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
@@ -42,6 +44,7 @@ import {
   formatIsoTime,
   getLocalDateString,
   type IntakeChecklistResponse,
+  type IntakeLogItem,
   type UpdateIntakeStatusRequest,
 } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
@@ -83,6 +86,73 @@ export function SelectedDateLogsCard({
     null,
   );
   const [recentlyTakenLogIds, setRecentlyTakenLogIds] = useState<Set<number>>(() => new Set());
+  const [pendingLogCounts, setPendingLogCounts] = useState<Record<number, number>>({});
+  const inFlightByProfileRef = useRef<Map<number, { count: number; needsRevalidate: boolean }>>(
+    new Map(),
+  );
+
+  const isLogPending = (logId: number) => (pendingLogCounts[logId] ?? 0) > 0;
+
+  const adjustPendingLogIds = (logIds: readonly number[], delta: 1 | -1) => {
+    setPendingLogCounts((prev) => {
+      const next = { ...prev };
+      for (const id of logIds) {
+        const updated = (next[id] ?? 0) + delta;
+        if (updated > 0) {
+          next[id] = updated;
+        } else {
+          delete next[id];
+        }
+      }
+      return next;
+    });
+  };
+
+  interface OptimisticIntakeContext {
+    targetProfileId: number;
+    targetDate: string;
+    activeChecklistKey: readonly ['intake-logs', number, string];
+    activeMedsKey: readonly ['medications', number];
+    dashboardKey: readonly ['dashboard', 'today'];
+    calendarKey: readonly ['statistics', number, 'calendar', number, number] | null;
+    previousItemsByLogId: Map<number, IntakeLogItem>;
+    stockDeltas: Map<number, number>;
+  }
+
+  const rollbackOptimisticIntake = (context: OptimisticIntakeContext | undefined) => {
+    if (!context) {
+      return;
+    }
+
+    let restoredChecklist: IntakeChecklistResponse | undefined;
+    if (context.previousItemsByLogId.size > 0) {
+      queryClient.setQueryData<IntakeChecklistResponse>(context.activeChecklistKey, (current) => {
+        const next = restoreOptimisticIntakeItems(current, context.previousItemsByLogId);
+        restoredChecklist = next;
+        return next;
+      });
+    }
+
+    if (context.stockDeltas.size > 0) {
+      const invertedDeltas = invertStockDeltas(context.stockDeltas);
+      queryClient.setQueryData<Medication[]>(context.activeMedsKey, (current) =>
+        applyOptimisticMedicationStock(current, invertedDeltas),
+      );
+    }
+
+    if (restoredChecklist) {
+      if (context.calendarKey) {
+        queryClient.setQueryData<MonthlyCalendarResponse>(context.calendarKey, (current) =>
+          applyOptimisticMonthlyCalendar(current, context.targetDate, restoredChecklist?.summary),
+        );
+      }
+      if (context.targetDate === getLocalDateString()) {
+        queryClient.setQueryData<FamilyTodayDashboardResponse>(context.dashboardKey, (current) =>
+          applyOptimisticDashboardToday(current, context.targetProfileId, restoredChecklist),
+        );
+      }
+    }
+  };
 
   const triggerTakenPop = (logId: number) => {
     setRecentlyTakenLogIds((prev) => new Set(prev).add(logId));
@@ -125,6 +195,7 @@ export function SelectedDateLogsCard({
   }, [medicationsQuery.data]);
 
   const statusMutation = useMutation({
+    mutationKey: ['intake-status', profileId],
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
       executeOrQueueIntakeStatus({
         userId: queueUserScope,
@@ -132,13 +203,23 @@ export function SelectedDateLogsCard({
         logId,
         payload,
       }),
-    onMutate: async ({ logId, payload }) => {
-      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
-      const activeMedsKey = ['medications', profileId] as const;
+    onMutate: async ({ logId, payload }): Promise<OptimisticIntakeContext> => {
+      const targetProfileId = profileId;
+      const targetDate = selectedDate;
+      const tracker = inFlightByProfileRef.current.get(targetProfileId) ?? {
+        count: 0,
+        needsRevalidate: false,
+      };
+      tracker.count += 1;
+      inFlightByProfileRef.current.set(targetProfileId, tracker);
+      adjustPendingLogIds([logId], 1);
+
+      const activeChecklistKey = ['intake-logs', targetProfileId, targetDate] as const;
+      const activeMedsKey = ['medications', targetProfileId] as const;
       const dashboardKey = ['dashboard', 'today'] as const;
-      const parsedDate = parseDateKey(selectedDate);
+      const parsedDate = parseDateKey(targetDate);
       const calendarKey = parsedDate
-        ? (['statistics', profileId, 'calendar', parsedDate.year, parsedDate.month] as const)
+        ? (['statistics', targetProfileId, 'calendar', parsedDate.year, parsedDate.month] as const)
         : null;
 
       await Promise.all([
@@ -148,47 +229,41 @@ export function SelectedDateLogsCard({
         ...(calendarKey ? [queryClient.cancelQueries({ queryKey: calendarKey })] : []),
       ]);
 
-      const previousChecklist =
+      const currentChecklist =
         queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
-      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
-      const previousDashboard =
-        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
-      const previousCalendar = calendarKey
-        ? queryClient.getQueryData<MonthlyCalendarResponse>(calendarKey)
-        : undefined;
+      const previousItemsByLogId = new Map<number, IntakeLogItem>();
+      const previousItem = currentChecklist?.logs.find((item) => item.logId === logId);
+      if (previousItem) {
+        previousItemsByLogId.set(logId, previousItem);
+      }
 
-      const nowIso = new Date().toISOString();
       const actorName = auth?.user?.name ?? null;
-      const stockDeltas = previousChecklist
-        ? computeIntakeStockDeltas(previousChecklist.logs, [logId], payload.status)
+      const stockDeltas = currentChecklist
+        ? computeIntakeStockDeltas(currentChecklist.logs, [logId], payload.status)
         : new Map<number, number>();
       const nextChecklist = applyOptimisticIntakeLogs(
-        previousChecklist,
+        currentChecklist,
         [logId],
         payload.status,
         actorName,
-        nowIso,
       );
 
       if (nextChecklist) {
         queryClient.setQueryData(activeChecklistKey, nextChecklist);
       }
-      if (calendarKey && previousCalendar && nextChecklist) {
-        queryClient.setQueryData(
-          calendarKey,
-          applyOptimisticMonthlyCalendar(previousCalendar, selectedDate, nextChecklist.summary),
+      if (calendarKey && nextChecklist) {
+        queryClient.setQueryData<MonthlyCalendarResponse>(calendarKey, (current) =>
+          applyOptimisticMonthlyCalendar(current, targetDate, nextChecklist.summary),
         );
       }
-      if (previousMedications && stockDeltas.size > 0) {
-        queryClient.setQueryData(
-          activeMedsKey,
-          applyOptimisticMedicationStock(previousMedications, stockDeltas),
+      if (stockDeltas.size > 0) {
+        queryClient.setQueryData<Medication[]>(activeMedsKey, (current) =>
+          applyOptimisticMedicationStock(current, stockDeltas),
         );
       }
-      if (previousDashboard && selectedDate === getLocalDateString() && nextChecklist) {
-        queryClient.setQueryData(
-          dashboardKey,
-          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
+      if (targetDate === getLocalDateString() && nextChecklist) {
+        queryClient.setQueryData<FamilyTodayDashboardResponse>(dashboardKey, (current) =>
+          applyOptimisticDashboardToday(current, targetProfileId, nextChecklist),
         );
       }
       if (payload.status === 'TAKEN') {
@@ -196,21 +271,19 @@ export function SelectedDateLogsCard({
       }
 
       return {
+        targetProfileId,
+        targetDate,
         activeChecklistKey,
         activeMedsKey,
         dashboardKey,
         calendarKey,
-        previousChecklist,
-        previousMedications,
-        previousDashboard,
-        previousCalendar,
+        previousItemsByLogId,
+        stockDeltas,
       };
     },
     onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
-        if (context && context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
+        rollbackOptimisticIntake(context);
         setFeedback(formatQueuedStatusFeedback(outcome.queuedItem.status));
         return;
       }
@@ -225,33 +298,37 @@ export function SelectedDateLogsCard({
       }
     },
     onError: (error, _variables, context) => {
-      if (context) {
-        if (context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
-        if (context.previousMedications !== undefined) {
-          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
-        }
-        if (context.previousDashboard !== undefined) {
-          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
-        }
-        if (context.calendarKey && context.previousCalendar !== undefined) {
-          queryClient.setQueryData(context.calendarKey, context.previousCalendar);
-        }
-      }
+      rollbackOptimisticIntake(context);
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '복약 기록 상태를 변경하지 못했습니다.'),
       });
     },
-    onSettled: async (outcome) => {
-      if (outcome?.kind === 'queued') {
+    onSettled: async (outcome, _error, variables, context) => {
+      adjustPendingLogIds([variables.logId], -1);
+      const targetProfileId = context?.targetProfileId ?? profileId;
+      const tracker = inFlightByProfileRef.current.get(targetProfileId);
+      if (tracker) {
+        if (outcome?.kind !== 'queued') {
+          tracker.needsRevalidate = true;
+        }
+        tracker.count = Math.max(0, tracker.count - 1);
+        if (tracker.count > 0) {
+          return;
+        }
+        const shouldRevalidate = tracker.needsRevalidate;
+        inFlightByProfileRef.current.delete(targetProfileId);
+        if (!shouldRevalidate) {
+          return;
+        }
+      } else if (outcome?.kind === 'queued') {
         return;
       }
+
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', targetProfileId] }),
+        queryClient.invalidateQueries({ queryKey: ['medications', targetProfileId] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics', targetProfileId] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
       ]);
     },
@@ -335,6 +412,7 @@ export function SelectedDateLogsCard({
                 log.status === IntakeStatus.MISSED;
               const canRollback =
                 log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
+              const isLogBusy = isLogPending(log.logId);
 
               return (
                 <li
@@ -414,8 +492,9 @@ export function SelectedDateLogsCard({
                           <Button
                             type="button"
                             size="sm"
-                            disabled={statusMutation.isPending}
+                            disabled={isLogBusy}
                             onClick={() => {
+                              if (isLogBusy) return;
                               setFeedback(null);
                               statusMutation.mutate({
                                 logId: log.logId,
@@ -430,8 +509,9 @@ export function SelectedDateLogsCard({
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={statusMutation.isPending}
+                            disabled={isLogBusy}
                             onClick={() => {
+                              if (isLogBusy) return;
                               setFeedback(null);
                               statusMutation.mutate({
                                 logId: log.logId,
@@ -450,8 +530,9 @@ export function SelectedDateLogsCard({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={statusMutation.isPending}
+                          disabled={isLogBusy}
                           onClick={() => {
+                            if (isLogBusy) return;
                             setFeedback(null);
                             statusMutation.mutate({
                               logId: log.logId,

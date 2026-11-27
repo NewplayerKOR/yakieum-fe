@@ -40,10 +40,15 @@ describe('Phase 23 CSS 가독성·네이티브 모던 모션·무의존성 회�
     expect(popBlock).toMatch(/animation-timing-function:\s*linear\(/);
   });
 
-  it('scroll-entry-exit-effects: @supports 조건과 animation-timeline/animation-range 선언 순서를 준수한다', () => {
+  it('scroll-entry-exit-effects · scrollytelling: @supports 조건과 animation-timeline/animation-range 선언 순서를 준수한다', () => {
     expect(indexCss).toContain(
       '@supports ((animation-timeline: view()) and (animation-range: entry))',
     );
+    expect(indexCss).toContain(
+      '@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%))',
+    );
+    expect(indexCss).toContain('timeline-scope: --story-1, --story-2, --story-3, --story-4;');
+
     const revealBlock = indexCss.match(/\.yakieum-scroll-reveal\s*\{[\s\S]*?\}/)?.[0] ?? '';
     const animIdx = revealBlock.indexOf('animation:');
     const timelineIdx = revealBlock.indexOf('animation-timeline:');
@@ -51,6 +56,15 @@ describe('Phase 23 CSS 가독성·네이티브 모던 모션·무의존성 회�
     expect(animIdx).toBeGreaterThan(-1);
     expect(timelineIdx).toBeGreaterThan(animIdx);
     expect(rangeIdx).toBeGreaterThan(animIdx);
+
+    const progressBlock =
+      indexCss.match(/\.landing-scroll-progress\s*\{[^}]*animation:[\s\S]*?\}/)?.[0] ?? '';
+    const pAnim = progressBlock.indexOf('animation:');
+    const pTimeline = progressBlock.indexOf('animation-timeline:');
+    const pRange = progressBlock.indexOf('animation-range:');
+    expect(pAnim).toBeGreaterThan(-1);
+    expect(pTimeline).toBeGreaterThan(pAnim);
+    expect(pRange).toBeGreaterThan(pAnim);
   });
 
   it('same-document-transitions: reduced-motion에서 ::view-transition-* 애니메이션을 비활성화한다', () => {

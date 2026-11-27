@@ -153,3 +153,8 @@ export function useTheme(): ThemeContextValue {
   }
   return ctx;
 }
+
+/** ThemeProvider 외부에서도 안전하게 호출 가능한 선택적 테마 조회 훅 */
+export function useOptionalTheme(): ThemeContextValue | null {
+  return useContext(ThemeContext);
+}

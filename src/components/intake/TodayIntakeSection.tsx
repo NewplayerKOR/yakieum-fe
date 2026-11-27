@@ -10,7 +10,7 @@ import {
   SkipForward,
   UserCheck,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { OfflineSyncBanner } from '@/components/intake/OfflineSyncBanner';
 import { PrnIntakeSection } from '@/components/intake/PrnIntakeSection';
@@ -25,8 +25,11 @@ import {
   applyOptimisticDashboardToday,
   applyOptimisticIntakeLogs,
   applyOptimisticMedicationStock,
+  applyOptimisticMonthlyCalendar,
   computeIntakeStockDeltas,
+  invertStockDeltas,
   keepSameProfilePreviousData,
+  restoreOptimisticIntakeItems,
 } from '@/lib/optimistic-cache';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
@@ -62,6 +65,7 @@ import {
   type Medication,
 } from '@/services/medication.service';
 import { MEAL_TIMING_LABELS, TIME_SLOT_LABELS } from '@/services/schedule.service';
+import { parseDateKey, type MonthlyCalendarResponse } from '@/services/statistics.service';
 import { IntakeStatus, TimeSlot } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -137,8 +141,197 @@ export function TodayIntakeSection({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
-  const [pendingBatchSectionKey, setPendingBatchSectionKey] = useState<TimeSectionKey | null>(null);
+  const [pendingBatchSectionKeys, setPendingBatchSectionKeys] = useState<Set<TimeSectionKey>>(
+    () => new Set(),
+  );
+  const [pendingLogCounts, setPendingLogCounts] = useState<Record<number, number>>({});
+  const inFlightByProfileRef = useRef<Map<number, { count: number; needsRevalidate: boolean }>>(
+    new Map(),
+  );
   const [recentlyTakenLogIds, setRecentlyTakenLogIds] = useState<Set<number>>(() => new Set());
+
+  const isLogPending = (logId: number) => (pendingLogCounts[logId] ?? 0) > 0;
+
+  const adjustPendingLogIds = (logIds: readonly number[], delta: 1 | -1) => {
+    if (logIds.length === 0) {
+      return;
+    }
+    setPendingLogCounts((prev) => {
+      const next = { ...prev };
+      for (const id of logIds) {
+        const updated = (next[id] ?? 0) + delta;
+        if (updated > 0) {
+          next[id] = updated;
+        } else {
+          delete next[id];
+        }
+      }
+      return next;
+    });
+  };
+
+  interface OptimisticIntakeContext {
+    targetProfileId: number;
+    targetDate: string;
+    activeChecklistKey: readonly ['intake-logs', number, string];
+    activeMedsKey: readonly ['medications', number];
+    dashboardKey: readonly ['dashboard', 'today'];
+    calendarKey: readonly ['statistics', number, 'calendar', number, number] | null;
+    previousItemsByLogId: Map<number, IntakeLogItem>;
+    stockDeltas: Map<number, number>;
+  }
+
+  const startOptimisticIntakeMutation = async (
+    targetLogIds: readonly number[],
+    nextStatus: 'TAKEN' | 'SKIPPED' | 'PENDING',
+  ): Promise<OptimisticIntakeContext> => {
+    const targetProfileId = profileId;
+    const targetDate = selectedDate;
+    const tracker = inFlightByProfileRef.current.get(targetProfileId) ?? {
+      count: 0,
+      needsRevalidate: false,
+    };
+    tracker.count += 1;
+    inFlightByProfileRef.current.set(targetProfileId, tracker);
+    adjustPendingLogIds(targetLogIds, 1);
+
+    const activeChecklistKey = ['intake-logs', targetProfileId, targetDate] as const;
+    const activeMedsKey = ['medications', targetProfileId] as const;
+    const dashboardKey = ['dashboard', 'today'] as const;
+    const parsedDate = parseDateKey(targetDate);
+    const calendarKey = parsedDate
+      ? (['statistics', targetProfileId, 'calendar', parsedDate.year, parsedDate.month] as const)
+      : null;
+
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: activeChecklistKey }),
+      queryClient.cancelQueries({ queryKey: activeMedsKey }),
+      queryClient.cancelQueries({ queryKey: dashboardKey }),
+      ...(calendarKey ? [queryClient.cancelQueries({ queryKey: calendarKey })] : []),
+    ]);
+
+    const currentChecklist =
+      queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
+    const targetIdSet = new Set(targetLogIds);
+    const previousItemsByLogId = new Map<number, IntakeLogItem>();
+    for (const item of currentChecklist?.logs ?? []) {
+      if (targetIdSet.has(item.logId)) {
+        previousItemsByLogId.set(item.logId, item);
+      }
+    }
+
+    const actorName = auth?.user?.name ?? null;
+    const stockDeltas = currentChecklist
+      ? computeIntakeStockDeltas(currentChecklist.logs, targetLogIds, nextStatus)
+      : new Map<number, number>();
+    const nextChecklist = applyOptimisticIntakeLogs(
+      currentChecklist,
+      targetLogIds,
+      nextStatus,
+      actorName,
+    );
+
+    if (nextChecklist) {
+      queryClient.setQueryData(activeChecklistKey, nextChecklist);
+    }
+    if (calendarKey && nextChecklist) {
+      queryClient.setQueryData<MonthlyCalendarResponse>(calendarKey, (current) =>
+        applyOptimisticMonthlyCalendar(current, targetDate, nextChecklist.summary),
+      );
+    }
+    if (stockDeltas.size > 0) {
+      queryClient.setQueryData<Medication[]>(activeMedsKey, (current) =>
+        applyOptimisticMedicationStock(current, stockDeltas),
+      );
+    }
+    if (targetDate === getLocalDateString() && nextChecklist) {
+      queryClient.setQueryData<FamilyTodayDashboardResponse>(dashboardKey, (current) =>
+        applyOptimisticDashboardToday(current, targetProfileId, nextChecklist),
+      );
+    }
+    if (nextStatus === 'TAKEN') {
+      triggerTakenPop(targetLogIds);
+    }
+
+    return {
+      targetProfileId,
+      targetDate,
+      activeChecklistKey,
+      activeMedsKey,
+      dashboardKey,
+      calendarKey,
+      previousItemsByLogId,
+      stockDeltas,
+    };
+  };
+
+  const rollbackOptimisticIntake = (context: OptimisticIntakeContext | undefined) => {
+    if (!context) {
+      return;
+    }
+
+    let restoredChecklist: IntakeChecklistResponse | undefined;
+    if (context.previousItemsByLogId.size > 0) {
+      queryClient.setQueryData<IntakeChecklistResponse>(context.activeChecklistKey, (current) => {
+        const next = restoreOptimisticIntakeItems(current, context.previousItemsByLogId);
+        restoredChecklist = next;
+        return next;
+      });
+    }
+
+    if (context.stockDeltas.size > 0) {
+      const invertedDeltas = invertStockDeltas(context.stockDeltas);
+      queryClient.setQueryData<Medication[]>(context.activeMedsKey, (current) =>
+        applyOptimisticMedicationStock(current, invertedDeltas),
+      );
+    }
+
+    if (restoredChecklist) {
+      if (context.calendarKey) {
+        queryClient.setQueryData<MonthlyCalendarResponse>(context.calendarKey, (current) =>
+          applyOptimisticMonthlyCalendar(current, context.targetDate, restoredChecklist?.summary),
+        );
+      }
+      if (context.targetDate === getLocalDateString()) {
+        queryClient.setQueryData<FamilyTodayDashboardResponse>(context.dashboardKey, (current) =>
+          applyOptimisticDashboardToday(current, context.targetProfileId, restoredChecklist),
+        );
+      }
+    }
+  };
+
+  const settleOptimisticIntakeMutation = async (
+    targetLogIds: readonly number[],
+    isQueued: boolean,
+    context: OptimisticIntakeContext | undefined,
+  ) => {
+    adjustPendingLogIds(targetLogIds, -1);
+    const targetProfileId = context?.targetProfileId ?? profileId;
+    const tracker = inFlightByProfileRef.current.get(targetProfileId);
+    if (tracker) {
+      if (!isQueued) {
+        tracker.needsRevalidate = true;
+      }
+      tracker.count = Math.max(0, tracker.count - 1);
+      if (tracker.count > 0) {
+        return;
+      }
+      const shouldRevalidate = tracker.needsRevalidate;
+      inFlightByProfileRef.current.delete(targetProfileId);
+      if (!shouldRevalidate) {
+        return;
+      }
+    } else if (isQueued) {
+      return;
+    }
+
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['intake-logs', targetProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['medications', targetProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['statistics', targetProfileId] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
+    ]);
+  };
 
   const triggerTakenPop = (logIds: readonly number[]) => {
     if (logIds.length === 0) {
@@ -211,6 +404,7 @@ export function TodayIntakeSection({
   const isCaregiverTakenAlert = notificationType === 'CAREGIVER_TAKEN_ALERT';
 
   const statusMutation = useMutation({
+    mutationKey: ['intake-status', profileId],
     mutationFn: ({ logId, payload }: { logId: number; payload: UpdateIntakeStatusRequest }) =>
       executeOrQueueIntakeStatus({
         userId: queueUserScope,
@@ -218,70 +412,11 @@ export function TodayIntakeSection({
         logId,
         payload,
       }),
-    onMutate: async ({ logId, payload }) => {
-      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
-      const activeMedsKey = ['medications', profileId] as const;
-      const dashboardKey = ['dashboard', 'today'] as const;
-
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: activeChecklistKey }),
-        queryClient.cancelQueries({ queryKey: activeMedsKey }),
-        queryClient.cancelQueries({ queryKey: dashboardKey }),
-      ]);
-
-      const previousChecklist =
-        queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
-      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
-      const previousDashboard =
-        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
-
-      const nowIso = new Date().toISOString();
-      const actorName = auth?.user?.name ?? null;
-      const stockDeltas = previousChecklist
-        ? computeIntakeStockDeltas(previousChecklist.logs, [logId], payload.status)
-        : new Map<number, number>();
-      const nextChecklist = applyOptimisticIntakeLogs(
-        previousChecklist,
-        [logId],
-        payload.status,
-        actorName,
-        nowIso,
-      );
-
-      if (nextChecklist) {
-        queryClient.setQueryData(activeChecklistKey, nextChecklist);
-      }
-      if (previousMedications && stockDeltas.size > 0) {
-        queryClient.setQueryData(
-          activeMedsKey,
-          applyOptimisticMedicationStock(previousMedications, stockDeltas),
-        );
-      }
-      if (previousDashboard && selectedDate === todayDate && nextChecklist) {
-        queryClient.setQueryData(
-          dashboardKey,
-          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
-        );
-      }
-      if (payload.status === 'TAKEN') {
-        triggerTakenPop([logId]);
-      }
-
-      return {
-        activeChecklistKey,
-        activeMedsKey,
-        dashboardKey,
-        previousChecklist,
-        previousMedications,
-        previousDashboard,
-      };
-    },
+    onMutate: ({ logId, payload }) => startOptimisticIntakeMutation([logId], payload.status),
     onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
-        // 오프라인 큐 오버레이(applyOptimisticIntakeQueue)와 이중 반영을 막기 위해 원본 체크리스트 캐시 복원
-        if (context && context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
+        // 오프라인 큐 오버레이(applyOptimisticIntakeQueue)와 이중 반영을 막기 위해 해당 logId만 정밀 원복
+        rollbackOptimisticIntake(context);
         setFeedback(formatQueuedStatusFeedback(outcome.queuedItem.status));
         return;
       }
@@ -311,36 +446,23 @@ export function TodayIntakeSection({
       }
     },
     onError: (error, _variables, context) => {
-      if (context) {
-        if (context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
-        if (context.previousMedications !== undefined) {
-          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
-        }
-        if (context.previousDashboard !== undefined) {
-          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
-        }
-      }
+      rollbackOptimisticIntake(context);
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '복약 상태 변경에 실패했습니다.'),
       });
     },
-    onSettled: async (outcome) => {
-      if (outcome?.kind === 'queued') {
-        return;
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
-      ]);
+    onSettled: async (outcome, _error, variables, context) => {
+      await settleOptimisticIntakeMutation(
+        [variables.logId],
+        outcome?.kind === 'queued',
+        context,
+      );
     },
   });
 
   const batchStatusMutation = useMutation({
+    mutationKey: ['intake-status', profileId],
     mutationFn: ({ logIds }: { sectionKey: TimeSectionKey; logIds: number[] }) =>
       executeOrQueueBatchIntakeStatus({
         userId: queueUserScope,
@@ -351,68 +473,12 @@ export function TodayIntakeSection({
         },
       }),
     onMutate: async ({ sectionKey, logIds }) => {
-      setPendingBatchSectionKey(sectionKey);
-
-      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
-      const activeMedsKey = ['medications', profileId] as const;
-      const dashboardKey = ['dashboard', 'today'] as const;
-
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: activeChecklistKey }),
-        queryClient.cancelQueries({ queryKey: activeMedsKey }),
-        queryClient.cancelQueries({ queryKey: dashboardKey }),
-      ]);
-
-      const previousChecklist =
-        queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
-      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
-      const previousDashboard =
-        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
-
-      const nowIso = new Date().toISOString();
-      const actorName = auth?.user?.name ?? null;
-      const stockDeltas = previousChecklist
-        ? computeIntakeStockDeltas(previousChecklist.logs, logIds, 'TAKEN')
-        : new Map<number, number>();
-      const nextChecklist = applyOptimisticIntakeLogs(
-        previousChecklist,
-        logIds,
-        'TAKEN',
-        actorName,
-        nowIso,
-      );
-
-      if (nextChecklist) {
-        queryClient.setQueryData(activeChecklistKey, nextChecklist);
-      }
-      if (previousMedications && stockDeltas.size > 0) {
-        queryClient.setQueryData(
-          activeMedsKey,
-          applyOptimisticMedicationStock(previousMedications, stockDeltas),
-        );
-      }
-      if (previousDashboard && selectedDate === todayDate && nextChecklist) {
-        queryClient.setQueryData(
-          dashboardKey,
-          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
-        );
-      }
-      triggerTakenPop(logIds);
-
-      return {
-        activeChecklistKey,
-        activeMedsKey,
-        dashboardKey,
-        previousChecklist,
-        previousMedications,
-        previousDashboard,
-      };
+      setPendingBatchSectionKeys((prev) => new Set(prev).add(sectionKey));
+      return startOptimisticIntakeMutation(logIds, 'TAKEN');
     },
     onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
-        if (context && context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
+        rollbackOptimisticIntake(context);
         setFeedback(formatQueuedBatchStatusFeedback(outcome.queuedItems.length, 'TAKEN'));
         return;
       }
@@ -439,33 +505,23 @@ export function TodayIntakeSection({
       }
     },
     onError: (error, _variables, context) => {
-      if (context) {
-        if (context.previousChecklist !== undefined) {
-          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
-        }
-        if (context.previousMedications !== undefined) {
-          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
-        }
-        if (context.previousDashboard !== undefined) {
-          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
-        }
-      }
+      rollbackOptimisticIntake(context);
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '일괄 복약 상태 변경에 실패했습니다.'),
       });
     },
-    onSettled: async (outcome) => {
-      setPendingBatchSectionKey(null);
-      if (outcome?.kind === 'queued') {
-        return;
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
-      ]);
+    onSettled: async (outcome, _error, variables, context) => {
+      setPendingBatchSectionKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(variables.sectionKey);
+        return next;
+      });
+      await settleOptimisticIntakeMutation(
+        variables.logIds,
+        outcome?.kind === 'queued',
+        context,
+      );
     },
   });
 
@@ -476,6 +532,9 @@ export function TodayIntakeSection({
         throw new Error(offlineMessage);
       }
       return intakeService.snoozeIntake(profileId, logId, { snoozeMinutes });
+    },
+    onMutate: ({ logId }) => {
+      adjustPendingLogIds([logId], 1);
     },
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] });
@@ -493,6 +552,9 @@ export function TodayIntakeSection({
           '다시 알림 설정에 실패했습니다.',
         ),
       });
+    },
+    onSettled: (_data, _error, variables) => {
+      adjustPendingLogIds([variables.logId], -1);
     },
   });
 
@@ -553,12 +615,10 @@ export function TodayIntakeSection({
   }, [matchedBundleCount, normalizedCheckedByUserName, normalizedHighlightGroup]);
 
   const summary = optimistic.summary;
-  const isBusy =
-    statusMutation.isPending || batchStatusMutation.isPending || snoozeMutation.isPending;
 
   const handleBatchTaken = (sectionKey: TimeSectionKey, logs: readonly IntakeLogItem[]) => {
     const actionableLogIds = logs
-      .filter((log) => isActionablePendingStatus(log.status))
+      .filter((log) => isActionablePendingStatus(log.status) && !isLogPending(log.logId))
       .map((log) => log.logId);
     if (actionableLogIds.length === 0) {
       return;
@@ -568,6 +628,9 @@ export function TodayIntakeSection({
   };
 
   const handleStatusChange = (log: IntakeLogItem, status: 'TAKEN' | 'SKIPPED' | 'PENDING') => {
+    if (isLogPending(log.logId)) {
+      return;
+    }
     setFeedback(null);
     statusMutation.mutate({
       logId: log.logId,
@@ -576,6 +639,9 @@ export function TodayIntakeSection({
   };
 
   const handleSnooze = (log: IntakeLogItem, snoozeMinutes: 10 | 30) => {
+    if (isLogPending(log.logId)) {
+      return;
+    }
     setFeedback(null);
     snoozeMutation.mutate({
       logId: log.logId,
@@ -743,8 +809,9 @@ export function TodayIntakeSection({
               isActionablePendingStatus(log.status),
             );
             const showBatchTakenButton = canEdit && actionableLogs.length >= 2;
-            const isSectionBatchPending =
-              batchStatusMutation.isPending && pendingBatchSectionKey === section.key;
+            const isSectionBatchPending = pendingBatchSectionKeys.has(section.key);
+            const isSectionBatchDisabled =
+              isSectionBatchPending || actionableLogs.some((log) => isLogPending(log.logId));
             const externalActionableCount = actionableLogs.filter((log) => {
               const med = medicationsById.get(log.medicationId);
               return isExternalMedication({
@@ -785,7 +852,7 @@ export function TodayIntakeSection({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      disabled={isBusy}
+                      disabled={isSectionBatchDisabled}
                       aria-busy={isSectionBatchPending}
                       onClick={() => handleBatchTaken(section.key, section.logs)}
                     >
@@ -815,6 +882,7 @@ export function TodayIntakeSection({
                   const isCompletedOrSkipped =
                     log.status === IntakeStatus.TAKEN || log.status === IntakeStatus.SKIPPED;
                   const snoozeLimitReached = log.snoozeCount >= MAX_SNOOZE_COUNT;
+                  const isLogBusy = isLogPending(log.logId);
                   const isHighlighted =
                     highlightedIdSet.size > 0
                       ? highlightedIdSet.has(log.logId)
@@ -915,7 +983,7 @@ export function TodayIntakeSection({
                               <>
                                 <Button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isLogBusy}
                                   onClick={() => handleStatusChange(log, 'TAKEN')}
                                   className="min-h-12 w-full sm:w-auto sm:min-w-36"
                                 >
@@ -929,7 +997,7 @@ export function TodayIntakeSection({
                                         type="button"
                                         variant="secondary"
                                         size="sm"
-                                        disabled={isBusy || snoozeLimitReached}
+                                        disabled={isLogBusy || snoozeLimitReached}
                                         onClick={() => handleSnooze(log, 10)}
                                       >
                                         10분 후
@@ -938,7 +1006,7 @@ export function TodayIntakeSection({
                                         type="button"
                                         variant="secondary"
                                         size="sm"
-                                        disabled={isBusy || snoozeLimitReached}
+                                        disabled={isLogBusy || snoozeLimitReached}
                                         onClick={() => handleSnooze(log, 30)}
                                       >
                                         30분 후
@@ -949,7 +1017,7 @@ export function TodayIntakeSection({
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    disabled={isBusy}
+                                    disabled={isLogBusy}
                                     onClick={() => handleStatusChange(log, 'SKIPPED')}
                                   >
                                     건너뛰기
@@ -968,7 +1036,7 @@ export function TodayIntakeSection({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={isBusy}
+                                disabled={isLogBusy}
                                 onClick={() => handleStatusChange(log, 'PENDING')}
                               >
                                 <RotateCcw className="h-3.5 w-3.5 text-icon-muted" aria-hidden="true" />

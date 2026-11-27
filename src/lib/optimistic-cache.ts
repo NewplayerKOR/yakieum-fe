@@ -76,6 +76,52 @@ export function computeIntakeStockDeltas(
   return deltas;
 }
 
+/** 약물별 잔여 수량 증감 Map의 부호를 반전해 개별 롤백용 역연산 Map을 생성한다. */
+export function invertStockDeltas(
+  deltas: ReadonlyMap<number, number>,
+): Map<number, number> {
+  const inverted = new Map<number, number>();
+  for (const [medicationId, delta] of deltas.entries()) {
+    if (delta !== 0) {
+      inverted.set(medicationId, -delta);
+    }
+  }
+  return inverted;
+}
+
+/**
+ * 현재 체크리스트 캐시에서 실패·취소된 특정 `logId` 항목만 직전 스냅샷으로 정밀 원복하고
+ * `summary`를 재계산한다. 동시 진행 중인 다른 `logId`의 낙관적·확정 상태는 보존한다.
+ */
+export function restoreOptimisticIntakeItems(
+  current: IntakeChecklistResponse | undefined,
+  previousItemsByLogId: ReadonlyMap<number, IntakeLogItem>,
+): IntakeChecklistResponse | undefined {
+  if (!current || previousItemsByLogId.size === 0) {
+    return current;
+  }
+
+  let changed = false;
+  const nextLogs = current.logs.map((log) => {
+    const previous = previousItemsByLogId.get(log.logId);
+    if (!previous) {
+      return log;
+    }
+    changed = true;
+    return previous;
+  });
+
+  if (!changed) {
+    return current;
+  }
+
+  return {
+    ...current,
+    logs: nextLogs,
+    summary: recomputeIntakeSummary(nextLogs),
+  };
+}
+
 /** 체크리스트 캐시에 단건·일괄 복약 상태 변경을 0ms 낙관적 반영한다. */
 export function applyOptimisticIntakeLogs(
   prev: IntakeChecklistResponse | undefined,

@@ -888,6 +888,141 @@ dialog.notification-drawer-dialog {
   }
 }
 
+/* LandingPage 상단 스크롤 진행 바 및 데스크톱(>= 64rem) Sticky Split Scrollytelling (scrollytelling 준수 + IntersectionObserver 폴백) */
+.landing-scroll-progress {
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.landing-story-stage {
+  display: grid;
+}
+
+.landing-story-panel {
+  grid-area: 1 / 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px) scale(0.985);
+  transition:
+    opacity 0.32s ease-out,
+    transform 0.32s ease-out;
+}
+
+.landing-story-panel[data-active='true'] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    @keyframes yakieum-scroll-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .landing-scroll-progress {
+      animation: yakieum-scroll-progress auto linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0% 100%;
+    }
+  }
+}
+
+@media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    .landing-scrollytelling {
+      timeline-scope: --story-1, --story-2, --story-3, --story-4;
+    }
+
+    .landing-story-step:nth-child(1) {
+      view-timeline: --story-1 block;
+    }
+
+    .landing-story-step:nth-child(2) {
+      view-timeline: --story-2 block;
+    }
+
+    .landing-story-step:nth-child(3) {
+      view-timeline: --story-3 block;
+    }
+
+    .landing-story-step:nth-child(4) {
+      view-timeline: --story-4 block;
+    }
+
+    @keyframes yakieum-story-in {
+      from {
+        opacity: 0;
+        transform: translateY(18px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes yakieum-story-out {
+      to {
+        opacity: 0;
+        transform: translateY(-14px) scale(0.98);
+      }
+    }
+
+    .landing-story-stage[data-native-scroll-driven='true'] .landing-story-panel {
+      transition: none;
+    }
+
+    .landing-story-stage[data-native-scroll-driven='true'] .landing-story-panel:nth-child(1) {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      animation: yakieum-story-out auto linear forwards;
+      animation-timeline: --story-1;
+      animation-range: exit 15% exit 65%;
+    }
+
+    .landing-story-stage[data-native-scroll-driven='true'] .landing-story-panel:nth-child(2) {
+      animation:
+        yakieum-story-in auto linear both,
+        yakieum-story-out auto linear forwards;
+      animation-timeline: --story-2;
+      animation-range:
+        entry 15% cover 45%,
+        exit 15% exit 65%;
+    }
+
+    .landing-story-stage[data-native-scroll-driven='true'] .landing-story-panel:nth-child(3) {
+      animation:
+        yakieum-story-in auto linear both,
+        yakieum-story-out auto linear forwards;
+      animation-timeline: --story-3;
+      animation-range:
+        entry 15% cover 45%,
+        exit 15% exit 65%;
+    }
+
+    .landing-story-stage[data-native-scroll-driven='true'] .landing-story-panel:nth-child(4) {
+      animation: yakieum-story-in auto linear both;
+      animation-timeline: --story-4;
+      animation-range: entry 15% cover 45%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-scroll-progress,
+  .landing-story-panel {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* 병원·약국 복약 리포트 인쇄 전용 라이트 강제 스타일 (다크 모드에서도 선명한 가독성 보장) */
 @media print {
   :root,

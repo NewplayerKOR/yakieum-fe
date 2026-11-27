@@ -12,7 +12,9 @@ import {
   applyOptimisticMonthlyCalendar,
   applyOptimisticNotificationList,
   computeIntakeStockDeltas,
+  invertStockDeltas,
   keepSameProfilePreviousData,
+  restoreOptimisticIntakeItems,
 } from './optimistic-cache';
 
 const BASE_CHECKLIST: IntakeChecklistResponse = {
@@ -232,5 +234,83 @@ describe('optimistic-cache 낙관적 캐시 갱신 헬퍼', () => {
     const all = applyOptimisticNotificationList(list, 'ALL', { unreadOnly: false });
     expect(all?.unreadCount).toBe(0);
     expect(all?.notifications.content.every((item) => item.read)).toBe(true);
+  });
+
+  it('restoreOptimisticIntakeItems와 invertStockDeltas는 실패한 logId만 정밀 원복하고 타 logId 상태를 보존한다', () => {
+    const afterFirst = applyOptimisticIntakeLogs(
+      BASE_CHECKLIST,
+      [101],
+      'TAKEN',
+      '홍길동',
+      '2026-11-27T08:05:00+09:00',
+    )!;
+    const afterBoth = applyOptimisticIntakeLogs(
+      afterFirst,
+      [102],
+      'TAKEN',
+      '홍길동',
+      '2026-11-27T08:05:01+09:00',
+    )!;
+    expect(afterBoth.summary.takenCount).toBe(2);
+
+    // 101만 500 실패 → 101만 PENDING으로 원복하고 102는 TAKEN 유지
+    const prev101 = new Map([[101, BASE_CHECKLIST.logs[0]]]);
+    const restored = restoreOptimisticIntakeItems(afterBoth, prev101)!;
+    expect(restored.logs.find((l) => l.logId === 101)?.status).toBe(IntakeStatus.PENDING);
+    expect(restored.logs.find((l) => l.logId === 102)?.status).toBe(IntakeStatus.TAKEN);
+    expect(restored.summary.takenCount).toBe(1);
+    expect(restored.summary.pendingCount).toBe(1);
+
+    // 잔여 수량 역연산 검증: 101(-1)과 102(-2) 모두 차감 후 101만 역연산(+1)
+    const deltas101 = computeIntakeStockDeltas(BASE_CHECKLIST.logs, [101], 'TAKEN');
+    const deltas102 = computeIntakeStockDeltas(BASE_CHECKLIST.logs, [102], 'TAKEN');
+    const inverted101 = invertStockDeltas(deltas101);
+    expect(inverted101.get(201)).toBe(1);
+
+    const meds: Medication[] = [
+      {
+        medicationId: 201,
+        profileId: 12,
+        displayName: '혈압약',
+        dosageAmount: 1,
+        dosageUnit: DosageUnit.TABLET,
+        totalQuantity: 30,
+        remainingQuantity: 10,
+        lowStockWarning: false,
+        prn: false,
+        minIntervalHours: null,
+        maxDailyDoses: null,
+        groupName: null,
+        instructionsMemo: null,
+        active: true,
+        drugInfo: null,
+        warnings: [],
+      },
+      {
+        medicationId: 202,
+        profileId: 12,
+        displayName: '비타민D',
+        dosageAmount: 2,
+        dosageUnit: DosageUnit.CAPSULE,
+        totalQuantity: 30,
+        remainingQuantity: 10,
+        lowStockWarning: false,
+        prn: false,
+        minIntervalHours: null,
+        maxDailyDoses: null,
+        groupName: null,
+        instructionsMemo: null,
+        active: true,
+        drugInfo: null,
+        warnings: [],
+      },
+    ];
+    const afterBothMeds = applyOptimisticMedicationStock(
+      applyOptimisticMedicationStock(meds, deltas101),
+      deltas102,
+    );
+    const restoredMeds = applyOptimisticMedicationStock(afterBothMeds, inverted101);
+    expect(restoredMeds?.[0].remainingQuantity).toBe(10);
+    expect(restoredMeds?.[1].remainingQuantity).toBe(8);
   });
 });
