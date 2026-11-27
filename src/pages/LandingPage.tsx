@@ -33,8 +33,8 @@ const STORY_CHAPTERS: readonly StoryChapter[] = [
     tag: '원터치 복약 · 정시 알림',
     headline: '탭 한 번으로 끝나는 오늘의 복약',
     summary:
-      '예정 시각 알림을 받고 먹었어요를 누르면 즉시 기록됩니다. 여러 약물도 대기 없이 연속으로 체크하세요.',
-    highlights: ['버튼 잠김 없는 연속 원터치 · 일괄 체크', '오프라인 임시 저장 · 앱 배지 동기화'],
+      '알림을 받고 먹었어요를 누르면 즉시 기록됩니다.',
+    highlights: ['원터치 · 일괄 체크', '오프라인 임시 저장 · 앱 배지 동기화'],
     Icon: BellRing,
   },
   {
@@ -43,7 +43,7 @@ const STORY_CHAPTERS: readonly StoryChapter[] = [
     tag: '가족 · 보호자 공동 케어',
     headline: '부모님과 아이의 약도 함께 챙겨요',
     summary:
-      '한 계정에서 가족 프로필을 전환하고 초대 코드로 보호자를 연결해 대리 체크와 미복용 알림을 나눕니다.',
+      '한 계정에서 가족 프로필을 전환하고 초대 코드로 보호자를 연결해 가족의 건강을 챙깁니다',
     highlights: ['공동 관리 · 열람 전용 권한 분리', '가족 전체 오늘 복약 대시보드'],
     Icon: Users,
   },
@@ -320,7 +320,7 @@ export function LandingPage() {
                 id="landing-hero-heading"
                 className="text-[clamp(1.875rem,1.4rem+2vw,3rem)] leading-[1.18] font-extrabold tracking-tight text-foreground"
               >
-                약과 사람을 잇는 가장 안전한 복약 관리
+                약과 사람을 잇는 안전한 복약 관리
               </h1>
 
               <p className="max-w-[46ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -375,7 +375,7 @@ export function LandingPage() {
                 id="landing-story-heading"
                 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
               >
-                스크롤하며 확인하는 4가지 핵심 경험
+                다양한 4가지 핵심 경험
               </h2>
             </div>
 

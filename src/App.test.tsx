@@ -107,7 +107,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
         screen.getByRole('heading', { level: 1, name: '홍길동 (본인) 프로필의 복약 현황' }),
       ).toBeInTheDocument();
     });
-    expect(screen.queryByRole('heading', { name: /약과 사람을 잇는 가장 안전한 복약 관리/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /약과 사람을 잇는 안전한 복약 관리/ })).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
     expect(await screen.findByLabelText('복약 대상 프로필 선택')).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 가장 안전한 복약 관리/ }),
+        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 안전한 복약 관리/ }),
       ).toBeInTheDocument();
     });
     expect(screen.getAllByRole('link', { name: '로그인' }).length).toBeGreaterThanOrEqual(2);
@@ -613,7 +613,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 가장 안전한 복약 관리/ }),
+        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 안전한 복약 관리/ }),
       ).toBeInTheDocument();
     });
     unmount();

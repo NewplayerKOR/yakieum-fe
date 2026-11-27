@@ -57,7 +57,7 @@ describe('LandingPage 시각적 스크롤 스토리텔링 및 LandingMedia', () 
     const { container } = renderLandingPage();
 
     expect(
-      screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 가장 안전한 복약 관리/ }),
+      screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 안전한 복약 관리/ }),
     ).toBeInTheDocument();
 
     const loginLinks = screen.getAllByRole('link', { name: '로그인' });
