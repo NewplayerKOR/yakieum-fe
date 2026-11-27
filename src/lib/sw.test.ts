@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import zlib from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 type ListenerFn = (event: unknown) => void;
@@ -23,6 +24,11 @@ function loadServiceWorker() {
 
   const listeners = new Map<string, ListenerFn>();
   const showNotification = vi.fn().mockResolvedValue(undefined);
+  const getNotifications = vi.fn().mockResolvedValue([{ tag: 'yakieum-notification' }]);
+  const pushSubscribe = vi.fn().mockResolvedValue({
+    endpoint: 'https://fcm.googleapis.com/fcm/send/rotated-endpoint',
+  });
+  const setAppBadge = vi.fn().mockResolvedValue(undefined);
   const navigateMock = vi.fn().mockImplementation(async (nextUrl: string) => ({
     url: nextUrl,
     focus: vi.fn().mockResolvedValue(undefined),
@@ -75,6 +81,9 @@ function loadServiceWorker() {
 
   const mockSelf = {
     location: { origin: 'https://yakieum.example' },
+    navigator: {
+      setAppBadge,
+    },
     skipWaiting: vi.fn(),
     clients: {
       claim: vi.fn().mockResolvedValue(undefined),
@@ -83,6 +92,10 @@ function loadServiceWorker() {
     },
     registration: {
       showNotification,
+      getNotifications,
+      pushManager: {
+        subscribe: pushSubscribe,
+      },
     },
     caches: mockCaches,
     addEventListener(type: string, handler: ListenerFn) {
@@ -99,6 +112,9 @@ function loadServiceWorker() {
   return {
     listeners,
     showNotification,
+    getNotifications,
+    pushSubscribe,
+    setAppBadge,
     matchAllMock,
     openWindowMock,
     navigateMock,
@@ -511,7 +527,17 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     });
 
     await Promise.all(waitPromises);
-    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+    expect(sw.showNotification).toHaveBeenCalledWith(
+      '[약이음] 알림 테스트',
+      expect.objectContaining({
+        badge: '/icons/badge-monochrome.png',
+        silent: false,
+        vibrate: [200, 100, 200],
+        timestamp: expect.any(Number),
+      }),
+    );
+    expect(sw.getNotifications).toHaveBeenCalledWith({ tag: 'yakieum-test-notification' });
+    expect(sw.setAppBadge).not.toHaveBeenCalled();
     expect(sameOriginPostMessage).toHaveBeenCalledWith({
       type: 'YAKIEUM_PUSH_RECEIVED',
       payload: expect.objectContaining({
@@ -523,10 +549,192 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
           type: 'TEST_NOTIFICATION',
         }),
       }),
+      meta: {
+        osNotification: {
+          ok: true,
+          error: null,
+          activeCount: 1,
+        },
+      },
     });
     expect(sameOriginSettingsPostMessage).toHaveBeenCalledTimes(1);
     expect(spoofedOriginPostMessage).not.toHaveBeenCalled();
     expect(crossOriginPostMessage).not.toHaveBeenCalled();
+  });
+
+  it('push 이벤트에서 showNotification 실패 텔레메트리(meta.osNotification.ok=false)와 실제 알림 setAppBadge(unreadCount ?? 1)를 처리한다', async () => {
+    const sw = loadServiceWorker();
+    const pushHandler = sw.listeners.get('push');
+    expect(pushHandler).toBeDefined();
+
+    // 1. unreadCount 포함 실제 복약 알림 -> setAppBadge(4) 호출 및 showNotification 실패 캡처
+    sw.showNotification.mockRejectedValueOnce(new Error('OS notification blocked'));
+    const clientPostMessage = vi.fn();
+    sw.matchAllMock.mockResolvedValueOnce([
+      { url: 'https://yakieum.example/', postMessage: clientPostMessage },
+    ]);
+
+    const firstWaits: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: '복약 시간 알림',
+          body: '아침 약 복용 시간입니다.',
+          url: '/profiles/12/intake-logs',
+          tag: 'intake-401',
+          data: {
+            type: 'INTAKE_REMINDER',
+            profileId: 12,
+            intakeLogId: 401,
+            unreadCount: 4,
+          },
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => firstWaits.push(p),
+    });
+
+    await Promise.all(firstWaits);
+    expect(sw.setAppBadge).toHaveBeenNthCalledWith(1, 4);
+    expect(clientPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'YAKIEUM_PUSH_RECEIVED',
+        payload: expect.objectContaining({
+          data: expect.objectContaining({
+            unreadCount: 4,
+          }),
+        }),
+        meta: {
+          osNotification: {
+            ok: false,
+            error: 'Error: OS notification blocked',
+            activeCount: 0,
+          },
+        },
+      }),
+    );
+
+    // 2. unreadCount 미전달 실제 알림 -> 1로 안전 폴백
+    sw.matchAllMock.mockResolvedValueOnce([]);
+    const secondWaits: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: '미복용 케어 알림',
+          body: '어머니님의 아침 약 미복용 알림입니다.',
+          url: '/profiles/12/intake-logs',
+          tag: 'missed-402',
+          data: {
+            type: 'CAREGIVER_MISSED_ALERT',
+            profileId: 12,
+            intakeLogId: 402,
+          },
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => secondWaits.push(p),
+    });
+
+    await Promise.all(secondWaits);
+    expect(sw.setAppBadge).toHaveBeenNthCalledWith(2, 1);
+  });
+
+  it('pushsubscriptionchange 이벤트 수신 시 기존 applicationServerKey로 자동 재구독하고 동일 오리진 창에 YAKIEUM_PUSH_SUBSCRIPTION_CHANGED를 브로드캐스트한다', async () => {
+    const sw = loadServiceWorker();
+    const changeHandler = sw.listeners.get('pushsubscriptionchange');
+    expect(changeHandler).toBeDefined();
+
+    const sameOriginPostMessage = vi.fn();
+    const crossOriginPostMessage = vi.fn();
+    sw.matchAllMock.mockResolvedValueOnce([
+      { url: 'https://yakieum.example/settings', postMessage: sameOriginPostMessage },
+      { url: 'https://other.example/', postMessage: crossOriginPostMessage },
+    ]);
+
+    const appServerKey = new Uint8Array([1, 2, 3, 4]).buffer;
+    const waitPromises: Promise<unknown>[] = [];
+    changeHandler!({
+      oldSubscription: {
+        options: { applicationServerKey: appServerKey },
+      },
+      waitUntil: (p: Promise<unknown>) => waitPromises.push(p),
+    });
+
+    await Promise.all(waitPromises);
+    expect(sw.pushSubscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: appServerKey,
+    });
+    expect(sameOriginPostMessage).toHaveBeenCalledWith({
+      type: 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED',
+      payload: { resubscribed: true },
+    });
+    expect(crossOriginPostMessage).not.toHaveBeenCalled();
+
+    // 재구독 실패 시에도 예외 없이 resubscribed: false 브로드캐스트
+    sw.pushSubscribe.mockRejectedValueOnce(new Error('Permission denied'));
+    const fallbackPostMessage = vi.fn();
+    sw.matchAllMock.mockResolvedValueOnce([
+      { url: 'https://yakieum.example/', postMessage: fallbackPostMessage },
+    ]);
+    const failWaits: Promise<unknown>[] = [];
+    changeHandler!({
+      oldSubscription: null,
+      waitUntil: (p: Promise<unknown>) => failWaits.push(p),
+    });
+
+    await Promise.all(failWaits);
+    expect(fallbackPostMessage).toHaveBeenCalledWith({
+      type: 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED',
+      payload: { resubscribed: false },
+    });
+  });
+
+  it('public/icons/badge-monochrome.png는 96x96 RGBA 투명 배경·순수 흰색 모노크롬 배지 아이콘이다', () => {
+    const badgePath = path.resolve(process.cwd(), 'public/icons/badge-monochrome.png');
+    const buf = fs.readFileSync(badgePath);
+
+    // PNG 시그니처 + IHDR 96x96 8-bit RGBA(colorType 6)
+    expect(Array.from(buf.subarray(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(buf.readUInt32BE(16)).toBe(96);
+    expect(buf.readUInt32BE(20)).toBe(96);
+    expect(buf[24]).toBe(8);
+    expect(buf[25]).toBe(6);
+
+    // IDAT 복호화 후 투명 배경(모서리 alpha=0) 및 순수 흰색 전경 검증
+    let offset = 8;
+    const idatChunks: Buffer[] = [];
+    while (offset < buf.length) {
+      const length = buf.readUInt32BE(offset);
+      const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+      if (type === 'IDAT') {
+        idatChunks.push(buf.subarray(offset + 8, offset + 8 + length));
+      }
+      offset += 12 + length;
+    }
+    const raw = zlib.inflateSync(Buffer.concat(idatChunks));
+    const stride = 1 + 96 * 4;
+    // 모서리 (0,0) 완전 투명
+    expect(raw[4]).toBe(0);
+
+    let whiteOpaquePixels = 0;
+    let nonWhiteVisiblePixels = 0;
+    for (let y = 0; y < 96; y += 1) {
+      for (let x = 0; x < 96; x += 1) {
+        const p = y * stride + 1 + x * 4;
+        const r = raw[p];
+        const g = raw[p + 1];
+        const b = raw[p + 2];
+        const a = raw[p + 3];
+        if (a > 0) {
+          if (r === 255 && g === 255 && b === 255) {
+            whiteOpaquePixels += 1;
+          } else {
+            nonWhiteVisiblePixels += 1;
+          }
+        }
+      }
+    }
+    expect(whiteOpaquePixels).toBeGreaterThan(500);
+    expect(nonWhiteVisiblePixels).toBe(0);
   });
 
   it('TEST_NOTIFICATION 알림 클릭 시 url이 생략되어도 /settings?tab=notifications로 안전하게 이동한다', async () => {
@@ -553,12 +761,13 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(openedUrl.searchParams.get('notificationType')).toBe('TEST_NOTIFICATION');
   });
 
-  it('install·activate 시 yakieum-app-shell-v2에 App Shell을 프리캐싱하고 이전 yakieum-app-shell-v1 및 구 phill-log-* 캐시를 정리한다', async () => {
+  it('install·activate 시 yakieum-app-shell-v3에 App Shell·모노크롬 배지를 프리캐싱하고 이전 v2·v1 및 구 phill-log-* 캐시를 정리한다', async () => {
     const sw = loadServiceWorker();
     sw.cacheStores.set('phill-log-app-shell-v0', new Map());
     sw.cacheStores.set('phill-log-app-shell-v1', new Map());
     sw.cacheStores.set('yakieum-app-shell-v0', new Map());
     sw.cacheStores.set('yakieum-app-shell-v1', new Map());
+    sw.cacheStores.set('yakieum-app-shell-v2', new Map());
     sw.cacheStores.set('third-party-cache', new Map());
 
     const installHandler = sw.listeners.get('install');
@@ -570,12 +779,13 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     installHandler!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
     await Promise.all(installWaits);
 
-    const activeStore = sw.cacheStores.get('yakieum-app-shell-v2');
+    const activeStore = sw.cacheStores.get('yakieum-app-shell-v3');
     expect(activeStore).toBeDefined();
     expect(activeStore!.has('https://yakieum.example/')).toBe(true);
     expect(activeStore!.has('https://yakieum.example/index.html')).toBe(true);
     expect(activeStore!.has('https://yakieum.example/manifest.webmanifest')).toBe(true);
     expect(activeStore!.has('https://yakieum.example/icons/icon-192.png')).toBe(true);
+    expect(activeStore!.has('https://yakieum.example/icons/badge-monochrome.png')).toBe(true);
 
     const activateWaits: Promise<unknown>[] = [];
     activateHandler!({ waitUntil: (p: Promise<unknown>) => activateWaits.push(p) });
@@ -585,7 +795,8 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(sw.cacheStores.has('phill-log-app-shell-v1')).toBe(false);
     expect(sw.cacheStores.has('yakieum-app-shell-v0')).toBe(false);
     expect(sw.cacheStores.has('yakieum-app-shell-v1')).toBe(false);
-    expect(sw.cacheStores.has('yakieum-app-shell-v2')).toBe(true);
+    expect(sw.cacheStores.has('yakieum-app-shell-v2')).toBe(false);
+    expect(sw.cacheStores.has('yakieum-app-shell-v3')).toBe(true);
     expect(sw.cacheStores.has('third-party-cache')).toBe(true);
   });
 
@@ -623,7 +834,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     });
     const firstAsset = await assetPromise!;
     expect(firstAsset.body).toBe('network:https://yakieum.example/assets/index-123.js');
-    expect(sw.cacheStores.get('yakieum-app-shell-v2')!.has('https://yakieum.example/assets/index-123.js')).toBe(true);
+    expect(sw.cacheStores.get('yakieum-app-shell-v3')!.has('https://yakieum.example/assets/index-123.js')).toBe(true);
 
     sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
     let cachedAssetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;

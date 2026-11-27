@@ -1,5 +1,15 @@
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
-import { Bell, CalendarDays, CheckCircle2, ExternalLink, Pill, Settings, WifiOff, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Bell,
+  CalendarDays,
+  CheckCircle2,
+  ExternalLink,
+  Pill,
+  Settings,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -8,6 +18,7 @@ import {
   NotificationDrawer,
 } from '@/components/layout/NotificationDrawer';
 import { ProfileSwitcher } from '@/components/layout/ProfileSwitcher';
+import { syncAppBadge } from '@/lib/app-badge';
 import { useOptionalAuth } from '@/lib/auth';
 import {
   resolveQueueUserScope,
@@ -18,6 +29,7 @@ import {
   resetSnapshotFallbackFlags,
   subscribeSnapshotFallback,
 } from '@/lib/offline-snapshots';
+import * as pushNotifications from '@/lib/push-notifications';
 import { cn } from '@/lib/utils';
 import * as notificationService from '@/services/notification.service';
 import {
@@ -28,11 +40,15 @@ import {
 const OFFLINE_BANNER_MESSAGE =
   '오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다';
 const PUSH_RECEIVED_MESSAGE_TYPE = 'YAKIEUM_PUSH_RECEIVED';
+const PUSH_SUBSCRIPTION_CHANGED_MESSAGE_TYPE = 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED';
+const OS_NOTIFICATION_BLOCKED_WARNING =
+  '기기 OS 상단 알림바 표시에 실패했습니다. 설정 → 알림에서 브라우저·웹앱 알림 허용 상태를 확인해 주세요.';
 
 interface LivePushBannerState {
   title: string;
   body: string;
   targetPath: string;
+  osNotificationWarning: string | null;
 }
 
 interface SwPushReceivedMessage {
@@ -42,6 +58,13 @@ interface SwPushReceivedMessage {
     body?: unknown;
     url?: unknown;
     data?: InAppNotificationPayload | null;
+  } | null;
+  meta?: {
+    osNotification?: {
+      ok?: unknown;
+      error?: unknown;
+      activeCount?: unknown;
+    } | null;
   } | null;
 }
 
@@ -66,8 +89,14 @@ function parseLivePushBanner(message: unknown): LivePushBannerState | null {
     profileId: nestedData?.profileId ?? null,
     payload: nestedData,
   });
+  const osNotification =
+    candidate.meta && typeof candidate.meta === 'object' ? candidate.meta.osNotification : null;
+  const osNotificationWarning =
+    osNotification && typeof osNotification === 'object' && osNotification.ok === false
+      ? OS_NOTIFICATION_BLOCKED_WARNING
+      : null;
 
-  return { title, body, targetPath };
+  return { title, body, targetPath, osNotificationWarning };
 }
 
 function subscribeNetworkOnline(listener: () => void): () => void {
@@ -103,8 +132,16 @@ function NotificationBellControl({ enabled }: { enabled: boolean }) {
     refetchIntervalInBackground: false,
   });
 
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+  const serverUnreadCount = unreadQuery.data?.unreadCount;
+  const unreadCount = serverUnreadCount ?? 0;
   const badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
+
+  useEffect(() => {
+    if (!enabled || typeof serverUnreadCount !== 'number') {
+      return;
+    }
+    void syncAppBadge(serverUnreadCount);
+  }, [enabled, serverUnreadCount]);
 
   return (
     <>
@@ -161,6 +198,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  const isLoggedIn = Boolean(auth?.user);
+  const userPushEnabled = auth?.user?.pushEnabled;
+
   useEffect(() => {
     if (
       typeof navigator === 'undefined' ||
@@ -172,6 +212,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
 
     const handleServiceWorkerMessage = (event: MessageEvent) => {
+      if (
+        event.data &&
+        typeof event.data === 'object' &&
+        (event.data as { type?: unknown }).type === PUSH_SUBSCRIPTION_CHANGED_MESSAGE_TYPE
+      ) {
+        if (isLoggedIn && userPushEnabled !== false) {
+          void pushNotifications.syncExistingPushSubscription({
+            pushEnabled: userPushEnabled,
+          });
+        }
+        return;
+      }
+
       const nextBanner = parseLivePushBanner(event.data);
       if (!nextBanner) {
         return;
@@ -185,7 +238,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
     };
-  }, [queryClient]);
+  }, [isLoggedIn, queryClient, userPushEnabled]);
 
   return (
     <div className="min-h-dvh bg-canvas text-foreground">
@@ -265,6 +318,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {livePushBanner.body && (
                       <p className="text-xs leading-snug break-words sm:text-sm">
                         {livePushBanner.body}
+                      </p>
+                    )}
+                    {livePushBanner.osNotificationWarning && (
+                      <p
+                        data-testid="live-push-os-warning"
+                        className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-warning-border/50 bg-warning-bg px-2.5 py-1.5 text-xs font-semibold text-warning-fg break-words"
+                      >
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 flex-1">
+                          {livePushBanner.osNotificationWarning}
+                        </span>
                       </p>
                     )}
                   </div>

@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { TodayIntakeSection } from '@/components/intake/TodayIntakeSection';
 import { AppShell } from '@/components/layout/AppShell';
+import * as appBadge from '@/lib/app-badge';
 import { AuthProvider } from '@/lib/auth';
 import { resetSnapshotFallbackFlags } from '@/lib/offline-snapshots';
+import * as pushNotifications from '@/lib/push-notifications';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
@@ -375,5 +377,154 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     fireEvent.click(await screen.findByRole('button', { name: '바로 보기' }));
     expect(await screen.findByText('알림 대상 복약 화면')).toBeInTheDocument();
     expect(screen.queryByTestId('live-push-banner')).not.toBeInTheDocument();
+  });
+
+  it('unreadCount 동기화, meta.osNotification.ok=false OS 알림 차단 경고 병기 및 YAKIEUM_PUSH_SUBSCRIPTION_CHANGED 재동기화를 처리한다', async () => {
+    const swListeners = new Set<(event: MessageEvent) => void>();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        addEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+          if (type === 'message') {
+            swListeners.add(listener);
+          }
+        }),
+        removeEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+          if (type === 'message') {
+            swListeners.delete(listener);
+          }
+        }),
+      },
+    });
+
+    const syncBadgeSpy = vi.spyOn(appBadge, 'syncAppBadge').mockResolvedValue(true);
+    const syncPushSpy = vi
+      .spyOn(pushNotifications, 'syncExistingPushSubscription')
+      .mockResolvedValue(null);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValue({
+      accessToken: 'token-p22',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 1,
+      email: 'user@yakieum.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-27T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([]);
+    vi.spyOn(notificationService, 'getNotifications')
+      .mockResolvedValueOnce({
+        unreadCount: 3,
+        notifications: {
+          content: [],
+          page: 0,
+          size: 1,
+          totalElements: 3,
+          totalPages: 3,
+          hasNext: true,
+        },
+      })
+      .mockResolvedValueOnce({
+        unreadCount: 0,
+        notifications: {
+          content: [],
+          page: 0,
+          size: 1,
+          totalElements: 0,
+          totalPages: 0,
+          hasNext: false,
+        },
+      });
+
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <AppShell>
+                      <div>홈 콘텐츠</div>
+                    </AppShell>
+                  }
+                />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('홈 콘텐츠')).toBeInTheDocument();
+
+    // 1. 서버 unreadCount(3)와 앱 아이콘 배지 자동 동기화
+    await waitFor(() => {
+      expect(syncBadgeSpy).toHaveBeenCalledWith(3);
+    });
+
+    // 부트스트랩 직후 호출 횟수 초기화
+    syncPushSpy.mockClear();
+
+    // 2. meta.osNotification.ok === false 수신 시 실시간 배너 내 OS 차단 경고 병기
+    await act(async () => {
+      for (const listener of swListeners) {
+        listener(
+          new MessageEvent('message', {
+            data: {
+              type: 'YAKIEUM_PUSH_RECEIVED',
+              payload: {
+                title: '[약이음] 알림 테스트',
+                body: '테스트 알림입니다.',
+                url: '/settings?tab=notifications',
+                data: { type: 'TEST_NOTIFICATION' },
+              },
+              meta: {
+                osNotification: {
+                  ok: false,
+                  error: 'Permission blocked',
+                  activeCount: 0,
+                },
+              },
+            },
+          }),
+        );
+      }
+    });
+
+    const warning = await screen.findByTestId('live-push-os-warning');
+    expect(warning).toHaveTextContent(/기기 OS 상단 알림바 표시에 실패했습니다/);
+
+    // 3. 쿼리 재조회 후 unreadCount가 0이면 배지 0 동기화
+    await waitFor(() => {
+      expect(syncBadgeSpy).toHaveBeenCalledWith(0);
+    });
+
+    // 4. YAKIEUM_PUSH_SUBSCRIPTION_CHANGED 수신 시 syncExistingPushSubscription 즉시 호출
+    await act(async () => {
+      for (const listener of swListeners) {
+        listener(
+          new MessageEvent('message', {
+            data: {
+              type: 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED',
+              payload: { resubscribed: true },
+            },
+          }),
+        );
+      }
+    });
+
+    await waitFor(() => {
+      expect(syncPushSpy).toHaveBeenCalledWith({ pushEnabled: true });
+    });
   });
 });

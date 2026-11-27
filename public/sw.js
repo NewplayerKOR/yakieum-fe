@@ -1,6 +1,6 @@
 /* global self, fetch */
 
-var APP_SHELL_CACHE = 'yakieum-app-shell-v2';
+var APP_SHELL_CACHE = 'yakieum-app-shell-v3';
 var APP_SHELL_CACHE_PREFIX = 'yakieum-';
 var LEGACY_APP_SHELL_CACHE_PREFIX = 'phill-log-';
 var APP_SHELL_PRECACHE_URLS = [
@@ -11,6 +11,7 @@ var APP_SHELL_PRECACHE_URLS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-512-maskable.png',
+  '/icons/badge-monochrome.png',
 ];
 
 function isApiPath(pathname) {
@@ -142,6 +143,19 @@ function handleNavigationFetch(request, url) {
   });
 }
 
+function normalizePositiveInt(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === 'string' && /^[1-9]\d*$/.test(value.trim())) {
+    var parsed = Number(value.trim());
+    if (Number.isInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
 function normalizePositiveIntArray(value) {
   if (!Array.isArray(value)) {
     return [];
@@ -221,6 +235,7 @@ function parseWebPushPayload(pushData) {
           typeof nestedData.daysRemaining === 'number' && Number.isFinite(nestedData.daysRemaining)
             ? nestedData.daysRemaining
             : null,
+        unreadCount: normalizePositiveInt(nestedData.unreadCount),
       },
     };
   } catch {
@@ -404,7 +419,23 @@ function isSameOriginClient(client, origin) {
   }
 }
 
-function broadcastPushToClients(payload) {
+function formatErrorMessage(error) {
+  if (!error) {
+    return 'OS 알림 표시에 실패했습니다.';
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  if (typeof error.name === 'string' && typeof error.message === 'string' && error.message) {
+    return error.name + ': ' + error.message;
+  }
+  if (typeof error.message === 'string' && error.message) {
+    return error.message;
+  }
+  return String(error);
+}
+
+function broadcastMessageToClients(message) {
   if (!self.clients || typeof self.clients.matchAll !== 'function') {
     return Promise.resolve();
   }
@@ -416,10 +447,7 @@ function broadcastPushToClients(payload) {
         var client = clientList[i];
         if (typeof client.postMessage === 'function' && isSameOriginClient(client, origin)) {
           try {
-            client.postMessage({
-              type: 'YAKIEUM_PUSH_RECEIVED',
-              payload: payload,
-            });
+            client.postMessage(message);
           } catch {
             // 닫히는 중인 클라이언트 창 postMessage 오류 무시
           }
@@ -431,21 +459,151 @@ function broadcastPushToClients(payload) {
     });
 }
 
+function displayOsNotification(payload) {
+  if (!self.registration || typeof self.registration.showNotification !== 'function') {
+    return Promise.resolve({
+      ok: false,
+      error: 'showNotification API unavailable',
+      activeCount: 0,
+    });
+  }
+
+  var options = {
+    body: payload.body,
+    tag: payload.tag,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-monochrome.png',
+    renotify: true,
+    silent: false,
+    vibrate: [200, 100, 200],
+    timestamp: Date.now(),
+    data: payload.data,
+  };
+
+  try {
+    return Promise.resolve(self.registration.showNotification(payload.title, options))
+      .then(function () {
+        if (typeof self.registration.getNotifications !== 'function') {
+          return { ok: true, error: null, activeCount: null };
+        }
+        return Promise.resolve(self.registration.getNotifications({ tag: payload.tag }))
+          .then(function (list) {
+            return {
+              ok: true,
+              error: null,
+              activeCount: Array.isArray(list) ? list.length : null,
+            };
+          })
+          .catch(function () {
+            return { ok: true, error: null, activeCount: null };
+          });
+      })
+      .catch(function (error) {
+        return {
+          ok: false,
+          error: formatErrorMessage(error),
+          activeCount: 0,
+        };
+      });
+  } catch (error) {
+    return Promise.resolve({
+      ok: false,
+      error: formatErrorMessage(error),
+      activeCount: 0,
+    });
+  }
+}
+
+function updateAppBadgeFromPush(payload) {
+  var type = payload && payload.data ? payload.data.type : null;
+  if (type === 'TEST_NOTIFICATION') {
+    return Promise.resolve();
+  }
+  if (!self.navigator || typeof self.navigator.setAppBadge !== 'function') {
+    return Promise.resolve();
+  }
+  var badgeCount =
+    payload &&
+    payload.data &&
+    typeof payload.data.unreadCount === 'number' &&
+    Number.isInteger(payload.data.unreadCount) &&
+    payload.data.unreadCount > 0
+      ? payload.data.unreadCount
+      : 1;
+  try {
+    return Promise.resolve(self.navigator.setAppBadge(badgeCount)).catch(function () {
+      // Badging API 미지원 또는 권한 제한 환경 오류 무시
+    });
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 self.addEventListener('push', function (event) {
   var payload = parseWebPushPayload(event.data);
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(payload.title, {
-        body: payload.body,
-        tag: payload.tag,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
-        renotify: true,
-        data: payload.data,
+      displayOsNotification(payload).then(function (osNotification) {
+        return broadcastMessageToClients({
+          type: 'YAKIEUM_PUSH_RECEIVED',
+          payload: payload,
+          meta: {
+            osNotification: osNotification,
+          },
+        });
       }),
-      broadcastPushToClients(payload),
+      updateAppBadgeFromPush(payload),
     ]),
   );
+});
+
+self.addEventListener('pushsubscriptionchange', function (event) {
+  var resubscribeTask;
+  if (event && event.newSubscription) {
+    resubscribeTask = Promise.resolve(true);
+  } else if (
+    self.registration &&
+    self.registration.pushManager &&
+    typeof self.registration.pushManager.subscribe === 'function'
+  ) {
+    var oldKey =
+      event &&
+      event.oldSubscription &&
+      event.oldSubscription.options &&
+      event.oldSubscription.options.applicationServerKey
+        ? event.oldSubscription.options.applicationServerKey
+        : null;
+    var subscribeOptions = { userVisibleOnly: true };
+    if (oldKey) {
+      subscribeOptions.applicationServerKey = oldKey;
+    }
+    try {
+      resubscribeTask = Promise.resolve(self.registration.pushManager.subscribe(subscribeOptions))
+        .then(function (nextSubscription) {
+          return Boolean(nextSubscription);
+        })
+        .catch(function () {
+          return false;
+        });
+    } catch {
+      resubscribeTask = Promise.resolve(false);
+    }
+  } else {
+    resubscribeTask = Promise.resolve(false);
+  }
+
+  var finalize = resubscribeTask.then(function (resubscribed) {
+    return broadcastMessageToClients({
+      type: 'YAKIEUM_PUSH_SUBSCRIPTION_CHANGED',
+      payload: {
+        resubscribed: resubscribed,
+      },
+    });
+  });
+
+  if (event && typeof event.waitUntil === 'function') {
+    event.waitUntil(finalize);
+  }
 });
 
 self.addEventListener('notificationclick', function (event) {
@@ -457,7 +615,7 @@ self.addEventListener('notificationclick', function (event) {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (var i = 0; i < clientList.length; i += 1) {
         var client = clientList[i];
-        if (!client.url || !client.url.startsWith(self.location.origin)) {
+        if (!isSameOriginClient(client, self.location.origin)) {
           continue;
         }
         if (typeof client.navigate === 'function') {

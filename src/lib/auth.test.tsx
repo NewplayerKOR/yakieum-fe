@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as appBadge from '@/lib/app-badge';
 import {
   ACTIVE_PROFILE_STORAGE_KEY,
   AuthProvider,
@@ -592,5 +593,41 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
       expect(screen.getByTestId('auth-state')).toHaveTextContent('true');
     });
     expect(syncSpy).not.toHaveBeenCalled();
+  });
+
+  it('세션 만료(notifyAuthExpired) 및 로그아웃(clearSession) 시 앱 아이콘 배지를 초기화한다', async () => {
+    const clearBadgeSpy = vi.spyOn(appBadge, 'clearAppBadge').mockResolvedValue(true);
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'token-badge-1',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce(savedUser);
+    vi.spyOn(authService, 'logout').mockResolvedValueOnce(undefined);
+
+    render(
+      <AuthProvider>
+        <OfflineSessionProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-state')).toHaveTextContent('true');
+    });
+
+    clearBadgeSpy.mockClear();
+
+    // 1. 명시적 로그아웃 -> clearSession -> clearAppBadge 호출
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-state')).toHaveTextContent('false');
+    });
+    expect(clearBadgeSpy).toHaveBeenCalledTimes(1);
+
+    // 2. 세션 만료 콜백 -> clearSession -> clearAppBadge 호출
+    act(() => {
+      notifyAuthExpired();
+    });
+    expect(clearBadgeSpy).toHaveBeenCalledTimes(2);
   });
 });

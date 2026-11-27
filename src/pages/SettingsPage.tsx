@@ -5,6 +5,7 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  ChevronDown,
   Download,
   Eye,
   EyeOff,
@@ -13,6 +14,7 @@ import {
   Monitor,
   Send,
   Shield,
+  Smartphone,
   Trash2,
   Users,
   type LucideIcon,
@@ -36,6 +38,10 @@ import {
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
 import * as pushNotifications from '@/lib/push-notifications';
+import type {
+  PushDiagnosticsSnapshot,
+  PushPlatformHint,
+} from '@/lib/push-notifications';
 import { usePwaInstall } from '@/lib/pwa';
 import * as notificationService from '@/services/notification.service';
 import type { NotificationTestResponse } from '@/services/notification.service';
@@ -125,6 +131,26 @@ interface DeleteAccountFormValues {
   agreed: boolean;
 }
 
+const PUSH_PLATFORM_LABELS: Record<PushPlatformHint, string> = {
+  'android-samsung': 'Android · 삼성 인터넷',
+  'android-chrome': 'Android · Chrome',
+  'ios-safari': 'iOS Safari',
+  desktop: 'PC 브라우저',
+};
+
+function formatPermissionBadgeLabel(permission: NotificationPermission | 'unsupported'): string {
+  if (permission === 'granted') {
+    return '권한: 허용';
+  }
+  if (permission === 'denied') {
+    return '권한: 차단됨';
+  }
+  if (permission === 'default') {
+    return '권한: 미요청';
+  }
+  return '권한: 미지원';
+}
+
 function formatTestNotificationFeedback(result: NotificationTestResponse): {
   type: 'success' | 'warning' | 'error';
   text: string;
@@ -203,9 +229,11 @@ export function SettingsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [pushEnv, setPushEnv] = useState(() => pushNotifications.getPushEnvironmentStatus());
+  const [pushDiagnostics, setPushDiagnostics] = useState<PushDiagnosticsSnapshot | null>(null);
   const [hasDevicePush, setHasDevicePush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [testPushBusy, setTestPushBusy] = useState(false);
+  const [localOsTestBusy, setLocalOsTestBusy] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<{
     type: 'success' | 'error';
@@ -215,14 +243,26 @@ export function SettingsPage() {
     type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
+  const [localOsTestFeedback, setLocalOsTestFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [guideOpenOverride, setGuideOpenOverride] = useState<{
+    android?: boolean;
+    ios?: boolean;
+  }>({});
 
   useEffect(() => {
     let cancelled = false;
     async function checkSubscription() {
-      const sub = await pushNotifications.getActivePushSubscription();
+      const [sub, diagnostics] = await Promise.all([
+        pushNotifications.getActivePushSubscription(),
+        pushNotifications.getPushDiagnostics(),
+      ]);
       if (!cancelled) {
         setHasDevicePush(Boolean(sub));
         setPushEnv(pushNotifications.getPushEnvironmentStatus());
+        setPushDiagnostics(diagnostics);
       }
     }
     void checkSubscription();
@@ -319,12 +359,14 @@ export function SettingsPage() {
       await pushNotifications.subscribeWebPush();
       setHasDevicePush(true);
       setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      setPushDiagnostics(await pushNotifications.getPushDiagnostics());
       setPushMessage({
         type: 'success',
         text: '이 기기에서 복약 알림 및 보호자 케어 알림 받기를 활성화했습니다.',
       });
     } catch (error) {
       setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      setPushDiagnostics(await pushNotifications.getPushDiagnostics());
       setPushMessage({
         type: 'error',
         text: getOfflineWriteErrorMessage(
@@ -350,6 +392,7 @@ export function SettingsPage() {
     try {
       await pushNotifications.unsubscribeWebPush();
       setHasDevicePush(false);
+      setPushDiagnostics(await pushNotifications.getPushDiagnostics());
       setPushMessage({
         type: 'success',
         text: '이 기기의 알림 받기를 해제했습니다.',
@@ -396,6 +439,32 @@ export function SettingsPage() {
       setTestPushBusy(false);
     }
   };
+
+  const handleLocalOsNotificationTest = async () => {
+    setLocalOsTestFeedback(null);
+    setLocalOsTestBusy(true);
+    try {
+      const result = await pushNotifications.sendLocalOsNotificationTest();
+      setLocalOsTestFeedback({
+        type: result.ok ? 'success' : 'error',
+        text: result.message,
+      });
+      setPushEnv(pushNotifications.getPushEnvironmentStatus());
+      setPushDiagnostics(await pushNotifications.getPushDiagnostics());
+    } finally {
+      setLocalOsTestBusy(false);
+    }
+  };
+
+  const canRunLocalOsTest =
+    (pushEnv.supported || pushEnv.issue === 'missing-vapid-key') &&
+    pushEnv.permission !== 'denied';
+  const isAndroidPlatform =
+    pushDiagnostics?.platformHint === 'android-samsung' ||
+    pushDiagnostics?.platformHint === 'android-chrome';
+  const isIosPlatform = pushDiagnostics?.platformHint === 'ios-safari';
+  const androidGuideOpen = guideOpenOverride.android ?? isAndroidPlatform;
+  const iosGuideOpen = guideOpenOverride.ios ?? isIosPlatform;
 
   const {
     register: registerPassword,
@@ -817,58 +886,158 @@ export function SettingsPage() {
                 </div>
               )}
 
+              {pushDiagnostics && (
+                <div
+                  data-testid="push-diagnostics-summary"
+                  className="space-y-2 rounded-xl border border-border-subtle bg-subtle/50 px-3.5 py-3"
+                >
+                  <p className="text-xs font-semibold text-foreground">현재 기기 알림 환경 진단</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" className="text-xs">
+                      {PUSH_PLATFORM_LABELS[pushDiagnostics.platformHint]}
+                    </Badge>
+                    <Badge
+                      variant={pushDiagnostics.isStandalone ? 'taken' : 'pending'}
+                      className="text-xs"
+                    >
+                      {pushDiagnostics.isStandalone ? '홈 화면 앱(PWA)' : '브라우저 탭'}
+                    </Badge>
+                    <Badge
+                      variant={
+                        pushDiagnostics.permission === 'granted'
+                          ? 'taken'
+                          : pushDiagnostics.permission === 'denied'
+                            ? 'missed'
+                            : pushDiagnostics.permission === 'default'
+                              ? 'pending'
+                              : 'skipped'
+                      }
+                      className="text-xs"
+                    >
+                      {formatPermissionBadgeLabel(pushDiagnostics.permission)}
+                    </Badge>
+                    <Badge
+                      variant={
+                        pushDiagnostics.hasSubscription && pushDiagnostics.subscriptionEndpointHost
+                          ? 'outline'
+                          : 'skipped'
+                      }
+                      className="min-w-0 text-xs"
+                    >
+                      {pushDiagnostics.hasSubscription && pushDiagnostics.subscriptionEndpointHost ? (
+                        <>
+                          <span>푸시 서버:</span>
+                          <code className="wrap-anywhere font-mono text-[11px]">
+                            {pushDiagnostics.subscriptionEndpointHost}
+                          </code>
+                        </>
+                      ) : (
+                        '구독: 미등록'
+                      )}
+                    </Badge>
+                    <Badge
+                      variant={pushDiagnostics.appBadgeSupported ? 'info' : 'skipped'}
+                      className="text-xs"
+                    >
+                      {pushDiagnostics.appBadgeSupported
+                        ? '아이콘 배지: 지원'
+                        : '아이콘 배지: 미지원'}
+                    </Badge>
+                  </div>
+                </div>
+              )}
+
               {!pushEnv.supported ? (
-                <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground">
-                  {pushEnv.message}
-                </p>
+                <div className="space-y-3">
+                  <p className="rounded-xl border border-border-subtle bg-subtle px-4 py-3 text-sm text-muted-foreground break-words">
+                    {pushEnv.message}
+                  </p>
+                  {canRunLocalOsTest && (
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={localOsTestBusy}
+                        aria-busy={localOsTestBusy}
+                        className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                        onClick={() => void handleLocalOsNotificationTest()}
+                      >
+                        <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          {localOsTestBusy ? 'OS 알림창 점검 중...' : '이 기기 OS 알림창 직접 점검'}
+                        </span>
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ) : pushEnv.permission === 'denied' ? (
                 <div
                   role="alert"
-                  className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm text-missed-fg"
+                  className="rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm text-missed-fg break-words"
                 >
                   브라우저 알림 권한이 차단되어 있습니다. 주소창 왼쪽 사이트 설정에서 알림 권한을
                   &lsquo;허용&rsquo;으로 변경한 뒤 새로고침해 주세요.
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  {!hasDevicePush ? (
-                    <Button
-                      type="button"
-                      disabled={pushBusy || me?.pushEnabled === false}
-                      aria-busy={pushBusy}
-                      onClick={() => void handleSubscribePush()}
-                    >
-                      <Bell className="h-4 w-4" aria-hidden="true" />
-                      {pushBusy ? '설정 중...' : '이 기기 알림 켜기'}
-                    </Button>
-                  ) : (
-                    <>
+                <div className="space-y-2.5">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                    {!hasDevicePush ? (
                       <Button
                         type="button"
-                        variant="secondary"
-                        disabled={pushBusy || testPushBusy || me?.pushEnabled === false}
-                        aria-busy={testPushBusy}
-                        onClick={() => void handleSendTestPush()}
+                        disabled={pushBusy || localOsTestBusy || me?.pushEnabled === false}
+                        aria-busy={pushBusy}
+                        className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                        onClick={() => void handleSubscribePush()}
                       >
-                        <Send className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
-                        {testPushBusy ? '테스트 알림 발송 중...' : '테스트 알림 보내기'}
+                        <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{pushBusy ? '설정 중...' : '이 기기 알림 켜기'}</span>
                       </Button>
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={pushBusy || testPushBusy || me?.pushEnabled === false}
+                          aria-busy={testPushBusy}
+                          className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                          onClick={() => void handleSendTestPush()}
+                        >
+                          <Send className="h-4 w-4 shrink-0 text-icon-on-sage" aria-hidden="true" />
+                          <span>{testPushBusy ? '테스트 알림 발송 중...' : '테스트 알림 보내기'}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={pushBusy || testPushBusy}
+                          aria-busy={pushBusy}
+                          className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                          onClick={() => void handleUnsubscribePush()}
+                        >
+                          <BellOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{pushBusy ? '해제 중...' : '이 기기 알림 끄기'}</span>
+                        </Button>
+                      </>
+                    )}
+                    {canRunLocalOsTest && (
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={pushBusy || testPushBusy}
-                        aria-busy={pushBusy}
-                        onClick={() => void handleUnsubscribePush()}
+                        disabled={pushBusy || localOsTestBusy}
+                        aria-busy={localOsTestBusy}
+                        className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                        onClick={() => void handleLocalOsNotificationTest()}
                       >
-                        <BellOff className="h-4 w-4" aria-hidden="true" />
-                        {pushBusy ? '해제 중...' : '이 기기 알림 끄기'}
+                        <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          {localOsTestBusy ? 'OS 알림창 점검 중...' : '이 기기 OS 알림창 직접 점검'}
+                        </span>
                       </Button>
-                    </>
-                  )}
+                    )}
+                  </div>
                   {me?.pushEnabled === false && !hasDevicePush && (
-                    <span className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground break-words">
                       상단 &lsquo;전체 복약·케어 알림 수신&rsquo;을 켜면 이 기기에서 알림을 켤 수 있습니다.
-                    </span>
+                    </p>
                   )}
                 </div>
               )}
@@ -893,16 +1062,37 @@ export function SettingsPage() {
                 </div>
               )}
 
-              <div className="space-y-1.5 rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3 text-xs text-muted-foreground">
-                <p className="font-semibold text-foreground">기기별 알림 수신 안내</p>
+              {localOsTestFeedback && (
+                <div
+                  data-testid="local-os-test-feedback"
+                  role={localOsTestFeedback.type === 'error' ? 'alert' : 'status'}
+                  className={
+                    localOsTestFeedback.type === 'success'
+                      ? 'flex items-start gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+                      : 'flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+                  }
+                >
+                  {localOsTestFeedback.type === 'success' ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">{localOsTestFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3.5 text-xs text-muted-foreground">
+                <p className="text-sm font-semibold text-foreground">기기별 알림 수신 안내</p>
                 <ul className="list-disc space-y-1 pl-4 break-words">
                   <li>
-                    <span className="font-semibold text-foreground">iOS Safari</span>에서는 공유
-                    버튼 → &lsquo;홈 화면에 추가&rsquo;로 설치한 앱을 실행해야 기기 알림을 받을 수
-                    있습니다.
+                    상단 알림바에 알림이 보이지 않으면 먼저{' '}
+                    <span className="font-semibold text-foreground">
+                      &lsquo;이 기기 OS 알림창 직접 점검&rsquo;
+                    </span>
+                    으로 서버 없이 기기 알림 표시 기능부터 분리 확인할 수 있습니다.
                   </li>
                   <li>
-                    알림이 보이지 않으면 기기의{' '}
+                    기기의{' '}
                     <span className="font-semibold text-foreground">방해 금지 모드(집중 모드)</span>
                     와 OS 설정의 브라우저 알림 허용 상태를 확인해 주세요.
                   </li>
@@ -911,6 +1101,93 @@ export function SettingsPage() {
                     후 다시 켜서 재연결해 주세요.
                   </li>
                 </ul>
+
+                <div className="space-y-2 pt-1">
+                  <details
+                    className="settings-guide-accordion rounded-xl border border-border-subtle bg-surface"
+                    open={androidGuideOpen}
+                    onToggle={(event) => {
+                      const nextOpen = event.currentTarget.open;
+                      setGuideOpenOverride((prev) =>
+                        prev.android === nextOpen ? prev : { ...prev, android: nextOpen },
+                      );
+                    }}
+                  >
+                    <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm">
+                      <ChevronDown
+                        className="settings-guide-chevron h-4 w-4 shrink-0 text-icon-muted"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 break-words">
+                        Android · 갤럭시 (One UI / 삼성 인터넷 · Chrome) 설정 단계
+                      </span>
+                    </summary>
+                    <ol className="list-decimal space-y-1.5 border-t border-border-subtle px-4 py-3 pl-8 text-xs leading-relaxed text-muted-foreground break-words">
+                      <li>
+                        <span className="font-semibold text-foreground">
+                          One UI 알림 카테고리(사이트) 팝업 허용
+                        </span>
+                        : 기기 설정 → 애플리케이션 → 사용 중인 브라우저(Chrome 또는 삼성 인터넷) →
+                        알림 → 알림 카테고리 → 사이트(Sites)에서 알림 허용과{' '}
+                        <span className="font-semibold text-foreground">팝업으로 표시</span>를 켜
+                        주세요.
+                      </li>
+                      <li>
+                        <span className="font-semibold text-foreground">
+                          배터리 제한 없음 · 절전 예외 앱 등록
+                        </span>
+                        : 앱을 닫아도 정시 복약 알림을 받으려면 기기 설정 → 애플리케이션 →
+                        브라우저/약이음 → 배터리에서{' '}
+                        <span className="font-semibold text-foreground">배터리 제한 없음</span>을
+                        선택하고, 배터리 → 백그라운드 사용 제한 →{' '}
+                        <span className="font-semibold text-foreground">절전 예외 앱</span>에
+                        추가해 주세요.
+                      </li>
+                      <li>
+                        <span className="font-semibold text-foreground">
+                          Android Chrome 앱 설치 권장
+                        </span>
+                        : 삼성 인터넷 웹앱에서 상단 알림바나 앱 아이콘 배지가 제한될 경우{' '}
+                        <span className="font-semibold text-foreground">Android Chrome</span>으로
+                        약이음을 열어 메뉴(⋮) → &lsquo;앱 설치&rsquo;로 설치한 뒤 알림을 켜는 것을
+                        권장합니다.
+                      </li>
+                    </ol>
+                  </details>
+
+                  <details
+                    className="settings-guide-accordion rounded-xl border border-border-subtle bg-surface"
+                    open={iosGuideOpen}
+                    onToggle={(event) => {
+                      const nextOpen = event.currentTarget.open;
+                      setGuideOpenOverride((prev) =>
+                        prev.ios === nextOpen ? prev : { ...prev, ios: nextOpen },
+                      );
+                    }}
+                  >
+                    <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm">
+                      <ChevronDown
+                        className="settings-guide-chevron h-4 w-4 shrink-0 text-icon-muted"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 break-words">
+                        iOS Safari (iPhone · iPad) 설정 단계
+                      </span>
+                    </summary>
+                    <ol className="list-decimal space-y-1.5 border-t border-border-subtle px-4 py-3 pl-8 text-xs leading-relaxed text-muted-foreground break-words">
+                      <li>
+                        <span className="font-semibold text-foreground">홈 화면 앱 설치</span>: iOS
+                        Safari 하단 공유 버튼 → &lsquo;홈 화면에 추가&rsquo;로 설치한 약이음 앱을
+                        직접 실행해야 기기 알림을 받을 수 있습니다.
+                      </li>
+                      <li>
+                        <span className="font-semibold text-foreground">iOS 알림 · 배지 허용</span>:
+                        기기 설정 → 알림 → 약이음에서 알림 허용, 배너 스타일, 배지 표시가 켜져
+                        있는지 확인해 주세요.
+                      </li>
+                    </ol>
+                  </details>
+                </div>
               </div>
             </CardContent>
           </Card>

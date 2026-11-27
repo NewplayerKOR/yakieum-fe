@@ -584,4 +584,76 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
 
     expect(testPushSpy).toHaveBeenCalledTimes(4);
   });
+
+  it('현재 기기 푸시 진단 요약 배지(토큰·경로 비노출), 오프라인 [이 기기 OS 알림창 직접 점검] 및 Android One UI·iOS 단계 안내를 렌더링한다', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.spyOn(pushNotifications, 'getPushEnvironmentStatus').mockReturnValue({
+      supported: true,
+      issue: 'supported',
+      permission: 'granted',
+      message: null,
+    });
+    vi.spyOn(pushNotifications, 'getActivePushSubscription').mockResolvedValue({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/SECRET_TOKEN_SHOULD_NOT_RENDER',
+    } as PushSubscription);
+    vi.spyOn(pushNotifications, 'getPushDiagnostics').mockResolvedValue({
+      platformHint: 'android-samsung',
+      isStandalone: true,
+      permission: 'granted',
+      serviceWorkerActive: true,
+      hasSubscription: true,
+      subscriptionEndpointHost: 'fcm.googleapis.com',
+      appBadgeSupported: true,
+    });
+    const localTestSpy = vi
+      .spyOn(pushNotifications, 'sendLocalOsNotificationTest')
+      .mockResolvedValueOnce({
+        ok: true,
+        permission: 'granted',
+        activeCount: 1,
+        message: '기기 로컬 OS 알림창을 호출했습니다 (활성 알림 1건 확인).',
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        permission: 'granted',
+        activeCount: 0,
+        message: '기기 OS 알림창 표시에 실패했습니다.',
+      });
+
+    const { container } = renderSettings('/settings?tab=notifications');
+
+    // 1. 기기 푸시 진단 요약 배지 및 민감 토큰/경로 비노출 검증
+    const diagnosticsBox = await screen.findByTestId('push-diagnostics-summary');
+    expect(diagnosticsBox).toHaveTextContent('Android · 삼성 인터넷');
+    expect(diagnosticsBox).toHaveTextContent('홈 화면 앱(PWA)');
+    expect(diagnosticsBox).toHaveTextContent('권한: 허용');
+    expect(diagnosticsBox).toHaveTextContent('fcm.googleapis.com');
+    expect(diagnosticsBox).toHaveTextContent('아이콘 배지: 지원');
+    expect(container.textContent).not.toContain('SECRET_TOKEN_SHOULD_NOT_RENDER');
+    expect(container.textContent).not.toContain('/fcm/send');
+
+    // 2. Android One UI · Chrome 및 iOS Safari 단계 안내 확인 (summary 내 heading 없음)
+    expect(screen.getByText(/One UI 알림 카테고리\(사이트\) 팝업 허용/)).toBeInTheDocument();
+    expect(screen.getByText(/배터리 제한 없음 · 절전 예외 앱 등록/)).toBeInTheDocument();
+    expect(screen.getByText(/Android Chrome 앱 설치 권장/)).toBeInTheDocument();
+    expect(screen.getByText(/홈 화면에 추가/)).toBeInTheDocument();
+    for (const summary of container.querySelectorAll('.settings-guide-accordion > summary')) {
+      expect(summary.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
+    }
+
+    // 3. 오프라인 상태에서도 [이 기기 OS 알림창 직접 점검] 실행 허용 및 성공/실패 피드백
+    const localOsBtn = await screen.findByRole('button', { name: '이 기기 OS 알림창 직접 점검' });
+    expect(localOsBtn).toHaveClass('min-h-12');
+
+    fireEvent.click(localOsBtn);
+    expect(await screen.findByTestId('local-os-test-feedback')).toHaveTextContent(
+      '기기 로컬 OS 알림창을 호출했습니다 (활성 알림 1건 확인).',
+    );
+
+    fireEvent.click(localOsBtn);
+    expect(await screen.findByTestId('local-os-test-feedback')).toHaveTextContent(
+      '기기 OS 알림창 표시에 실패했습니다.',
+    );
+    expect(localTestSpy).toHaveBeenCalledTimes(2);
+  });
 });

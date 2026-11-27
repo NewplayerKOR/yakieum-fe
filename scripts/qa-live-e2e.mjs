@@ -1939,6 +1939,256 @@ async function main() {
     },
   );
 
+  // 34. [Phase 19] Web Push 테스트 알림 즉시 진단(POST /v1/notifications/test) 및 sw.js v2 YAKIEUM_PUSH_RECEIVED 브로드캐스트 검증
+  const testPushUnauth = await requestApi('POST', '/v1/notifications/test');
+  const testPushOk = await requestApi('POST', '/v1/notifications/test', {
+    token: ownerToken,
+  });
+  const testPushData = testPushOk.json?.data;
+
+  // sw.js VM 실행으로 APP_SHELL_CACHE v2, TEST_NOTIFICATION 경로 및 동일 오리진 postMessage 브로드캐스트 검증
+  const swEventHandlers = {};
+  const swPostedMessages = [];
+  const swShownNotifications = [];
+  const swBroadcastCtx = {
+    self: {
+      location: { origin: 'http://localhost:5173' },
+      skipWaiting: () => {},
+      clients: {
+        claim: async () => {},
+        matchAll: async () => [
+          {
+            url: 'http://localhost:5173/settings?tab=notifications',
+            postMessage: (msg) => swPostedMessages.push({ target: 'same-origin', msg }),
+          },
+          {
+            url: 'https://evil.example.com/',
+            postMessage: (msg) => swPostedMessages.push({ target: 'cross-origin', msg }),
+          },
+        ],
+        openWindow: async () => {},
+      },
+      registration: {
+        showNotification: async (title, opts) => {
+          swShownNotifications.push({ title, opts });
+        },
+      },
+      addEventListener: (name, fn) => {
+        swEventHandlers[name] = fn;
+      },
+    },
+    URL,
+  };
+  vm.runInNewContext(swCode, swBroadcastCtx);
+  let swPushWaitPromise = Promise.resolve();
+  swEventHandlers.push?.({
+    data: {
+      json: () => ({
+        title: '[약이음] 알림 테스트',
+        body: '이 기기에서 약이음 복약 알림을 정상적으로 수신할 수 있습니다.',
+        url: '/settings?tab=notifications',
+        tag: 'yakieum-test-notification',
+        data: { type: 'TEST_NOTIFICATION' },
+      }),
+    },
+    waitUntil: (p) => {
+      swPushWaitPromise = p;
+    },
+  });
+  await swPushWaitPromise;
+  const testPushTargetUrl = new URL(
+    swBroadcastCtx.resolveNotificationTargetUrl(
+      { type: 'TEST_NOTIFICATION' },
+      'http://localhost:5173',
+    ),
+  );
+
+  record(
+    '38. [Phase 19] POST /v1/notifications/test 진단 계약 및 sw.js v2 YAKIEUM_PUSH_RECEIVED 동일 오리진 브로드캐스트 검증',
+    testPushUnauth.status === 401 &&
+      testPushOk.status === 200 &&
+      typeof testPushData?.vapidEnabled === 'boolean' &&
+      typeof testPushData?.pushEnabled === 'boolean' &&
+      typeof testPushData?.quietHoursActive === 'boolean' &&
+      typeof testPushData?.activeSubscriptionCount === 'number' &&
+      typeof testPushData?.sentCount === 'number' &&
+      typeof testPushData?.failedCount === 'number' &&
+      typeof testPushData?.goneCount === 'number' &&
+      swCode.includes("'yakieum-app-shell-v2'") &&
+      swShownNotifications.length === 1 &&
+      swPostedMessages.length === 1 &&
+      swPostedMessages[0]?.target === 'same-origin' &&
+      swPostedMessages[0]?.msg?.type === 'YAKIEUM_PUSH_RECEIVED' &&
+      testPushTargetUrl.pathname === '/settings' &&
+      testPushTargetUrl.searchParams.get('tab') === 'notifications' &&
+      testPushTargetUrl.searchParams.get('notificationType') === 'TEST_NOTIFICATION',
+    {
+      unauthStatus: testPushUnauth.status,
+      testPushStatus: testPushOk.status,
+      testPushData,
+      swPostedCount: swPostedMessages.length,
+      testPushUrl: testPushTargetUrl.pathname + testPushTargetUrl.search,
+    },
+  );
+
+  // 35. [Phase 20] 프로필 아바타 이미지 업로드·교체·삭제(POST/DELETE /v1/profiles/{profileId}/image) 권한·MIME·전파 검증
+  const viewerAvatarForm = new FormData();
+  viewerAvatarForm.append('file', new Blob([png1x1Bytes], { type: 'image/png' }), 'viewer.png');
+  const viewerAvatarRes = await fetch(`${BASE_URL}/v1/profiles/${seniorProfileId}/image`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${viewerToken}` },
+    body: viewerAvatarForm,
+  });
+  const viewerAvatarJson = await viewerAvatarRes.json().catch(() => null);
+
+  const invalidAvatarForm = new FormData();
+  invalidAvatarForm.append('file', new Blob(['not-an-image'], { type: 'text/plain' }), 'bad.txt');
+  const invalidAvatarRes = await fetch(`${BASE_URL}/v1/profiles/${seniorProfileId}/image`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: invalidAvatarForm,
+  });
+  const invalidAvatarJson = await invalidAvatarRes.json().catch(() => null);
+
+  const validAvatarForm = new FormData();
+  validAvatarForm.append('file', new Blob([png1x1Bytes], { type: 'image/png' }), 'avatar1.png');
+  const uploadAvatarRes = await fetch(`${BASE_URL}/v1/profiles/${seniorProfileId}/image`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: validAvatarForm,
+  });
+  const uploadAvatarJson = await uploadAvatarRes.json().catch(() => null);
+  const uploadedAvatarUrl = uploadAvatarJson?.data?.profileImageUrl ?? null;
+
+  let avatarReplaceUrl = null;
+  let avatarInListMatches = false;
+  let avatarInDashMatches = false;
+  let deleteAvatarRes = null;
+  let deleteAvatarIdempotentRes = null;
+  if (uploadAvatarRes.status === 200 && uploadedAvatarUrl) {
+    const replaceAvatarForm = new FormData();
+    replaceAvatarForm.append('file', new Blob([png1x1Bytes], { type: 'image/png' }), 'avatar2.png');
+    const replaceAvatarRes = await fetch(`${BASE_URL}/v1/profiles/${seniorProfileId}/image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      body: replaceAvatarForm,
+    });
+    const replaceAvatarJson = await replaceAvatarRes.json().catch(() => null);
+    avatarReplaceUrl = replaceAvatarJson?.data?.profileImageUrl ?? null;
+
+    const profilesAfterAvatar = await requestApi('GET', '/v1/profiles', { token: ownerToken });
+    const dashAfterAvatar = await requestApi('GET', `/v1/dashboard/today?date=${today}`, {
+      token: ownerToken,
+    });
+    const listSenior = (profilesAfterAvatar.json?.data ?? []).find(
+      (p) => p.profileId === seniorProfileId,
+    );
+    const dashSeniorAfter = (dashAfterAvatar.json?.data?.profiles ?? []).find(
+      (p) => p.profileId === seniorProfileId,
+    );
+    avatarInListMatches = Boolean(avatarReplaceUrl) && listSenior?.profileImageUrl === avatarReplaceUrl;
+    avatarInDashMatches = Boolean(avatarReplaceUrl) && dashSeniorAfter?.profileImageUrl === avatarReplaceUrl;
+
+    deleteAvatarRes = await requestApi('DELETE', `/v1/profiles/${seniorProfileId}/image`, {
+      token: ownerToken,
+    });
+    deleteAvatarIdempotentRes = await requestApi(
+      'DELETE',
+      `/v1/profiles/${seniorProfileId}/image`,
+      { token: ownerToken },
+    );
+  }
+
+  record(
+    '39. [Phase 20] 프로필 아바타 VIEWER 차단(403)·비허용 MIME(400)·업로드/교체/목록·대시보드 전파 및 멱등 삭제 검증',
+    viewerAvatarRes.status === 403 &&
+      viewerAvatarJson?.code === 'PROFILE_ACCESS_DENIED' &&
+      invalidAvatarRes.status === 400 &&
+      invalidAvatarJson?.code === 'PROFILE_IMAGE_INVALID' &&
+      uploadAvatarRes.status === 200 &&
+      Boolean(uploadedAvatarUrl) &&
+      Boolean(avatarReplaceUrl) &&
+      avatarReplaceUrl !== uploadedAvatarUrl &&
+      avatarInListMatches &&
+      avatarInDashMatches &&
+      deleteAvatarRes?.status === 200 &&
+      deleteAvatarRes?.json?.data?.profileImageUrl === null &&
+      deleteAvatarIdempotentRes?.status === 200 &&
+      deleteAvatarIdempotentRes?.json?.data?.profileImageUrl === null,
+    {
+      viewerStatus: viewerAvatarRes.status,
+      viewerCode: viewerAvatarJson?.code,
+      invalidStatus: invalidAvatarRes.status,
+      invalidCode: invalidAvatarJson?.code,
+      uploadStatus: uploadAvatarRes.status,
+      uploadCode: uploadAvatarJson?.code ?? null,
+      uploadedAvatarUrl,
+      avatarReplaceUrl,
+      avatarInListMatches,
+      avatarInDashMatches,
+      deleteStatus: deleteAvatarRes?.status ?? null,
+      deleteIdempotentStatus: deleteAvatarIdempotentRes?.status ?? null,
+    },
+  );
+
+  // 36. [Phase 21] 이메일 회원가입 6자리 OTP 선인증 발송(200)·중복(409)·쿨다운(429)·오코드(400)·5회 폐기(400)·무효 토큰 가입 차단(400) 검증
+  const otpQaEmail = `qa_live_otp_${ts}@yakieum.com`;
+  const otpRequestOk = await requestApi('POST', '/v1/auth/signup/email-verification/request', {
+    body: { email: otpQaEmail },
+  });
+  const otpRequestDup = await requestApi('POST', '/v1/auth/signup/email-verification/request', {
+    body: { email: ownerEmail },
+  });
+  const otpRequestCooldown = await requestApi('POST', '/v1/auth/signup/email-verification/request', {
+    body: { email: otpQaEmail },
+  });
+
+  const otpWrongAttempts = [];
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    const res = await requestApi('POST', '/v1/auth/signup/email-verification/confirm', {
+      body: { email: otpQaEmail, code: '000000' },
+    });
+    otpWrongAttempts.push({ attempt, status: res.status, code: res.json?.code ?? null });
+  }
+  const signupInvalidOtpToken = await requestApi('POST', '/v1/auth/signup', {
+    body: {
+      email: otpQaEmail,
+      password,
+      name: 'QA무효토큰차단',
+      emailVerificationToken: 'invalid-qa-email-verification-token',
+    },
+  });
+
+  record(
+    '40. [Phase 21] 회원가입 OTP 발송(200)·중복(409)·쿨다운(429)·오코드 1~4회(400)·5회 폐기(400)·무효 토큰 가입 차단(400) 검증',
+    otpRequestOk.status === 200 &&
+      otpRequestOk.json?.data?.expiresInSeconds === 300 &&
+      otpRequestOk.json?.data?.resendCooldownSeconds === 60 &&
+      otpRequestDup.status === 409 &&
+      otpRequestDup.json?.code === 'USER_EMAIL_DUPLICATED' &&
+      otpRequestCooldown.status === 429 &&
+      otpRequestCooldown.json?.code === 'AUTH_EMAIL_VERIFICATION_COOLDOWN' &&
+      otpWrongAttempts
+        .slice(0, 4)
+        .every((a) => a.status === 400 && a.code === 'AUTH_EMAIL_VERIFICATION_INVALID') &&
+      otpWrongAttempts[4]?.status === 400 &&
+      otpWrongAttempts[4]?.code === 'AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED' &&
+      signupInvalidOtpToken.status === 400 &&
+      signupInvalidOtpToken.json?.code === 'AUTH_EMAIL_VERIFICATION_INVALID',
+    {
+      requestStatus: otpRequestOk.status,
+      expiresInSeconds: otpRequestOk.json?.data?.expiresInSeconds ?? null,
+      resendCooldownSeconds: otpRequestOk.json?.data?.resendCooldownSeconds ?? null,
+      dupStatus: otpRequestDup.status,
+      dupCode: otpRequestDup.json?.code ?? null,
+      cooldownStatus: otpRequestCooldown.status,
+      cooldownCode: otpRequestCooldown.json?.code ?? null,
+      wrongAttempts: otpWrongAttempts,
+      invalidTokenSignupStatus: signupInvalidOtpToken.status,
+      invalidTokenSignupCode: signupInvalidOtpToken.json?.code ?? null,
+    },
+  );
+
   const logoutRes = await requestApi('POST', '/v1/auth/logout', {
     token: ownerToken,
     cookie: `refresh_token=${ownerCookie}`,

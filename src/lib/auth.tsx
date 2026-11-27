@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { isExplicitAuthError, isTransientNetworkOrServerError } from '@/lib/api-client';
+import { clearAppBadge } from '@/lib/app-badge';
 import {
   clearAccessToken,
   getAccessToken,
@@ -162,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeStoredLastUser(null);
     clearAllOfflineSnapshots();
     clearOfflineIntakeQueue();
+    void clearAppBadge();
     setUser(null);
     setActiveProfileId(null);
   }, [setActiveProfileId]);

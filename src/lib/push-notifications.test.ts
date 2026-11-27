@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as appBadge from '@/lib/app-badge';
 import * as notificationService from '@/services/notification.service';
 import {
+  detectPushPlatformHint,
+  getPushDiagnostics,
   getPushEnvironmentStatus,
+  maskSubscriptionEndpointHost,
+  sendLocalOsNotificationTest,
   subscribeWebPush,
   syncExistingPushSubscription,
   unsubscribeWebPush,
@@ -313,5 +318,140 @@ describe('Web Push 구독 및 환경 검증 유틸리티', () => {
     const noSub = await syncExistingPushSubscription({ pushEnabled: true });
     expect(noSub).toBeNull();
     expect(pushManagerMock.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('detectPushPlatformHint 및 maskSubscriptionEndpointHost는 4종 플랫폼을 판별하고 토큰·경로를 제거한 호스트명만 반환한다', () => {
+    expect(
+      detectPushPlatformHint(
+        'Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36 SamsungBrowser/25.0',
+        5,
+      ),
+    ).toBe('android-samsung');
+    expect(
+      detectPushPlatformHint(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36',
+        5,
+      ),
+    ).toBe('android-chrome');
+    expect(
+      detectPushPlatformHint(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+        5,
+      ),
+    ).toBe('ios-safari');
+    expect(
+      detectPushPlatformHint(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+        5,
+      ),
+    ).toBe('ios-safari');
+    expect(
+      detectPushPlatformHint(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+        0,
+      ),
+    ).toBe('desktop');
+
+    expect(
+      maskSubscriptionEndpointHost(
+        'https://fcm.googleapis.com/fcm/send/SECRET_TOKEN_XYZ987?apiKey=SENSITIVE',
+      ),
+    ).toBe('fcm.googleapis.com');
+    expect(maskSubscriptionEndpointHost('not-a-valid-url')).toBeNull();
+    expect(maskSubscriptionEndpointHost(null)).toBeNull();
+  });
+
+  it('getPushDiagnostics는 기기 실행 모드·플랫폼·권한·마스킹된 호스트·배지 지원 여부를 수집하며 토큰·경로를 노출하지 않는다', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 14; SM-S928N) Chrome/125.0.0.0 SamsungBrowser/25.0',
+    );
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockReturnValue({ matches: true }),
+    });
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: { permission: 'granted', requestPermission: vi.fn() },
+    });
+    vi.spyOn(appBadge, 'isAppBadgeSupported').mockReturnValue(true);
+
+    const secretEndpoint =
+      'https://fcm.googleapis.com/fcm/send/PRIVATE_PUSH_TOKEN_12345?auth=DO_NOT_LEAK';
+    const registration = {
+      active: { state: 'activated' },
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue({ endpoint: secretEndpoint }),
+      },
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue(registration),
+      },
+    });
+
+    const diagnostics = await getPushDiagnostics();
+    expect(diagnostics).toEqual({
+      platformHint: 'android-samsung',
+      isStandalone: true,
+      permission: 'granted',
+      serviceWorkerActive: true,
+      hasSubscription: true,
+      subscriptionEndpointHost: 'fcm.googleapis.com',
+      appBadgeSupported: true,
+    });
+    const serialized = JSON.stringify(diagnostics);
+    expect(serialized).not.toContain('PRIVATE_PUSH_TOKEN_12345');
+    expect(serialized).not.toContain('DO_NOT_LEAK');
+    expect(serialized).not.toContain('/fcm/send');
+  });
+
+  it('sendLocalOsNotificationTest는 오프라인·VAPID 미설정에서도 registration.showNotification을 직접 호출해 OS 알림창을 점검한다', async () => {
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', '');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    Object.defineProperty(window, 'isSecureContext', {
+      configurable: true,
+      value: true,
+    });
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: {
+        permission: 'granted',
+        requestPermission: vi.fn().mockResolvedValue('granted'),
+      },
+    });
+
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    const getNotifications = vi.fn().mockResolvedValue([{ tag: 'yakieum-local-os-test' }]);
+    const registration = { showNotification, getNotifications };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register: vi.fn().mockResolvedValue(registration),
+        getRegistration: vi.fn().mockResolvedValue(registration),
+        ready: Promise.resolve(registration),
+      },
+    });
+
+    const okResult = await sendLocalOsNotificationTest();
+    expect(okResult.ok).toBe(true);
+    expect(okResult.activeCount).toBe(1);
+    expect(okResult.message).toContain('활성 알림 1건 확인');
+    expect(showNotification).toHaveBeenCalledWith(
+      '[약이음] 기기 OS 알림창 점검',
+      expect.objectContaining({
+        tag: 'yakieum-local-os-test',
+        badge: '/icons/badge-monochrome.png',
+        silent: false,
+        vibrate: [200, 100, 200],
+      }),
+    );
+
+    // showNotification 실패 시 안전하게 ok: false 반환
+    showNotification.mockRejectedValueOnce(new Error('Blocked by OS'));
+    const failResult = await sendLocalOsNotificationTest();
+    expect(failResult.ok).toBe(false);
+    expect(failResult.activeCount).toBe(0);
+    expect(failResult.message).toContain('기기 OS 알림창 표시에 실패했습니다');
   });
 });

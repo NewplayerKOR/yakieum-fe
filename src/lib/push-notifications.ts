@@ -1,3 +1,4 @@
+import { isAppBadgeSupported } from '@/lib/app-badge';
 import * as notificationService from '@/services/notification.service';
 import type {
   PushSubscriptionRequest,
@@ -15,6 +16,35 @@ export interface PushEnvironmentStatus {
   issue: PushSupportIssue;
   permission: NotificationPermission | 'unsupported';
   message: string | null;
+}
+
+export type PushPlatformHint =
+  | 'android-samsung'
+  | 'android-chrome'
+  | 'ios-safari'
+  | 'desktop';
+
+export interface PushDiagnosticsSnapshot {
+  platformHint: PushPlatformHint;
+  isStandalone: boolean;
+  permission: NotificationPermission | 'unsupported';
+  serviceWorkerActive: boolean;
+  hasSubscription: boolean;
+  subscriptionEndpointHost: string | null;
+  appBadgeSupported: boolean;
+}
+
+export interface LocalOsNotificationTestResult {
+  ok: boolean;
+  permission: NotificationPermission | 'unsupported';
+  activeCount: number | null;
+  message: string;
+}
+
+interface ExtendedNotificationOptions extends NotificationOptions {
+  renotify?: boolean;
+  vibrate?: number[];
+  timestamp?: number;
 }
 
 export function getVapidPublicKey(): string {
@@ -289,4 +319,198 @@ export async function unsubscribeWebPush(): Promise<boolean> {
     }
   }
   return true;
+}
+
+/** User-Agent 및 터치 포인트를 기준으로 모바일 OS·브라우저 플랫폼 힌트를 판별한다 */
+export function detectPushPlatformHint(
+  userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  maxTouchPoints: number = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0,
+): PushPlatformHint {
+  if (/SamsungBrowser/i.test(userAgent)) {
+    return 'android-samsung';
+  }
+  if (/Android/i.test(userAgent)) {
+    return 'android-chrome';
+  }
+  if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)) {
+    return 'ios-safari';
+  }
+  return 'desktop';
+}
+
+/** 구독 endpoint URL에서 토큰·경로·쿼리를 제거하고 호스트명만 마스킹 추출한다 */
+export function maskSubscriptionEndpointHost(endpoint: string | null | undefined): string | null {
+  if (!endpoint || typeof endpoint !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = new URL(endpoint);
+    return parsed.hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+function isStandaloneDisplayMode(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const byMedia =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return Boolean(byMedia || nav.standalone);
+}
+
+/**
+ * 현재 기기의 PWA 실행 모드·플랫폼·권한·구독 호스트(마스킹)·배지 지원 여부를 수집한다.
+ */
+export async function getPushDiagnostics(): Promise<PushDiagnosticsSnapshot> {
+  const hasWindow = typeof window !== 'undefined';
+  const hasNavigator = typeof navigator !== 'undefined';
+  const permission: NotificationPermission | 'unsupported' =
+    hasWindow && 'Notification' in window ? window.Notification.permission : 'unsupported';
+
+  let serviceWorkerActive = false;
+  let subscription: PushSubscription | null = null;
+
+  if (hasNavigator && 'serviceWorker' in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+      serviceWorkerActive = Boolean(registration?.active);
+      if (registration?.pushManager && typeof registration.pushManager.getSubscription === 'function') {
+        subscription = await registration.pushManager.getSubscription();
+      }
+    } catch {
+      serviceWorkerActive = false;
+      subscription = null;
+    }
+  }
+
+  return {
+    platformHint: detectPushPlatformHint(),
+    isStandalone: isStandaloneDisplayMode(),
+    permission,
+    serviceWorkerActive,
+    hasSubscription: Boolean(subscription),
+    subscriptionEndpointHost: maskSubscriptionEndpointHost(subscription?.endpoint),
+    appBadgeSupported: isAppBadgeSupported(),
+  };
+}
+
+/**
+ * 백엔드·네트워크 없이 현재 기기 ServiceWorkerRegistration.showNotification()을 직접 호출해
+ * OS 상단 알림바 노출 가능 여부를 분리 검증한다(오프라인 실행 허용).
+ */
+export async function sendLocalOsNotificationTest(): Promise<LocalOsNotificationTestResult> {
+  if (
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !('Notification' in window) ||
+    !('serviceWorker' in navigator)
+  ) {
+    return {
+      ok: false,
+      permission:
+        typeof window !== 'undefined' && 'Notification' in window
+          ? window.Notification.permission
+          : 'unsupported',
+      activeCount: null,
+      message:
+        '현재 브라우저는 기기 OS 알림창 직접 점검을 지원하지 않습니다. 설치된 PWA 또는 지원 브라우저에서 다시 시도해 주세요.',
+    };
+  }
+
+  if (!window.isSecureContext) {
+    return {
+      ok: false,
+      permission: window.Notification.permission,
+      activeCount: null,
+      message: '기기 OS 알림창 직접 점검은 HTTPS 또는 localhost 보안 환경에서만 실행할 수 있습니다.',
+    };
+  }
+
+  let permission = window.Notification.permission;
+  if (permission === 'default' && typeof window.Notification.requestPermission === 'function') {
+    try {
+      permission = await window.Notification.requestPermission();
+    } catch {
+      permission = window.Notification.permission;
+    }
+  }
+
+  if (permission !== 'granted') {
+    return {
+      ok: false,
+      permission,
+      activeCount: null,
+      message:
+        '브라우저 알림 권한이 허용되지 않았습니다. 브라우저 사이트 설정에서 알림 권한을 허용한 뒤 다시 점검해 주세요.',
+    };
+  }
+
+  try {
+    let registration = await navigator.serviceWorker.getRegistration('/sw.js');
+    if (!registration) {
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      registration = await navigator.serviceWorker.ready;
+    } else if (typeof registration.showNotification !== 'function') {
+      registration = await navigator.serviceWorker.ready;
+    }
+
+    if (!registration || typeof registration.showNotification !== 'function') {
+      return {
+        ok: false,
+        permission,
+        activeCount: null,
+        message: '서비스 워커가 아직 준비되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.',
+      };
+    }
+
+    const tag = 'yakieum-local-os-test';
+    const options: ExtendedNotificationOptions = {
+      body: '이 알림이 기기 상단 알림바에 보이면 OS 알림 표시 기능은 정상입니다.',
+      tag,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-monochrome.png',
+      renotify: true,
+      silent: false,
+      vibrate: [200, 100, 200],
+      timestamp: Date.now(),
+      data: {
+        url: '/settings?tab=notifications',
+        type: 'TEST_NOTIFICATION',
+      },
+    };
+
+    await registration.showNotification('[약이음] 기기 OS 알림창 점검', options);
+
+    let activeCount: number | null = null;
+    if (typeof registration.getNotifications === 'function') {
+      try {
+        const activeList = await registration.getNotifications({ tag });
+        activeCount = Array.isArray(activeList) ? activeList.length : null;
+      } catch {
+        activeCount = null;
+      }
+    }
+
+    const activeSuffix =
+      activeCount !== null && activeCount > 0 ? ` (활성 알림 ${activeCount}건 확인)` : '';
+
+    return {
+      ok: true,
+      permission,
+      activeCount,
+      message: `기기 로컬 OS 알림창을 호출했습니다${activeSuffix}. 상단 알림바에 보이지 않으면 아래 Android/iOS OS 설정 안내를 확인해 주세요.`,
+    };
+  } catch {
+    return {
+      ok: false,
+      permission,
+      activeCount: 0,
+      message:
+        '기기 OS 알림창 표시에 실패했습니다. 기기 설정에서 브라우저·약이음 앱 알림과 팝업 허용 상태를 확인해 주세요.',
+    };
+  }
 }
