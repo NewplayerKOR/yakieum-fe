@@ -1,4 +1,4 @@
-import { apiPost } from '@/lib/api-client';
+import { EXTENDED_API_TIMEOUT_MS, apiPost } from '@/lib/api-client';
 import { clearAccessToken, setAccessToken } from '@/lib/auth-token';
 import type { AuthProvider, Gender } from '@/types/enums';
 
@@ -8,6 +8,28 @@ export interface SignupRequest {
   name: string;
   birthDate?: string;
   gender?: Gender;
+  emailVerificationToken?: string;
+}
+
+export interface SignupEmailVerificationRequestPayload {
+  email: string;
+}
+
+export interface SignupEmailVerificationRequestResponse {
+  email: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+}
+
+export interface SignupEmailVerificationConfirmPayload {
+  email: string;
+  code: string;
+}
+
+export interface SignupEmailVerificationConfirmResponse {
+  email: string;
+  verificationToken: string;
+  expiresInSeconds: number;
 }
 
 export interface LoginRequest {
@@ -34,6 +56,30 @@ export interface AuthTokenResponse {
 export interface RefreshResponse {
   accessToken: string;
   accessTokenExpiresIn: number;
+}
+
+export function requestSignupEmailVerification(
+  email: string,
+): Promise<SignupEmailVerificationRequestResponse> {
+  return apiPost<SignupEmailVerificationRequestResponse, SignupEmailVerificationRequestPayload>(
+    '/v1/auth/signup/email-verification/request',
+    {
+      email: email.trim(),
+    },
+    { timeout: EXTENDED_API_TIMEOUT_MS },
+  );
+}
+
+export function confirmSignupEmailVerification(
+  payload: SignupEmailVerificationConfirmPayload,
+): Promise<SignupEmailVerificationConfirmResponse> {
+  return apiPost<SignupEmailVerificationConfirmResponse, SignupEmailVerificationConfirmPayload>(
+    '/v1/auth/signup/email-verification/confirm',
+    {
+      email: payload.email.trim(),
+      code: payload.code.trim(),
+    },
+  );
 }
 
 export async function signup(payload: SignupRequest): Promise<AuthTokenResponse> {

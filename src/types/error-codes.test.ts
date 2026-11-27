@@ -14,9 +14,9 @@ describe('표준 ErrorCode 및 에러 메시지 매핑', () => {
     vi.restoreAllMocks();
   });
 
-  it('33개 표준 ErrorCode 모두 비어 있지 않은 사용자 친화 메시지를 가진다', () => {
+  it('39개 표준 ErrorCode 모두 비어 있지 않은 사용자 친화 메시지를 가진다', () => {
     const codes = Object.values(ErrorCode);
-    expect(codes).toHaveLength(33);
+    expect(codes).toHaveLength(39);
 
     for (const code of codes) {
       expect(ERROR_MESSAGES[code]).toBeTruthy();
@@ -74,6 +74,53 @@ describe('표준 ErrorCode 및 에러 메시지 매핑', () => {
       message: 'invalid image',
     });
     expect(getErrorMessage(ocrErr)).toBe(ERROR_MESSAGES.OCR_INVALID_IMAGE);
+
+    const profileImgErr = new ApiError({
+      status: 400,
+      code: ErrorCode.PROFILE_IMAGE_INVALID,
+      message: 'invalid profile image',
+    });
+    expect(getErrorMessage(profileImgErr)).toBe(ERROR_MESSAGES.PROFILE_IMAGE_INVALID);
+
+    const storageErr = new ApiError({
+      status: 502,
+      code: ErrorCode.STORAGE_UPLOAD_FAILED,
+      message: 'r2 put failed',
+    });
+    expect(getErrorMessage(storageErr)).toBe(ERROR_MESSAGES.STORAGE_UPLOAD_FAILED);
+
+    const emailInvalidErr = new ApiError({
+      status: 400,
+      code: ErrorCode.AUTH_EMAIL_VERIFICATION_INVALID,
+      message: 'invalid otp',
+    });
+    expect(getErrorMessage(emailInvalidErr)).toBe(ERROR_MESSAGES.AUTH_EMAIL_VERIFICATION_INVALID);
+
+    const emailAttemptsErr = new ApiError({
+      status: 400,
+      code: ErrorCode.AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED,
+      message: '5 attempts exceeded',
+    });
+    expect(getErrorMessage(emailAttemptsErr)).toBe(
+      ERROR_MESSAGES.AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED,
+    );
+
+    const emailSendErr = new ApiError({
+      status: 502,
+      code: ErrorCode.AUTH_EMAIL_SEND_FAILED,
+      message: 'smtp down',
+    });
+    expect(getErrorMessage(emailSendErr)).toBe(ERROR_MESSAGES.AUTH_EMAIL_SEND_FAILED);
+  });
+
+  it('429 AUTH_EMAIL_VERIFICATION_COOLDOWN 도메인 코드는 일반 429 Rate Limit 문구보다 우선 반환한다', () => {
+    const cooldownErr = new ApiError({
+      status: 429,
+      code: ErrorCode.AUTH_EMAIL_VERIFICATION_COOLDOWN,
+      message: 'cooldown active',
+      retryAfterSeconds: 45,
+    });
+    expect(getErrorMessage(cooldownErr)).toBe(ERROR_MESSAGES.AUTH_EMAIL_VERIFICATION_COOLDOWN);
   });
 
   it('429 COMMON_TOO_MANY_REQUESTS 응답은 Retry-After 초 단위 안내 메시지를 반환한다', () => {

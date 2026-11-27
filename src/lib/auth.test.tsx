@@ -11,6 +11,7 @@ import { notifyAuthExpired, setAccessToken } from '@/lib/auth-token';
 import { OFFLINE_INTAKE_QUEUE_KEY, enqueueOfflineIntakeStatus } from '@/lib/offline-intake-queue';
 import { SNAPSHOT_KEY_PREFIX, buildSnapshotStorageKey } from '@/lib/offline-snapshots';
 import { useProfileContext } from '@/lib/profile';
+import * as pushNotifications from '@/lib/push-notifications';
 import { LEGACY_STORAGE_KEYS } from '@/lib/storage-migration';
 import * as authService from '@/services/auth.service';
 import * as profileService from '@/services/profile.service';
@@ -543,5 +544,53 @@ describe('AuthProvider 일시 장애 세션 보존(Option 2-A) 및 스냅샷 복
     expect(
       Object.keys(localStorage).some((key) => key.startsWith(SNAPSHOT_KEY_PREFIX)),
     ).toBe(false);
+  });
+
+  it('세션 복구 및 로그인 시 pushEnabled가 true면 기존 Web Push 구독을 멱등 재동기화하고 false면 건너뛴다', async () => {
+    const syncSpy = vi
+      .spyOn(pushNotifications, 'syncExistingPushSubscription')
+      .mockResolvedValue(null);
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'token-sync-1',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      ...savedUser,
+      pushEnabled: true,
+    });
+
+    const { unmount } = render(
+      <AuthProvider>
+        <OfflineSessionProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-state')).toHaveTextContent('true');
+    });
+    expect(syncSpy).toHaveBeenCalledWith({ pushEnabled: true });
+    unmount();
+
+    syncSpy.mockClear();
+    vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
+      accessToken: 'token-sync-2',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValueOnce({
+      ...savedUser,
+      pushEnabled: false,
+    });
+
+    render(
+      <AuthProvider>
+        <OfflineSessionProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-state')).toHaveTextContent('true');
+    });
+    expect(syncSpy).not.toHaveBeenCalled();
   });
 });

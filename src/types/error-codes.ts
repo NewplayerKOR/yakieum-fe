@@ -1,6 +1,6 @@
 import type { FieldError } from './api';
 
-/** 백엔드 표준 에러 코드 카탈로그 (33종) */
+/** 백엔드 표준 에러 코드 카탈로그 (39종) */
 export const ErrorCode = {
   COMMON_INVALID_INPUT: 'COMMON_INVALID_INPUT',
   COMMON_METHOD_NOT_ALLOWED: 'COMMON_METHOD_NOT_ALLOWED',
@@ -35,6 +35,12 @@ export const ErrorCode = {
   AUTH_PASSWORD_RESET_TOKEN_INVALID: 'AUTH_PASSWORD_RESET_TOKEN_INVALID',
   OCR_INVALID_IMAGE: 'OCR_INVALID_IMAGE',
   OCR_EXTERNAL_API_ERROR: 'OCR_EXTERNAL_API_ERROR',
+  PROFILE_IMAGE_INVALID: 'PROFILE_IMAGE_INVALID',
+  STORAGE_UPLOAD_FAILED: 'STORAGE_UPLOAD_FAILED',
+  AUTH_EMAIL_VERIFICATION_INVALID: 'AUTH_EMAIL_VERIFICATION_INVALID',
+  AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED: 'AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED',
+  AUTH_EMAIL_VERIFICATION_COOLDOWN: 'AUTH_EMAIL_VERIFICATION_COOLDOWN',
+  AUTH_EMAIL_SEND_FAILED: 'AUTH_EMAIL_SEND_FAILED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -77,6 +83,15 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   AUTH_PASSWORD_RESET_TOKEN_INVALID: '비밀번호 재설정 링크가 유효하지 않거나 만료되었습니다.',
   OCR_INVALID_IMAGE: '지원하지 않는 이미지 형식이거나 파일 크기가 10MB를 초과했습니다.',
   OCR_EXTERNAL_API_ERROR: '처방전 분석 서버 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+  PROFILE_IMAGE_INVALID: '지원하지 않는 프로필 이미지 형식이거나 파일 크기가 5MB를 초과했습니다.',
+  STORAGE_UPLOAD_FAILED: '프로필 이미지 저장소 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+  AUTH_EMAIL_VERIFICATION_INVALID:
+    '이메일 인증코드 또는 인증 토큰이 유효하지 않거나 만료되었습니다.',
+  AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED:
+    '이메일 인증코드 입력 허용 횟수(5회)를 초과했습니다. 인증코드를 다시 요청해 주세요.',
+  AUTH_EMAIL_VERIFICATION_COOLDOWN:
+    '인증코드 재발송 대기 시간 중이거나 일일 발송 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+  AUTH_EMAIL_SEND_FAILED: '인증 메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.',
 };
 
 /** 클라이언트 측 오프라인·타임아웃·게이트웨이 일시 장애 코드 */
@@ -180,6 +195,12 @@ export function getErrorMessage(
   fallback = '요청을 처리하는 중 오류가 발생했습니다.',
 ): string {
   if (error instanceof ApiError) {
+    // 429 AUTH_EMAIL_VERIFICATION_COOLDOWN, 502 AUTH_EMAIL_SEND_FAILED·STORAGE_UPLOAD_FAILED 등
+    // 백엔드 명시적 도메인 에러 코드를 일반 429·일시 장애 문구보다 우선 표시한다
+    if (error.code !== ErrorCode.COMMON_INTERNAL_ERROR && isErrorCode(error.code)) {
+      return ERROR_MESSAGES[error.code];
+    }
+
     if (error.status === 429 || error.code === RATE_LIMIT_ERROR_CODE) {
       if (
         typeof error.retryAfterSeconds === 'number' &&
@@ -189,11 +210,6 @@ export function getErrorMessage(
         return `요청이 너무 많습니다. ${Math.ceil(error.retryAfterSeconds)}초 후 다시 시도해 주세요.`;
       }
       return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
-    }
-
-    // 502 DRUG_EXTERNAL_API_ERROR 등 백엔드 명시적 도메인 에러 코드를 최우선으로 표시
-    if (error.code !== ErrorCode.COMMON_INTERNAL_ERROR && isErrorCode(error.code)) {
-      return ERROR_MESSAGES[error.code];
     }
 
     const transientMessage = resolveTransientMessage({

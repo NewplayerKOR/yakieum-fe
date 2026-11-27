@@ -1,7 +1,7 @@
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
-import { Bell, CalendarDays, CheckCircle2, Pill, Settings, WifiOff } from 'lucide-react';
+import { Bell, CalendarDays, CheckCircle2, ExternalLink, Pill, Settings, WifiOff, X } from 'lucide-react';
 import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useNavigate } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import {
   NOTIFICATION_DRAWER_ID,
@@ -20,9 +20,55 @@ import {
 } from '@/lib/offline-snapshots';
 import { cn } from '@/lib/utils';
 import * as notificationService from '@/services/notification.service';
+import {
+  buildNotificationTargetPath,
+  type InAppNotificationPayload,
+} from '@/services/notification.service';
 
 const OFFLINE_BANNER_MESSAGE =
   '오프라인/서버 연결 대기 모드 — 마지막 동기화 기준 복약 일정을 표시합니다';
+const PUSH_RECEIVED_MESSAGE_TYPE = 'YAKIEUM_PUSH_RECEIVED';
+
+interface LivePushBannerState {
+  title: string;
+  body: string;
+  targetPath: string;
+}
+
+interface SwPushReceivedMessage {
+  type?: unknown;
+  payload?: {
+    title?: unknown;
+    body?: unknown;
+    url?: unknown;
+    data?: InAppNotificationPayload | null;
+  } | null;
+}
+
+function parseLivePushBanner(message: unknown): LivePushBannerState | null {
+  if (!message || typeof message !== 'object') {
+    return null;
+  }
+  const candidate = message as SwPushReceivedMessage;
+  if (candidate.type !== PUSH_RECEIVED_MESSAGE_TYPE) {
+    return null;
+  }
+  const payload = candidate.payload && typeof candidate.payload === 'object' ? candidate.payload : {};
+  const title =
+    typeof payload.title === 'string' && payload.title.trim()
+      ? payload.title.trim()
+      : '약이음 복약 알림';
+  const body = typeof payload.body === 'string' ? payload.body.trim() : '';
+  const nestedData = payload.data && typeof payload.data === 'object' ? payload.data : null;
+  const targetPath = buildNotificationTargetPath({
+    url: typeof payload.url === 'string' ? payload.url : null,
+    notificationType: nestedData?.type ?? null,
+    profileId: nestedData?.profileId ?? null,
+    payload: nestedData,
+  });
+
+  return { title, body, targetPath };
+}
 
 function subscribeNetworkOnline(listener: () => void): () => void {
   window.addEventListener('online', listener);
@@ -52,6 +98,9 @@ function NotificationBellControl({ enabled }: { enabled: boolean }) {
     queryFn: () => notificationService.getNotifications({ unreadOnly: true, page: 0, size: 1 }),
     enabled,
     staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const unreadCount = unreadQuery.data?.unreadCount ?? 0;
@@ -86,11 +135,12 @@ function NotificationBellControl({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 알림 이력함 + 연결 상태 배너 + 모바일 하단 탭 바 공통 셸
+ * 데스크톱 집중형(max-w-4xl) 상단 내비게이션 + 프로필 스위처 + 알림 이력함 + 실시간 알림·연결 배너 + 모바일 하단 탭 바 공통 셸
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const queryClient = useContext(QueryClientContext);
   const auth = useOptionalAuth();
+  const navigate = useNavigate();
   useOfflineIntakeAutoSync(resolveQueueUserScope(auth), queryClient);
   const isOnline = useSyncExternalStore(subscribeNetworkOnline, getNetworkOnlineSnapshot);
   const isFallbackActive = useSyncExternalStore(
@@ -98,6 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     isSnapshotFallbackActive,
   );
   const showOfflineBanner = !isOnline || isFallbackActive;
+  const [livePushBanner, setLivePushBanner] = useState<LivePushBannerState | null>(null);
 
   useEffect(() => {
     const handleOnlineRecovery = () => {
@@ -107,6 +158,32 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('online', handleOnlineRecovery);
     return () => {
       window.removeEventListener('online', handleOnlineRecovery);
+    };
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !navigator.serviceWorker ||
+      typeof navigator.serviceWorker.addEventListener !== 'function'
+    ) {
+      return;
+    }
+
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      const nextBanner = parseLivePushBanner(event.data);
+      if (!nextBanner) {
+        return;
+      }
+      setLivePushBanner(nextBanner);
+      void queryClient?.invalidateQueries({ queryKey: ['notifications'] });
+      void queryClient?.invalidateQueries({ queryKey: ['dashboard', 'today'] });
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
     };
   }, [queryClient]);
 
@@ -173,6 +250,52 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ThemeToggle compact className="hidden md:inline-flex" />
           </div>
         </div>
+
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {livePushBanner && (
+            <div
+              data-testid="live-push-banner"
+              className="border-t border-sage-border bg-sage text-sage-foreground"
+            >
+              <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <Bell className="mt-0.5 h-4 w-4 shrink-0 text-icon-on-sage" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold break-words">{livePushBanner.title}</p>
+                    {livePushBanner.body && (
+                      <p className="text-xs leading-snug break-words sm:text-sm">
+                        {livePushBanner.body}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = livePushBanner.targetPath;
+                      setLivePushBanner(null);
+                      void navigate(target);
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border border-sage-border bg-surface px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span>바로 보기</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="실시간 알림 배너 닫기"
+                    onClick={() => setLivePushBanner(null)}
+                    className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl text-sage-foreground transition-colors hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {showOfflineBanner && (
           <div
             role="status"

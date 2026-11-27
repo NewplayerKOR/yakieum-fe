@@ -52,6 +52,7 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
         birthDate: '1990-05-15',
         ageGroupWarningTarget: 'ADULT',
         pregnantOrNursing: false,
+        profileImageUrl: null,
         myRole: 'OWNER',
         isShared: false,
         activeMedicationCount: 1,
@@ -63,6 +64,7 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
         birthDate: '1952-03-10',
         ageGroupWarningTarget: 'SENIOR',
         pregnantOrNursing: false,
+        profileImageUrl: 'https://media.ttagyulab.com/profiles/12/mother.jpg',
         myRole: 'OWNER',
         isShared: false,
         activeMedicationCount: 3,
@@ -107,6 +109,8 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
     await waitFor(() => {
       expect(screen.getByTestId('dependent-query')).toHaveTextContent('meds-for-10');
     });
+    // profileImageUrl이 없는 홍길동 프로필은 이니셜 폴백('홍') 표시
+    expect(screen.getByTestId('profile-avatar-fallback')).toHaveTextContent('홍');
 
     fireEvent.change(select, { target: { value: '12' } });
 
@@ -114,6 +118,10 @@ describe('ProfileSwitcher 상단 프로필 전환 및 캐시 동기화', () => {
       expect(screen.getByTestId('active-profile')).toHaveTextContent('12');
       expect(screen.getByTestId('dependent-query')).toHaveTextContent('meds-for-12');
     });
+    // profileImageUrl이 있는 어머니 프로필로 전환 시 lazy-loading 이미지 렌더링
+    const avatarImg = document.querySelector('img[src="https://media.ttagyulab.com/profiles/12/mother.jpg"]');
+    expect(avatarImg).not.toBeNull();
+    expect(avatarImg).toHaveAttribute('loading', 'lazy');
     expect(localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY)).toBe('12');
   });
 });

@@ -11,6 +11,7 @@ import {
   KeyRound,
   LogOut,
   Monitor,
+  Send,
   Shield,
   Trash2,
   Users,
@@ -36,7 +37,10 @@ import {
 } from '@/lib/offline-write-guard';
 import * as pushNotifications from '@/lib/push-notifications';
 import { usePwaInstall } from '@/lib/pwa';
+import * as notificationService from '@/services/notification.service';
+import type { NotificationTestResponse } from '@/services/notification.service';
 import * as userService from '@/services/user.service';
+import { ApiError } from '@/types/error-codes';
 
 export type SettingsCategoryKey = 'account' | 'notifications' | 'display' | 'security';
 
@@ -121,6 +125,56 @@ interface DeleteAccountFormValues {
   agreed: boolean;
 }
 
+function formatTestNotificationFeedback(result: NotificationTestResponse): {
+  type: 'success' | 'warning' | 'error';
+  text: string;
+} {
+  if (!result.vapidEnabled) {
+    return {
+      type: 'error',
+      text: '서버의 Web Push(VAPID) 설정이 비활성화되어 테스트 알림을 발송할 수 없습니다.',
+    };
+  }
+  if (!result.pushEnabled) {
+    return {
+      type: 'warning',
+      text: '전체 복약·케어 알림 수신이 꺼져 있어 테스트 알림을 보내지 않았습니다. 상단 전체 알림 설정을 켠 뒤 다시 시도해 주세요.',
+    };
+  }
+  if (result.activeSubscriptionCount === 0 && result.goneCount === 0) {
+    return {
+      type: 'warning',
+      text: '서버에 등록된 활성 기기 구독이 없습니다. 이 기기 알림을 껐다가 다시 켜 주세요.',
+    };
+  }
+  if (result.sentCount > 0) {
+    const details: string[] = [`활성 기기 ${result.sentCount}대로 테스트 알림을 발송했습니다.`];
+    if (result.quietHoursActive) {
+      details.push('방해 금지 시간대이지만 테스트 알림은 즉시 전송됩니다.');
+    }
+    if (result.goneCount > 0) {
+      details.push(`만료된 구독 ${result.goneCount}건은 자동 정리되었습니다.`);
+    }
+    if (result.failedCount > 0) {
+      details.push(`일부 기기 발송 실패(${result.failedCount}건)가 있습니다.`);
+    }
+    return {
+      type: 'success',
+      text: details.join(' '),
+    };
+  }
+  if (result.goneCount > 0) {
+    return {
+      type: 'error',
+      text: `만료된 기기 구독 ${result.goneCount}건이 감지되어 비활성화되었습니다. '이 기기 알림 끄기' 후 다시 켜서 재연결해 주세요.`,
+    };
+  }
+  return {
+    type: 'error',
+    text: `테스트 알림 발송에 실패했습니다(실패 ${result.failedCount}건). 잠시 후 다시 시도하거나 기기 알림을 다시 설정해 주세요.`,
+  };
+}
+
 export function SettingsPage() {
   const { logout, clearSession, refreshUser } = useAuth();
   const navigate = useNavigate();
@@ -151,9 +205,14 @@ export function SettingsPage() {
   const [pushEnv, setPushEnv] = useState(() => pushNotifications.getPushEnvironmentStatus());
   const [hasDevicePush, setHasDevicePush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [testPushBusy, setTestPushBusy] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<{
     type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [testPushFeedback, setTestPushFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
 
@@ -249,6 +308,7 @@ export function SettingsPage() {
 
   const handleSubscribePush = async () => {
     setPushMessage(null);
+    setTestPushFeedback(null);
     const offlineMessage = assertOnlineForUnsupportedAction('기기 알림 받기 설정');
     if (offlineMessage) {
       setPushMessage({ type: 'error', text: offlineMessage });
@@ -280,6 +340,7 @@ export function SettingsPage() {
 
   const handleUnsubscribePush = async () => {
     setPushMessage(null);
+    setTestPushFeedback(null);
     const offlineMessage = assertOnlineForUnsupportedAction('기기 알림 받기 해제');
     if (offlineMessage) {
       setPushMessage({ type: 'error', text: offlineMessage });
@@ -304,6 +365,35 @@ export function SettingsPage() {
       });
     } finally {
       setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setTestPushFeedback(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('테스트 알림 발송');
+    if (offlineMessage) {
+      setTestPushFeedback({ type: 'error', text: offlineMessage });
+      return;
+    }
+    setTestPushBusy(true);
+    try {
+      const result = await notificationService.sendTestNotification();
+      setTestPushFeedback(formatTestNotificationFeedback(result));
+    } catch (error) {
+      const baseText = getOfflineWriteErrorMessage(
+        error,
+        '테스트 알림 발송',
+        '테스트 알림을 발송하지 못했습니다.',
+      );
+      const isRateLimited = error instanceof ApiError && error.status === 429;
+      setTestPushFeedback({
+        type: 'error',
+        text: isRateLimited
+          ? `${baseText} (테스트 알림은 분당 최대 5회까지 발송할 수 있습니다.)`
+          : baseText,
+      });
+    } finally {
+      setTestPushBusy(false);
     }
   };
 
@@ -752,16 +842,28 @@ export function SettingsPage() {
                       {pushBusy ? '설정 중...' : '이 기기 알림 켜기'}
                     </Button>
                   ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={pushBusy}
-                      aria-busy={pushBusy}
-                      onClick={() => void handleUnsubscribePush()}
-                    >
-                      <BellOff className="h-4 w-4" aria-hidden="true" />
-                      {pushBusy ? '해제 중...' : '이 기기 알림 끄기'}
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={pushBusy || testPushBusy || me?.pushEnabled === false}
+                        aria-busy={testPushBusy}
+                        onClick={() => void handleSendTestPush()}
+                      >
+                        <Send className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
+                        {testPushBusy ? '테스트 알림 발송 중...' : '테스트 알림 보내기'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={pushBusy || testPushBusy}
+                        aria-busy={pushBusy}
+                        onClick={() => void handleUnsubscribePush()}
+                      >
+                        <BellOff className="h-4 w-4" aria-hidden="true" />
+                        {pushBusy ? '해제 중...' : '이 기기 알림 끄기'}
+                      </Button>
+                    </>
                   )}
                   {me?.pushEnabled === false && !hasDevicePush && (
                     <span className="text-xs text-muted-foreground">
@@ -770,6 +872,46 @@ export function SettingsPage() {
                   )}
                 </div>
               )}
+
+              {testPushFeedback && (
+                <div
+                  role={testPushFeedback.type === 'error' ? 'alert' : 'status'}
+                  className={
+                    testPushFeedback.type === 'success'
+                      ? 'flex items-start gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+                      : testPushFeedback.type === 'warning'
+                        ? 'flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm font-medium text-warning-fg'
+                        : 'flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+                  }
+                >
+                  {testPushFeedback.type === 'success' ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">{testPushFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5 rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3 text-xs text-muted-foreground">
+                <p className="font-semibold text-foreground">기기별 알림 수신 안내</p>
+                <ul className="list-disc space-y-1 pl-4 break-words">
+                  <li>
+                    <span className="font-semibold text-foreground">iOS Safari</span>에서는 공유
+                    버튼 → &lsquo;홈 화면에 추가&rsquo;로 설치한 앱을 실행해야 기기 알림을 받을 수
+                    있습니다.
+                  </li>
+                  <li>
+                    알림이 보이지 않으면 기기의{' '}
+                    <span className="font-semibold text-foreground">방해 금지 모드(집중 모드)</span>
+                    와 OS 설정의 브라우저 알림 허용 상태를 확인해 주세요.
+                  </li>
+                  <li>
+                    테스트 알림이 오지 않거나 구독 만료가 표시되면 &lsquo;이 기기 알림 끄기&rsquo;
+                    후 다시 켜서 재연결해 주세요.
+                  </li>
+                </ul>
+              </div>
             </CardContent>
           </Card>
 

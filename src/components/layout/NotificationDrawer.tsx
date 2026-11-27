@@ -12,6 +12,7 @@ import { closeDialogImmediate, supportsTopLayerExit } from '@/lib/top-layer';
 import * as notificationService from '@/services/notification.service';
 import {
   NOTIFICATION_TYPE_LABELS,
+  buildNotificationTargetPath,
   type InAppNotificationItem,
 } from '@/services/notification.service';
 import { getErrorMessage } from '@/types/error-codes';
@@ -22,56 +23,6 @@ const PAGE_SIZE = 20;
 interface NotificationDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-function buildNotificationTargetPath(item: InAppNotificationItem): string {
-  const payload = item.payload;
-  const type = payload?.type ?? item.notificationType;
-  const profileId = payload?.profileId ?? item.profileId;
-
-  let basePath = item.url?.trim() || '';
-  if (!basePath) {
-    if (type === 'LOW_STOCK_ALERT') {
-      basePath = profileId ? `/profiles/${profileId}/medications` : '/medications';
-    } else if (profileId) {
-      basePath = `/profiles/${profileId}/intake-logs`;
-    } else {
-      basePath = '/';
-    }
-  }
-
-  // 외부 오리진 URL 차단 (동일 오리진 상대 경로만 허용)
-  try {
-    const parsed = new URL(basePath, 'http://localhost');
-    if (parsed.origin !== 'http://localhost') {
-      return '/';
-    }
-    if (payload?.intakeLogId && !parsed.searchParams.has('intakeLogId')) {
-      parsed.searchParams.set('intakeLogId', String(payload.intakeLogId));
-    }
-    if (
-      Array.isArray(payload?.intakeLogIds) &&
-      payload.intakeLogIds.length >= 2 &&
-      !parsed.searchParams.has('intakeLogIds')
-    ) {
-      parsed.searchParams.set('intakeLogIds', payload.intakeLogIds.join(','));
-    }
-    if (payload?.groupName?.trim() && !parsed.searchParams.has('groupName')) {
-      parsed.searchParams.set('groupName', payload.groupName.trim());
-    }
-    if (type && !parsed.searchParams.has('notificationType')) {
-      parsed.searchParams.set('notificationType', type);
-    }
-    if (payload?.checkedByUserName?.trim() && !parsed.searchParams.has('checkedByUserName')) {
-      parsed.searchParams.set('checkedByUserName', payload.checkedByUserName.trim());
-    }
-    if (payload?.medicationId && !parsed.searchParams.has('medicationId')) {
-      parsed.searchParams.set('medicationId', String(payload.medicationId));
-    }
-    return `${parsed.pathname}${parsed.search}`;
-  } catch {
-    return '/';
-  }
 }
 
 function formatNotificationTime(isoString: string): string {

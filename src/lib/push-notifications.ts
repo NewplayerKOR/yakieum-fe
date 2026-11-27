@@ -1,5 +1,8 @@
 import * as notificationService from '@/services/notification.service';
-import type { PushSubscriptionResponse } from '@/services/notification.service';
+import type {
+  PushSubscriptionRequest,
+  PushSubscriptionResponse,
+} from '@/services/notification.service';
 
 export type PushSupportIssue =
   | 'supported'
@@ -45,6 +48,64 @@ function arrayBufferToBase64(buffer: ArrayBuffer | null): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return window.btoa(binary);
+}
+
+function toUint8Array(value: ArrayBuffer | ArrayBufferView | null | undefined): Uint8Array | null {
+  if (!value) {
+    return null;
+  }
+  if (value instanceof Uint8Array) {
+    return value;
+  }
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (value instanceof ArrayBuffer) {
+    return new Uint8Array(value);
+  }
+  return null;
+}
+
+/** 기존 브라우저 구독의 applicationServerKey가 현재 VAPID 공개키와 일치하는지 판별한다 */
+export function hasMatchingApplicationServerKey(
+  subscription: PushSubscription,
+  expectedKeyBytes: Uint8Array,
+): boolean {
+  const rawKey = (
+    subscription.options as
+      | { applicationServerKey?: ArrayBuffer | ArrayBufferView | null }
+      | undefined
+  )?.applicationServerKey;
+  const currentBytes = toUint8Array(rawKey);
+  if (!currentBytes || currentBytes.byteLength === 0) {
+    return true;
+  }
+  if (currentBytes.byteLength !== expectedKeyBytes.byteLength) {
+    return false;
+  }
+  for (let i = 0; i < currentBytes.byteLength; i += 1) {
+    if (currentBytes[i] !== expectedKeyBytes[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function extractSubscriptionPayload(subscription: PushSubscription): PushSubscriptionRequest | null {
+  const json = typeof subscription.toJSON === 'function' ? subscription.toJSON() : {};
+  const p256dh = json.keys?.p256dh || arrayBufferToBase64(subscription.getKey?.('p256dh') ?? null);
+  const auth = json.keys?.auth || arrayBufferToBase64(subscription.getKey?.('auth') ?? null);
+
+  if (!subscription.endpoint || !p256dh || !auth) {
+    return null;
+  }
+
+  return {
+    endpoint: subscription.endpoint,
+    p256dh,
+    auth,
+    userAgent: navigator.userAgent,
+  };
 }
 
 export function getPushEnvironmentStatus(): PushEnvironmentStatus {
@@ -137,29 +198,81 @@ export async function subscribeWebPush(): Promise<PushSubscriptionResponse> {
 
   await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   const registration = await navigator.serviceWorker.ready;
+  const expectedKeyBytes = urlBase64ToUint8Array(getVapidPublicKey());
   let subscription = await registration.pushManager.getSubscription();
+
+  if (subscription && !hasMatchingApplicationServerKey(subscription, expectedKeyBytes)) {
+    if (typeof subscription.unsubscribe === 'function') {
+      await subscription.unsubscribe();
+    }
+    subscription = null;
+  }
 
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(getVapidPublicKey()),
+      applicationServerKey: expectedKeyBytes,
     });
   }
 
-  const json = typeof subscription.toJSON === 'function' ? subscription.toJSON() : {};
-  const p256dh = json.keys?.p256dh || arrayBufferToBase64(subscription.getKey?.('p256dh') ?? null);
-  const auth = json.keys?.auth || arrayBufferToBase64(subscription.getKey?.('auth') ?? null);
-
-  if (!subscription.endpoint || !p256dh || !auth) {
+  const payload = extractSubscriptionPayload(subscription);
+  if (!payload) {
     throw new Error('브라우저 알림 연결 정보를 읽지 못했습니다.');
   }
 
-  return notificationService.registerPushSubscription({
-    endpoint: subscription.endpoint,
-    p256dh,
-    auth,
-    userAgent: navigator.userAgent,
-  });
+  return notificationService.registerPushSubscription(payload);
+}
+
+/**
+ * 로그인·세션 복구 시 브라우저에 이미 활성 Web Push 구독이 존재하고 권한이 granted이며
+ * 사용자 전체 알림(pushEnabled)이 켜져 있으면 백엔드에 멱등 재동기화한다.
+ */
+export async function syncExistingPushSubscription(options?: {
+  pushEnabled?: boolean;
+}): Promise<PushSubscriptionResponse | null> {
+  if (options?.pushEnabled === false) {
+    return null;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const status = getPushEnvironmentStatus();
+  if (!status.supported || status.permission !== 'granted') {
+    return null;
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+    if (!registration?.pushManager) {
+      return null;
+    }
+
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      return null;
+    }
+
+    const expectedKeyBytes = urlBase64ToUint8Array(getVapidPublicKey());
+    if (!hasMatchingApplicationServerKey(subscription, expectedKeyBytes)) {
+      if (typeof subscription.unsubscribe === 'function') {
+        await subscription.unsubscribe();
+      }
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: expectedKeyBytes,
+      });
+    }
+
+    const payload = extractSubscriptionPayload(subscription);
+    if (!payload) {
+      return null;
+    }
+
+    return await notificationService.registerPushSubscription(payload);
+  } catch {
+    return null;
+  }
 }
 
 export async function unsubscribeWebPush(): Promise<boolean> {

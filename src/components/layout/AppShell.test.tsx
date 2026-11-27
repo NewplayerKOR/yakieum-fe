@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
@@ -11,6 +11,7 @@ import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
+import * as notificationService from '@/services/notification.service';
 import * as profileService from '@/services/profile.service';
 import * as userService from '@/services/user.service';
 import { ApiError, TransientErrorCode } from '@/types/error-codes';
@@ -215,5 +216,164 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
       ).not.toBeInTheDocument();
     });
     expect(invalidateSpy).toHaveBeenCalled();
+  });
+
+  it('Service Worker YAKIEUM_PUSH_RECEIVED 메시지 수신 시 실시간 배너 표시·쿼리 무효화·이동 및 닫기를 처리한다', async () => {
+    const swListeners = new Set<(event: MessageEvent) => void>();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        addEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+          if (type === 'message') {
+            swListeners.add(listener);
+          }
+        }),
+        removeEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+          if (type === 'message') {
+            swListeners.delete(listener);
+          }
+        }),
+      },
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValue({
+      accessToken: 'token-sw',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 1,
+      email: 'user@yakieum.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-27T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-01-01',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
+        profileImageUrl: null,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+    ]);
+    vi.spyOn(notificationService, 'getNotifications').mockResolvedValue({
+      unreadCount: 1,
+      notifications: {
+        content: [],
+        page: 0,
+        size: 1,
+        totalElements: 1,
+        totalPages: 1,
+        hasNext: false,
+      },
+    });
+
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <AppShell>
+                      <div>홈 콘텐츠</div>
+                    </AppShell>
+                  }
+                />
+                <Route
+                  path="/profiles/:profileId/intake-logs"
+                  element={
+                    <AppShell>
+                      <div>알림 대상 복약 화면</div>
+                    </AppShell>
+                  }
+                />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('홈 콘텐츠')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-push-banner')).not.toBeInTheDocument();
+    expect(swListeners.size).toBe(1);
+
+    // 1. SW 푸시 메시지 수신 -> 배너 표시 및 notifications/dashboard 쿼리 무효화
+    await act(async () => {
+      for (const listener of swListeners) {
+        listener(
+          new MessageEvent('message', {
+            data: {
+              type: 'YAKIEUM_PUSH_RECEIVED',
+              payload: {
+                title: '복약 시간 알림',
+                body: '어머니님의 [혈압약] 복용 시간입니다.',
+                url: '/profiles/12/intake-logs',
+                data: {
+                  type: 'INTAKE_REMINDER',
+                  profileId: 12,
+                  intakeLogId: 1001,
+                },
+              },
+            },
+          }),
+        );
+      }
+    });
+
+    const banner = await screen.findByTestId('live-push-banner');
+    expect(banner).toHaveTextContent('복약 시간 알림');
+    expect(banner).toHaveTextContent('어머니님의 [혈압약] 복용 시간입니다.');
+    expect(banner.parentElement).toHaveAttribute('role', 'status');
+    expect(banner.parentElement).toHaveAttribute('aria-live', 'polite');
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['notifications'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'today'] });
+
+    // 2. 닫기 버튼 클릭 시 배너 해제
+    fireEvent.click(screen.getByRole('button', { name: '실시간 알림 배너 닫기' }));
+    expect(screen.queryByTestId('live-push-banner')).not.toBeInTheDocument();
+
+    // 3. 다시 푸시 수신 후 [바로 보기] 클릭 시 대상 화면으로 이동 및 배너 해제
+    await act(async () => {
+      for (const listener of swListeners) {
+        listener(
+          new MessageEvent('message', {
+            data: {
+              type: 'YAKIEUM_PUSH_RECEIVED',
+              payload: {
+                title: '복약 시간 알림',
+                body: '이동 테스트 알림',
+                url: '/profiles/12/intake-logs',
+                data: {
+                  type: 'INTAKE_REMINDER',
+                  profileId: 12,
+                  intakeLogId: 1002,
+                },
+              },
+            },
+          }),
+        );
+      }
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '바로 보기' }));
+    expect(await screen.findByText('알림 대상 복약 화면')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-push-banner')).not.toBeInTheDocument();
   });
 });

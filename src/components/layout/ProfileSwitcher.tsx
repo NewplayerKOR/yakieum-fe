@@ -1,11 +1,12 @@
 import { Users } from 'lucide-react';
 import { Link } from 'react-router';
+import { ProfileAvatar } from '@/components/ui/profile-avatar';
 import { useProfileContext } from '@/lib/profile';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
 
 /** 상단 헤더에서 복약 대상 프로필을 전환하는 스위처 */
 export function ProfileSwitcher() {
-  const { profiles, selectedProfileId, selectProfile } = useProfileContext();
+  const { profiles, selectedProfile, selectedProfileId, selectProfile } = useProfileContext();
 
   if (profiles.length === 0) {
     return (
@@ -21,8 +22,17 @@ export function ProfileSwitcher() {
 
   return (
     <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-initial">
-      <div className="flex min-h-11 min-w-0 max-w-[196px] flex-1 items-center gap-1.5 rounded-xl border border-border bg-subtle px-2 sm:max-w-none sm:flex-initial sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
-        <Users className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
+      <div className="flex min-h-11 min-w-0 max-w-[196px] flex-1 items-center gap-1.5 rounded-xl border border-border bg-subtle px-1.5 sm:max-w-none sm:flex-initial sm:px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
+        {selectedProfile ? (
+          <ProfileAvatar
+            name={selectedProfile.name}
+            imageUrl={selectedProfile.profileImageUrl}
+            size="xs"
+            decorative
+          />
+        ) : (
+          <Users className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
+        )}
         <select
           aria-label="복약 대상 프로필 선택"
           value={selectedProfileId ?? ''}

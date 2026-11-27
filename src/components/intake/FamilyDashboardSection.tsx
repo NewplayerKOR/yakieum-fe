@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Bell, Clock, Package, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ProfileAvatar } from '@/components/ui/profile-avatar';
 import { cn } from '@/lib/utils';
 import * as dashboardService from '@/services/dashboard.service';
 import { formatIsoTime } from '@/services/intake.service';
@@ -119,16 +120,24 @@ export function FamilyDashboardSection({
                   )}
                 >
                   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="min-w-0 max-w-full text-base font-bold text-foreground break-words">
-                        {profile.profileName}
-                      </span>
-                      <Badge variant="outline" className="px-2 py-0.5 text-xs">
-                        {RELATIONSHIP_LABELS[profile.relationship] ?? profile.relationship}
-                      </Badge>
-                      <Badge variant="default" className="px-2 py-0.5 text-xs">
-                        {ACCESS_ROLE_LABELS[profile.accessRole] ?? profile.accessRole}
-                      </Badge>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <ProfileAvatar
+                        name={profile.profileName}
+                        imageUrl={profile.profileImageUrl}
+                        size="sm"
+                        decorative
+                      />
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 max-w-full text-base font-bold text-foreground break-words">
+                          {profile.profileName}
+                        </span>
+                        <Badge variant="outline" className="px-2 py-0.5 text-xs">
+                          {RELATIONSHIP_LABELS[profile.relationship] ?? profile.relationship}
+                        </Badge>
+                        <Badge variant="default" className="px-2 py-0.5 text-xs">
+                          {ACCESS_ROLE_LABELS[profile.accessRole] ?? profile.accessRole}
+                        </Badge>
+                      </div>
                     </div>
                     <span className="text-base font-extrabold tabular-nums text-primary">
                       {profile.adherenceRate.toFixed(0)}%

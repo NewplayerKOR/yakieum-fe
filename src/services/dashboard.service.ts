@@ -5,6 +5,7 @@ export interface DashboardProfileSummary {
   profileId: number;
   profileName: string;
   relationship: RelationshipType;
+  profileImageUrl?: string | null;
   accessRole: ProfileRole;
   totalCount: number;
   takenCount: number;

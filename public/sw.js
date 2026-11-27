@@ -1,6 +1,6 @@
 /* global self, fetch */
 
-var APP_SHELL_CACHE = 'yakieum-app-shell-v1';
+var APP_SHELL_CACHE = 'yakieum-app-shell-v2';
 var APP_SHELL_CACHE_PREFIX = 'yakieum-';
 var LEGACY_APP_SHELL_CACHE_PREFIX = 'phill-log-';
 var APP_SHELL_PRECACHE_URLS = [
@@ -248,6 +248,10 @@ function resolveDefaultPathByType(data) {
   var profileId = data.profileId;
   var hasValidProfile = typeof profileId === 'number' || (typeof profileId === 'string' && /^\d+$/.test(profileId));
 
+  if (type === 'TEST_NOTIFICATION') {
+    return '/settings?tab=notifications';
+  }
+
   if (type === 'LOW_STOCK_ALERT') {
     return hasValidProfile ? '/profiles/' + profileId + '/medications' : '/medications';
   }
@@ -389,17 +393,58 @@ self.addEventListener('fetch', function (event) {
   }
 });
 
+function isSameOriginClient(client, origin) {
+  if (!client || typeof client.url !== 'string' || !client.url || !origin) {
+    return false;
+  }
+  try {
+    return new URL(client.url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastPushToClients(payload) {
+  if (!self.clients || typeof self.clients.matchAll !== 'function') {
+    return Promise.resolve();
+  }
+  var origin = self.location && self.location.origin ? self.location.origin : '';
+  return self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then(function (clientList) {
+      for (var i = 0; i < clientList.length; i += 1) {
+        var client = clientList[i];
+        if (typeof client.postMessage === 'function' && isSameOriginClient(client, origin)) {
+          try {
+            client.postMessage({
+              type: 'YAKIEUM_PUSH_RECEIVED',
+              payload: payload,
+            });
+          } catch {
+            // 닫히는 중인 클라이언트 창 postMessage 오류 무시
+          }
+        }
+      }
+    })
+    .catch(function () {
+      // 열린 창 브로드캐스트 실패 시에도 OS 푸시 알림 표시는 유지
+    });
+}
+
 self.addEventListener('push', function (event) {
   var payload = parseWebPushPayload(event.data);
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      tag: payload.tag,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      renotify: true,
-      data: payload.data,
-    }),
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        tag: payload.tag,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        renotify: true,
+        data: payload.data,
+      }),
+      broadcastPushToClients(payload),
+    ]),
   );
 });
 

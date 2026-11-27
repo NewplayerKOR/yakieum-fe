@@ -22,6 +22,7 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
           profileId: 10,
           profileName: '홍길동',
           relationship: 'SELF',
+          profileImageUrl: null,
           accessRole: 'OWNER',
           totalCount: 3,
           takenCount: 2,
@@ -37,6 +38,7 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
           profileId: 12,
           profileName: '어머니',
           relationship: 'PARENT',
+          profileImageUrl: 'https://media.ttagyulab.com/profiles/12/mother.jpg',
           accessRole: 'CAREGIVER_EDITOR',
           totalCount: 4,
           takenCount: 1,
@@ -77,6 +79,12 @@ describe('FamilyDashboardSection 가족 전체 오늘 복약 대시보드', () =
 
     const motherName = screen.getByText('어머니');
     expect(motherName).toHaveClass('min-w-0', 'max-w-full', 'break-words');
+    expect(screen.getByTestId('profile-avatar-fallback')).toHaveTextContent('홍');
+    const motherAvatar = document.querySelector(
+      'img[src="https://media.ttagyulab.com/profiles/12/mother.jpg"]',
+    );
+    expect(motherAvatar).not.toBeNull();
+    expect(motherAvatar).toHaveAttribute('loading', 'lazy');
 
     const motherButton = screen.getByRole('button', { name: /어머니/ });
     fireEvent.click(motherButton);

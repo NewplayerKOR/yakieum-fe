@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff, Pill } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Mail, Pill } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -11,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
 import { markSafetyOnboardingPending } from '@/lib/safety-onboarding';
+import * as authService from '@/services/auth.service';
 import { getLocalDateString } from '@/services/intake.service';
 import { Gender } from '@/types/enums';
-import { getErrorMessage } from '@/types/error-codes';
+import { ApiError, ErrorCode, getErrorMessage } from '@/types/error-codes';
 
 const signupSchema = z.object({
   email: z
@@ -36,16 +38,42 @@ const signupSchema = z.object({
 
 type SignupFormValues = z.infer<typeof signupSchema>;
 
+function formatCountdown(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const remaining = safeSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
+}
+
 export function SignupPage() {
   const { signup } = useAuth();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
+  const [codeSentEmail, setCodeSentEmail] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [verificationToken, setVerificationToken] = useState<string | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [codeExpiresSeconds, setCodeExpiresSeconds] = useState(0);
+  const [codeInvalidated, setCodeInvalidated] = useState(false);
+  const [isSendingCode, setIsSendingCode] = useState(false);
+  const [isConfirmingCode, setIsConfirmingCode] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [isDuplicateEmailError, setIsDuplicateEmailError] = useState(false);
+  const [otpFocusSeq, setOtpFocusSeq] = useState(0);
+
+  const otpInputRef = useRef<HTMLInputElement | null>(null);
+
   const {
     register,
     control,
     handleSubmit,
+    trigger,
+    getValues,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -60,8 +88,179 @@ export function SignupPage() {
     },
   });
 
+  const isEmailVerified = Boolean(verificationToken && verifiedEmail);
+  const showOtpStep = Boolean(codeSentEmail && !isEmailVerified);
+  const isCodeExpired = showOtpStep && !codeInvalidated && codeExpiresSeconds <= 0;
+  const hasCooldown = cooldownSeconds > 0;
+  const isCodeCountdownActive = showOtpStep && !codeInvalidated && codeExpiresSeconds > 0;
+
+  useEffect(() => {
+    if (!hasCooldown) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasCooldown]);
+
+  useEffect(() => {
+    if (!isCodeCountdownActive) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCodeExpiresSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isCodeCountdownActive]);
+
+  useEffect(() => {
+    if (otpFocusSeq > 0 && showOtpStep) {
+      otpInputRef.current?.focus();
+    }
+  }, [otpFocusSeq, showOtpStep]);
+
+  const resetEmailVerificationState = () => {
+    setCodeSentEmail(null);
+    setOtpCode('');
+    setVerificationToken(null);
+    setVerifiedEmail(null);
+    setCooldownSeconds(0);
+    setCodeExpiresSeconds(0);
+    setCodeInvalidated(false);
+    setVerificationStatus(null);
+    setVerificationError(null);
+    setIsDuplicateEmailError(false);
+  };
+
+  const emailField = register('email', {
+    onChange: (event) => {
+      const nextNormalized = String(event.target.value ?? '')
+        .trim()
+        .toLowerCase();
+      setIsDuplicateEmailError(false);
+      setVerificationError(null);
+      if (codeSentEmail && nextNormalized !== codeSentEmail) {
+        setCodeSentEmail(null);
+        setOtpCode('');
+        setCooldownSeconds(0);
+        setCodeExpiresSeconds(0);
+        setCodeInvalidated(false);
+        setVerificationStatus(null);
+      }
+    },
+  });
+
+  const handleSendVerificationCode = async () => {
+    if (isSendingCode || isEmailVerified || cooldownSeconds > 0) {
+      return;
+    }
+    setServerError(null);
+    setVerificationError(null);
+    setVerificationStatus(null);
+    setIsDuplicateEmailError(false);
+
+    const isEmailValid = await trigger('email');
+    if (!isEmailValid) {
+      setFocus('email');
+      return;
+    }
+
+    const rawEmail = getValues('email').trim();
+    setIsSendingCode(true);
+    try {
+      const response = await authService.requestSignupEmailVerification(rawEmail);
+      const normalizedEmail = (response.email || rawEmail).trim().toLowerCase();
+      setCodeSentEmail(normalizedEmail);
+      setOtpCode('');
+      setCodeInvalidated(false);
+      setCooldownSeconds(Math.max(0, Math.floor(response.resendCooldownSeconds ?? 60)));
+      setCodeExpiresSeconds(Math.max(0, Math.floor(response.expiresInSeconds ?? 300)));
+      setVerificationStatus('입력하신 이메일로 6자리 인증코드를 발송했습니다.');
+      setOtpFocusSeq((prev) => prev + 1);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === ErrorCode.USER_EMAIL_DUPLICATED) {
+        setIsDuplicateEmailError(true);
+        setVerificationError('이미 가입된 이메일입니다.');
+      } else if (error instanceof ApiError && error.code === ErrorCode.AUTH_EMAIL_SEND_FAILED) {
+        setVerificationError(getErrorMessage(error));
+      } else {
+        setVerificationError(
+          getErrorMessage(error, '인증코드 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.'),
+        );
+      }
+    } finally {
+      setIsSendingCode(false);
+    }
+  };
+
+  const handleConfirmVerificationCode = async () => {
+    if (isConfirmingCode || !codeSentEmail || isEmailVerified) {
+      return;
+    }
+    if (codeInvalidated) {
+      setVerificationError('기존 인증코드가 폐기되었습니다. 인증코드를 다시 발송해 주세요.');
+      return;
+    }
+    if (codeExpiresSeconds <= 0) {
+      setVerificationError('인증코드 유효시간이 만료되었습니다. 인증코드를 다시 발송해 주세요.');
+      return;
+    }
+
+    const cleanedCode = otpCode.replace(/\D/g, '');
+    if (cleanedCode.length !== 6) {
+      setVerificationError('6자리 숫자 인증코드를 입력해 주세요.');
+      otpInputRef.current?.focus();
+      return;
+    }
+
+    setServerError(null);
+    setVerificationError(null);
+    setIsConfirmingCode(true);
+    try {
+      const response = await authService.confirmSignupEmailVerification({
+        email: getValues('email').trim(),
+        code: cleanedCode,
+      });
+      setVerificationToken(response.verificationToken);
+      setVerifiedEmail((response.email || codeSentEmail).trim().toLowerCase());
+      setOtpCode('');
+      setCooldownSeconds(0);
+      setCodeExpiresSeconds(0);
+      setCodeInvalidated(false);
+      setVerificationError(null);
+      setVerificationStatus('이메일 인증이 완료되었습니다. 나머지 정보를 입력해 가입을 완료해 주세요.');
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === ErrorCode.AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED
+      ) {
+        setOtpCode('');
+        setCodeInvalidated(true);
+        setCodeExpiresSeconds(0);
+        setVerificationStatus(null);
+        setVerificationError(getErrorMessage(error));
+      } else {
+        setVerificationError(getErrorMessage(error, '인증코드 확인에 실패했습니다.'));
+      }
+    } finally {
+      setIsConfirmingCode(false);
+    }
+  };
+
+  const handleChangeEmail = () => {
+    resetEmailVerificationState();
+    setServerError(null);
+    setFocus('email');
+  };
+
   const onSubmit = async (values: SignupFormValues) => {
     setServerError(null);
+    if (!verificationToken) {
+      setServerError('회원가입을 완료하려면 먼저 이메일 인증을 완료해 주세요.');
+      return;
+    }
+
     try {
       const result = await signup({
         email: values.email,
@@ -69,13 +268,40 @@ export function SignupPage() {
         name: values.name,
         birthDate: values.birthDate ? values.birthDate : undefined,
         gender: values.gender ? values.gender : undefined,
+        emailVerificationToken: verificationToken,
       });
       markSafetyOnboardingPending(result?.defaultProfileId, result?.userId);
       navigate('/', { replace: true });
     } catch (error) {
-      setServerError(getErrorMessage(error, '회원가입에 실패했습니다.'));
+      if (error instanceof ApiError && error.code === ErrorCode.AUTH_EMAIL_VERIFICATION_INVALID) {
+        resetEmailVerificationState();
+        setServerError(
+          '이메일 인증이 만료되었거나 유효하지 않습니다. 이메일 인증코드를 다시 발송해 인증을 완료해 주세요.',
+        );
+        setFocus('email');
+      } else if (error instanceof ApiError && error.code === ErrorCode.USER_EMAIL_DUPLICATED) {
+        setIsDuplicateEmailError(true);
+        setServerError('이미 가입된 이메일입니다.');
+      } else {
+        setServerError(getErrorMessage(error, '회원가입에 실패했습니다.'));
+      }
     }
   };
+
+  const sendButtonLabel = isSendingCode
+    ? '발송 중...'
+    : cooldownSeconds > 0
+      ? `재발송 (${cooldownSeconds}초)`
+      : codeSentEmail
+        ? '재발송'
+        : '인증코드 발송';
+
+  const otpDescribedBy = [
+    'signup-otp-hint',
+    verificationError ? 'signup-otp-error' : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <main className="safe-viewport-padding flex min-h-dvh flex-col items-center justify-center bg-canvas">
@@ -86,14 +312,16 @@ export function SignupPage() {
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">약이음 회원가입</h1>
           <p className="text-sm text-muted-foreground">
-            가입 즉시 본인 기본 프로필이 자동으로 생성됩니다.
+            이메일 인증 후 가입하면 본인 기본 프로필이 자동으로 생성됩니다.
           </p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>계정 정보 입력</CardTitle>
-            <CardDescription>필수 항목을 입력해 계정을 생성하세요.</CardDescription>
+            <CardDescription>
+              이메일 6자리 인증을 완료한 뒤 필수 항목을 입력해 계정을 생성하세요.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             {serverError && (
@@ -102,26 +330,85 @@ export function SignupPage() {
                 className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{serverError}</span>
+                <div className="min-w-0 flex-1 space-y-1.5 break-words">
+                  <p>{serverError}</p>
+                  {isDuplicateEmailError && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
+                      <Link
+                        to="/login"
+                        className="touch-target-expand inline-flex items-center rounded underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        로그인
+                      </Link>
+                      <Link
+                        to="/forgot-password"
+                        className="touch-target-expand inline-flex items-center rounded underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        비밀번호 찾기
+                      </Link>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="signup-email">이메일</Label>
-                <Input
-                  id="signup-email"
-                  type="email"
-                  autoComplete="username"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  placeholder="user@yakieum.com"
-                  aria-invalid={Boolean(errors.email)}
-                  aria-describedby={errors.email ? 'signup-email-error' : undefined}
-                  {...register('email')}
-                />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="signup-email">이메일</Label>
+                  {isEmailVerified && (
+                    <Badge variant="taken" className="gap-1 px-2.5 py-0.5 text-xs">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      이메일 인증 완료
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                  <Input
+                    id="signup-email"
+                    type="email"
+                    autoComplete="username"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    placeholder="user@yakieum.com"
+                    readOnly={isEmailVerified}
+                    className={
+                      isEmailVerified
+                        ? 'min-w-0 flex-1 bg-subtle text-muted-foreground'
+                        : 'min-w-0 flex-1'
+                    }
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'signup-email-error' : undefined}
+                    {...emailField}
+                  />
+
+                  {isEmailVerified ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleChangeEmail}
+                      className="min-h-12 shrink-0 whitespace-nowrap"
+                    >
+                      이메일 변경
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={isSendingCode || cooldownSeconds > 0}
+                      aria-busy={isSendingCode}
+                      onClick={() => void handleSendVerificationCode()}
+                      className="min-h-12 shrink-0 whitespace-nowrap"
+                    >
+                      <Mail className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
+                      {sendButtonLabel}
+                    </Button>
+                  )}
+                </div>
+
                 {errors.email && (
                   <p
                     id="signup-email-error"
@@ -130,6 +417,143 @@ export function SignupPage() {
                     <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{errors.email.message}</span>
                   </p>
+                )}
+
+                {verificationStatus && !verificationError && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-start gap-2 rounded-xl border border-taken-border bg-taken-bg px-3.5 py-2.5 text-xs font-medium text-taken-fg"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 break-words">{verificationStatus}</span>
+                  </div>
+                )}
+
+                {verificationError && !showOtpStep && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-3.5 py-2.5 text-xs font-medium text-missed-fg"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1 space-y-1.5 break-words">
+                      <p>{verificationError}</p>
+                      {isDuplicateEmailError && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+                          <Link
+                            to="/login"
+                            className="touch-target-expand inline-flex items-center rounded underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            로그인
+                          </Link>
+                          <Link
+                            to="/forgot-password"
+                            className="touch-target-expand inline-flex items-center rounded underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            비밀번호 찾기
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {showOtpStep && (
+                  <div className="space-y-2 rounded-xl border border-border-subtle bg-subtle/60 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <Label htmlFor="signup-otp-code">이메일 인증코드 (6자리)</Label>
+                      <span
+                        data-testid="signup-otp-timer"
+                        className={
+                          isCodeExpired || codeInvalidated
+                            ? 'text-xs font-semibold tabular-nums text-missed-fg'
+                            : 'text-xs font-semibold tabular-nums text-primary'
+                        }
+                      >
+                        {codeInvalidated
+                          ? '코드 폐기됨'
+                          : isCodeExpired
+                            ? '유효시간 만료 (00:00)'
+                            : `남은 시간 ${formatCountdown(codeExpiresSeconds)}`}
+                      </span>
+                    </div>
+
+                    <p id="signup-otp-hint" className="text-xs text-muted-foreground break-words">
+                      메일로 받은 6자리 숫자를 입력한 뒤 인증 확인을 누르세요. (최대 5회 시도)
+                    </p>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                      <Input
+                        ref={otpInputRef}
+                        id="signup-otp-code"
+                        name="otpCode"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        pattern="[0-9]{6}"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        placeholder="000000"
+                        value={otpCode}
+                        disabled={isConfirmingCode || codeInvalidated || isCodeExpired}
+                        aria-invalid={Boolean(verificationError)}
+                        aria-describedby={otpDescribedBy}
+                        className="min-w-0 flex-1 font-mono text-base tracking-[0.25em] tabular-nums"
+                        onChange={(event) => {
+                          const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
+                          setOtpCode(digitsOnly);
+                          if (verificationError) {
+                            setVerificationError(null);
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            if (
+                              event.nativeEvent.isComposing ||
+                              event.keyCode === 229 ||
+                              event.nativeEvent.keyCode === 229
+                            ) {
+                              return;
+                            }
+                            void handleConfirmVerificationCode();
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        disabled={
+                          isConfirmingCode ||
+                          codeInvalidated ||
+                          isCodeExpired ||
+                          otpCode.length !== 6
+                        }
+                        aria-busy={isConfirmingCode}
+                        onClick={() => void handleConfirmVerificationCode()}
+                        className="min-h-12 shrink-0 whitespace-nowrap"
+                      >
+                        {isConfirmingCode ? '확인 중...' : '인증 확인'}
+                      </Button>
+                    </div>
+
+                    {isCodeExpired && !verificationError && (
+                      <p role="alert" className="text-xs font-medium text-missed-fg">
+                        인증코드 유효시간이 만료되었습니다. 인증코드를 다시 발송해 주세요.
+                      </p>
+                    )}
+
+                    {verificationError && (
+                      <p
+                        id="signup-otp-error"
+                        role="alert"
+                        className="flex items-start gap-1.5 text-xs font-medium text-missed-fg"
+                      >
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 break-words">{verificationError}</span>
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -237,9 +661,21 @@ export function SignupPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? '가입 처리 중...' : '회원가입 완료'}
-              </Button>
+              <div className="space-y-1.5">
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={isSubmitting || !isEmailVerified}
+                  aria-busy={isSubmitting}
+                >
+                  {isSubmitting ? '가입 처리 중...' : '회원가입 완료'}
+                </Button>
+                {!isEmailVerified && (
+                  <p className="text-center text-xs text-muted-foreground">
+                    이메일 인증을 완료하면 회원가입을 진행할 수 있습니다.
+                  </p>
+                )}
+              </div>
             </form>
 
             <p className="rounded-xl border border-border-subtle bg-subtle px-3.5 py-2.5 text-center text-xs text-muted-foreground break-words">
@@ -250,7 +686,7 @@ export function SignupPage() {
               이미 계정이 있으신가요?{' '}
               <Link
                 to="/login"
-                className="rounded font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="touch-target-expand inline-flex items-center rounded font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 로그인
               </Link>

@@ -477,11 +477,88 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     );
   });
 
-  it('install·activate 시 yakieum-app-shell-v1에 App Shell을 프리캐싱하고 이전 yakieum-* 및 구 phill-log-* 캐시를 정리한다', async () => {
+  it('push 이벤트 수신 시 동일 오리진 열린 창에 YAKIEUM_PUSH_RECEIVED를 브로드캐스트하고 타 오리진은 제외한다', async () => {
+    const sw = loadServiceWorker();
+    const pushHandler = sw.listeners.get('push');
+    expect(pushHandler).toBeDefined();
+
+    const sameOriginPostMessage = vi.fn();
+    const sameOriginSettingsPostMessage = vi.fn();
+    const spoofedOriginPostMessage = vi.fn();
+    const crossOriginPostMessage = vi.fn();
+
+    sw.matchAllMock.mockResolvedValueOnce([
+      { url: 'https://yakieum.example/', postMessage: sameOriginPostMessage },
+      { url: 'https://yakieum.example/settings?tab=notifications', postMessage: sameOriginSettingsPostMessage },
+      { url: 'https://yakieum.example.evil.com/', postMessage: spoofedOriginPostMessage },
+      { url: 'https://other.example/', postMessage: crossOriginPostMessage },
+    ]);
+
+    const waitPromises: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: '[약이음] 알림 테스트',
+          body: '이 기기에서 약이음 복약 알림을 정상적으로 수신할 수 있습니다.',
+          url: '/settings?tab=notifications',
+          tag: 'yakieum-test-notification',
+          data: {
+            type: 'TEST_NOTIFICATION',
+          },
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => waitPromises.push(p),
+    });
+
+    await Promise.all(waitPromises);
+    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+    expect(sameOriginPostMessage).toHaveBeenCalledWith({
+      type: 'YAKIEUM_PUSH_RECEIVED',
+      payload: expect.objectContaining({
+        title: '[약이음] 알림 테스트',
+        body: '이 기기에서 약이음 복약 알림을 정상적으로 수신할 수 있습니다.',
+        url: '/settings?tab=notifications',
+        tag: 'yakieum-test-notification',
+        data: expect.objectContaining({
+          type: 'TEST_NOTIFICATION',
+        }),
+      }),
+    });
+    expect(sameOriginSettingsPostMessage).toHaveBeenCalledTimes(1);
+    expect(spoofedOriginPostMessage).not.toHaveBeenCalled();
+    expect(crossOriginPostMessage).not.toHaveBeenCalled();
+  });
+
+  it('TEST_NOTIFICATION 알림 클릭 시 url이 생략되어도 /settings?tab=notifications로 안전하게 이동한다', async () => {
+    const sw = loadServiceWorker();
+    const clickHandler = sw.listeners.get('notificationclick');
+    expect(clickHandler).toBeDefined();
+
+    sw.matchAllMock.mockResolvedValueOnce([]);
+    const clickPromises: Promise<unknown>[] = [];
+    clickHandler!({
+      notification: {
+        close: vi.fn(),
+        data: {
+          type: 'TEST_NOTIFICATION',
+        },
+      },
+      waitUntil: (p: Promise<unknown>) => clickPromises.push(p),
+    });
+
+    await Promise.all(clickPromises);
+    const openedUrl = new URL(sw.openWindowMock.mock.calls[0][0] as string);
+    expect(openedUrl.pathname).toBe('/settings');
+    expect(openedUrl.searchParams.get('tab')).toBe('notifications');
+    expect(openedUrl.searchParams.get('notificationType')).toBe('TEST_NOTIFICATION');
+  });
+
+  it('install·activate 시 yakieum-app-shell-v2에 App Shell을 프리캐싱하고 이전 yakieum-app-shell-v1 및 구 phill-log-* 캐시를 정리한다', async () => {
     const sw = loadServiceWorker();
     sw.cacheStores.set('phill-log-app-shell-v0', new Map());
     sw.cacheStores.set('phill-log-app-shell-v1', new Map());
     sw.cacheStores.set('yakieum-app-shell-v0', new Map());
+    sw.cacheStores.set('yakieum-app-shell-v1', new Map());
     sw.cacheStores.set('third-party-cache', new Map());
 
     const installHandler = sw.listeners.get('install');
@@ -493,7 +570,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     installHandler!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
     await Promise.all(installWaits);
 
-    const activeStore = sw.cacheStores.get('yakieum-app-shell-v1');
+    const activeStore = sw.cacheStores.get('yakieum-app-shell-v2');
     expect(activeStore).toBeDefined();
     expect(activeStore!.has('https://yakieum.example/')).toBe(true);
     expect(activeStore!.has('https://yakieum.example/index.html')).toBe(true);
@@ -507,7 +584,8 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     expect(sw.cacheStores.has('phill-log-app-shell-v0')).toBe(false);
     expect(sw.cacheStores.has('phill-log-app-shell-v1')).toBe(false);
     expect(sw.cacheStores.has('yakieum-app-shell-v0')).toBe(false);
-    expect(sw.cacheStores.has('yakieum-app-shell-v1')).toBe(true);
+    expect(sw.cacheStores.has('yakieum-app-shell-v1')).toBe(false);
+    expect(sw.cacheStores.has('yakieum-app-shell-v2')).toBe(true);
     expect(sw.cacheStores.has('third-party-cache')).toBe(true);
   });
 
@@ -545,7 +623,7 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     });
     const firstAsset = await assetPromise!;
     expect(firstAsset.body).toBe('network:https://yakieum.example/assets/index-123.js');
-    expect(sw.cacheStores.get('yakieum-app-shell-v1')!.has('https://yakieum.example/assets/index-123.js')).toBe(true);
+    expect(sw.cacheStores.get('yakieum-app-shell-v2')!.has('https://yakieum.example/assets/index-123.js')).toBe(true);
 
     sw.fetchMock.mockRejectedValueOnce(new Error('Offline'));
     let cachedAssetPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;

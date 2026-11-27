@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  Camera,
   CheckCircle2,
   Edit3,
   KeyRound,
@@ -9,9 +10,10 @@ import {
   Share2,
   ShieldAlert,
   Trash2,
+  Upload,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ProfileShareModal } from '@/components/shares/ProfileShareModal';
@@ -24,6 +26,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { ProfileAvatar } from '@/components/ui/profile-avatar';
 import { TimePicker } from '@/components/ui/time-picker';
 import {
   assertOnlineForUnsupportedAction,
@@ -95,14 +98,28 @@ function ProfileFormModal({
   editingDetail,
   readOnly,
   onSaved,
+  onImageUpdated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingDetail: ProfileDetail | null;
   readOnly: boolean;
   onSaved: (profile: ProfileDetail, isNew: boolean) => void;
+  onImageUpdated: (profile: ProfileDetail) => void | Promise<void>;
 }) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [pendingImageState, setPendingImageState] = useState<{
+    profileId: number;
+    file: File;
+    previewUrl: string | null;
+  } | null>(null);
+  const [imageBusy, setImageBusy] = useState<'upload' | 'delete' | null>(null);
+  const [imageFeedbackState, setImageFeedbackState] = useState<{
+    profileId: number;
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     register,
@@ -117,8 +134,41 @@ function ProfileFormModal({
   });
 
   const isPregnantOrNursing = useWatch({ control, name: 'pregnantOrNursing' });
+  const watchedName = useWatch({ control, name: 'name' });
+
+  const editingProfileId = editingDetail?.profileId ?? null;
+  const currentImageUrl = editingDetail?.profileImageUrl ?? null;
+  const activePendingImage =
+    editingProfileId !== null && pendingImageState?.profileId === editingProfileId
+      ? pendingImageState
+      : null;
+  const pendingImageFile = activePendingImage?.file ?? null;
+  const previewObjectUrl = activePendingImage?.previewUrl ?? null;
+  const imageFeedback =
+    editingProfileId !== null && imageFeedbackState?.profileId === editingProfileId
+      ? imageFeedbackState
+      : null;
 
   useEffect(() => {
+    const objectUrl = pendingImageState?.previewUrl ?? null;
+    return () => {
+      if (objectUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [pendingImageState]);
+
+  const clearPendingImageSelection = () => {
+    setPendingImageState(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
+  };
+
+  useEffect(() => {
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
     if (editingDetail) {
       reset({
         name: editingDetail.name,
@@ -137,6 +187,127 @@ function ProfileFormModal({
       reset(DEFAULT_FORM_VALUES);
     }
   }, [editingDetail, open, reset]);
+
+  const handleImageFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (!editingDetail) {
+      return;
+    }
+    const file = event.target.files?.[0] ?? null;
+    setImageFeedbackState(null);
+    if (!file) {
+      clearPendingImageSelection();
+      return;
+    }
+    const validationError = profileService.validateProfileImageFile(file);
+    if (validationError) {
+      clearPendingImageSelection();
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: validationError,
+      });
+      return;
+    }
+    const nextPreviewUrl =
+      typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null;
+    setPendingImageState({
+      profileId: editingDetail.profileId,
+      file,
+      previewUrl: nextPreviewUrl,
+    });
+  };
+
+  const handleUploadProfileImage = async () => {
+    if (!editingDetail || readOnly || !pendingImageFile || imageBusy) {
+      return;
+    }
+    setImageFeedbackState(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('프로필 이미지 업로드');
+    if (offlineMessage) {
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: offlineMessage,
+      });
+      return;
+    }
+    const validationError = profileService.validateProfileImageFile(pendingImageFile);
+    if (validationError) {
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: validationError,
+      });
+      return;
+    }
+
+    setImageBusy('upload');
+    try {
+      const updated = await profileService.uploadProfileImage(
+        editingDetail.profileId,
+        pendingImageFile,
+      );
+      clearPendingImageSelection();
+      await onImageUpdated(updated);
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'success',
+        text: '프로필 이미지를 저장했습니다.',
+      });
+    } catch (error) {
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: getOfflineWriteErrorMessage(
+          error,
+          '프로필 이미지 업로드',
+          '프로필 이미지를 업로드하지 못했습니다.',
+        ),
+      });
+    } finally {
+      setImageBusy(null);
+    }
+  };
+
+  const handleDeleteProfileImage = async () => {
+    if (!editingDetail || readOnly || !currentImageUrl || imageBusy) {
+      return;
+    }
+    setImageFeedbackState(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('프로필 이미지 삭제');
+    if (offlineMessage) {
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: offlineMessage,
+      });
+      return;
+    }
+
+    setImageBusy('delete');
+    try {
+      const updated = await profileService.deleteProfileImage(editingDetail.profileId);
+      clearPendingImageSelection();
+      await onImageUpdated(updated);
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'success',
+        text: '프로필 이미지를 삭제하고 기본 아바타로 복원했습니다.',
+      });
+    } catch (error) {
+      setImageFeedbackState({
+        profileId: editingDetail.profileId,
+        type: 'error',
+        text: getOfflineWriteErrorMessage(
+          error,
+          '프로필 이미지 삭제',
+          '프로필 이미지를 삭제하지 못했습니다.',
+        ),
+      });
+    } finally {
+      setImageBusy(null);
+    }
+  };
 
   const onSubmit = async (values: ProfileFormValues) => {
     if (readOnly) {
@@ -192,8 +363,13 @@ function ProfileFormModal({
     : '새 복용 대상 프로필 추가';
 
   const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && imageBusy !== null) {
+      return;
+    }
     if (!nextOpen) {
       setServerError(null);
+      setImageFeedbackState(null);
+      clearPendingImageSelection();
     }
     onOpenChange(nextOpen);
   };
@@ -219,6 +395,111 @@ function ProfileFormModal({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{serverError}</span>
           </div>
+        )}
+
+        {editingDetail ? (
+          <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/60 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <ProfileAvatar
+                name={watchedName || editingDetail.name}
+                imageUrl={previewObjectUrl ?? currentImageUrl}
+                size="xl"
+              />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Camera className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
+                  <p className="text-sm font-semibold text-foreground">프로필 사진 (아바타)</p>
+                </div>
+                {readOnly ? (
+                  <p className="text-xs text-muted-foreground break-words">
+                    열람 전용 권한에서는 프로필 사진을 변경할 수 없습니다.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground break-words">
+                      JPG, PNG, WEBP 형식(최대 5MB)을 지원하며 저장 시 EXIF 개인정보는 자동 제거됩니다.
+                    </p>
+                    <Label htmlFor="profile-avatar-file" className="sr-only">
+                      프로필 이미지 파일 선택
+                    </Label>
+                    <input
+                      ref={imageInputRef}
+                      id="profile-avatar-file"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={imageBusy !== null}
+                      onChange={handleImageFileChange}
+                      className="block w-full min-w-0 cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-sage file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-sage-foreground disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                    />
+                    {pendingImageFile && (
+                      <p className="text-xs font-medium text-primary break-words">
+                        선택됨: {pendingImageFile.name} (
+                        {(pendingImageFile.size / 1024 / 1024).toFixed(2)}MB)
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!pendingImageFile || imageBusy !== null}
+                        aria-busy={imageBusy === 'upload'}
+                        onClick={() => void handleUploadProfileImage()}
+                      >
+                        <Upload className="h-4 w-4" aria-hidden="true" />
+                        {imageBusy === 'upload' ? '업로드 중...' : '이미지 업로드'}
+                      </Button>
+                      {pendingImageFile && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={imageBusy !== null}
+                          onClick={clearPendingImageSelection}
+                        >
+                          선택 취소
+                        </Button>
+                      )}
+                      {currentImageUrl && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={imageBusy !== null}
+                          aria-busy={imageBusy === 'delete'}
+                          onClick={() => void handleDeleteProfileImage()}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          {imageBusy === 'delete' ? '삭제 중...' : '사진 삭제'}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {imageFeedback && (
+              <div
+                role={imageFeedback.type === 'error' ? 'alert' : 'status'}
+                className={
+                  imageFeedback.type === 'success'
+                    ? 'flex items-start gap-2 rounded-xl border border-taken-border bg-taken-bg px-3.5 py-2.5 text-xs font-medium text-taken-fg'
+                    : 'flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-3.5 py-2.5 text-xs font-medium text-missed-fg'
+                }
+              >
+                {imageFeedback.type === 'success' ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="min-w-0 flex-1 break-words">{imageFeedback.text}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-border-subtle bg-subtle/60 px-3.5 py-2.5 text-xs text-muted-foreground break-words">
+            프로필을 생성한 뒤 수정 화면에서 프로필 사진(아바타)을 등록할 수 있습니다.
+          </p>
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -590,6 +871,7 @@ export function ProfilesPage() {
     await queryClient.invalidateQueries({ queryKey: ['profiles'] });
     await queryClient.invalidateQueries({ queryKey: ['medications'] });
     await queryClient.invalidateQueries({ queryKey: ['drugs'] });
+    await queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] });
     await invalidateProfileDependents();
     if (isNew) {
       await selectProfile(saved.profileId);
@@ -600,6 +882,15 @@ export function ProfilesPage() {
         ? `'${saved.name}' 프로필을 추가하고 선택했습니다.`
         : `'${saved.name}' 프로필 정보를 저장했습니다.`,
     });
+  };
+
+  const handleImageUpdated = async (updated: ProfileDetail) => {
+    setEditingDetail(updated);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['profiles'] }),
+      queryClient.invalidateQueries({ queryKey: ['profile'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
+    ]);
   };
 
   const deleteMutation = useMutation({
@@ -697,25 +988,32 @@ export function ProfilesPage() {
               >
                 <CardHeader className="pb-3">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle>{profile.name}</CardTitle>
-                        <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
-                        {profile.pregnantOrNursing && (
-                          <Badge variant="info">임신·수유·임신 계획</Badge>
-                        )}
-                        {profile.isShared && (
-                          <Badge variant="outline">
-                            {profile.ownerName ? `${profile.ownerName}님 공유` : '공유됨'}
-                          </Badge>
-                        )}
-                        {isSelected && <Badge variant="taken">현재 선택</Badge>}
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <ProfileAvatar
+                        name={profile.name}
+                        imageUrl={profile.profileImageUrl}
+                        size="lg"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle>{profile.name}</CardTitle>
+                          <Badge>{RELATIONSHIP_LABELS[profile.relationship]}</Badge>
+                          {profile.pregnantOrNursing && (
+                            <Badge variant="info">임신·수유·임신 계획</Badge>
+                          )}
+                          {profile.isShared && (
+                            <Badge variant="outline">
+                              {profile.ownerName ? `${profile.ownerName}님 공유` : '공유됨'}
+                            </Badge>
+                          )}
+                          {isSelected && <Badge variant="taken">현재 선택</Badge>}
+                        </div>
+                        <CardDescription className="break-words">
+                          {AGE_GROUP_LABELS[profile.ageGroupWarningTarget]} · 등록 약물{' '}
+                          {profile.activeMedicationCount}개 · 권한{' '}
+                          {PROFILE_ROLE_LABELS[profile.myRole]}
+                        </CardDescription>
                       </div>
-                      <CardDescription className="break-words">
-                        {AGE_GROUP_LABELS[profile.ageGroupWarningTarget]} · 등록 약물{' '}
-                        {profile.activeMedicationCount}개 · 권한{' '}
-                        {PROFILE_ROLE_LABELS[profile.myRole]}
-                      </CardDescription>
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -786,6 +1084,7 @@ export function ProfilesPage() {
         editingDetail={editingDetail}
         readOnly={isReadOnlyModal}
         onSaved={(saved, isNew) => void handleSaved(saved, isNew)}
+        onImageUpdated={handleImageUpdated}
       />
 
       <ShareAcceptModal

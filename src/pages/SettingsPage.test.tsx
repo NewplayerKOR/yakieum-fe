@@ -493,4 +493,95 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
       await screen.findByText('알림 세부 설정 및 방해 금지 시간이 저장되었습니다.'),
     ).toBeInTheDocument();
   });
+
+  it('기기 알림 활성 시 [테스트 알림 보내기] 성공·VAPID 미설정·만료 실패·429 오류 진단 및 OS 안내를 표시한다', async () => {
+    vi.spyOn(pushNotifications, 'getPushEnvironmentStatus').mockReturnValue({
+      supported: true,
+      issue: 'supported',
+      permission: 'granted',
+      message: null,
+    });
+    vi.spyOn(pushNotifications, 'getActivePushSubscription').mockResolvedValue({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/active',
+    } as PushSubscription);
+
+    const testPushSpy = vi
+      .spyOn(notificationService, 'sendTestNotification')
+      .mockResolvedValueOnce({
+        vapidEnabled: true,
+        pushEnabled: true,
+        quietHoursActive: true,
+        activeSubscriptionCount: 1,
+        sentCount: 1,
+        failedCount: 0,
+        goneCount: 1,
+      })
+      .mockResolvedValueOnce({
+        vapidEnabled: false,
+        pushEnabled: true,
+        quietHoursActive: false,
+        activeSubscriptionCount: 1,
+        sentCount: 0,
+        failedCount: 0,
+        goneCount: 0,
+      })
+      .mockResolvedValueOnce({
+        vapidEnabled: true,
+        pushEnabled: true,
+        quietHoursActive: false,
+        activeSubscriptionCount: 0,
+        sentCount: 0,
+        failedCount: 0,
+        goneCount: 1,
+      })
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 429,
+          code: 'COMMON_TOO_MANY_REQUESTS',
+          message: 'Too Many Requests',
+          retryAfterSeconds: 30,
+        }),
+      );
+
+    renderSettings('/settings?tab=notifications');
+
+    // 플랫폼별 OS 안내 문구 노출 확인
+    expect(await screen.findByText('기기별 알림 수신 안내')).toBeInTheDocument();
+    expect(screen.getByText(/홈 화면에 추가/)).toBeInTheDocument();
+    expect(screen.getByText(/방해 금지 모드\(집중 모드\)/)).toBeInTheDocument();
+
+    const testButton = await screen.findByRole('button', { name: '테스트 알림 보내기' });
+
+    // 1. 성공 + 방해 금지 중 즉시 발송 + 만료 구독 정리 안내
+    fireEvent.click(testButton);
+    expect(
+      await screen.findByText(
+        /활성 기기 1대로 테스트 알림을 발송했습니다\. 방해 금지 시간대이지만 테스트 알림은 즉시 전송됩니다\. 만료된 구독 1건은 자동 정리되었습니다\./,
+      ),
+    ).toBeInTheDocument();
+
+    // 2. 서버 VAPID 미설정 진단 오류
+    fireEvent.click(testButton);
+    expect(
+      await screen.findByText(
+        '서버의 Web Push(VAPID) 설정이 비활성화되어 테스트 알림을 발송할 수 없습니다.',
+      ),
+    ).toBeInTheDocument();
+
+    // 3. 만료 구독만 존재해 발송 실패(goneCount > 0, sentCount === 0)
+    fireEvent.click(testButton);
+    expect(
+      await screen.findByText(/만료된 기기 구독 1건이 감지되어 비활성화되었습니다/),
+    ).toBeInTheDocument();
+
+    // 4. 429 Rate Limit 안내
+    fireEvent.click(testButton);
+    expect(
+      await screen.findByText(
+        /요청이 너무 많습니다\. 30초 후 다시 시도해 주세요\. \(테스트 알림은 분당 최대 5회까지 발송할 수 있습니다\.\)/,
+      ),
+    ).toBeInTheDocument();
+
+    expect(testPushSpy).toHaveBeenCalledTimes(4);
+  });
 });

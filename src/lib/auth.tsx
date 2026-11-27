@@ -207,6 +207,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await userService.getMyInfo();
         persistUserSession(me);
+        if (me.pushEnabled) {
+          void pushNotifications.syncExistingPushSubscription({ pushEnabled: me.pushEnabled });
+        }
       } catch {
         // 사용자 상세 조회가 일시 실패해도 토큰 기반 기본 정보로 세션 유지
         persistUserSession({
@@ -256,6 +259,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           needsSessionRecoveryRef.current = false;
           persistUserSession(me);
+          if (me.pushEnabled) {
+            void pushNotifications.syncExistingPushSubscription({ pushEnabled: me.pushEnabled });
+          }
           await queryClient?.invalidateQueries({ queryKey: ['profiles', me.userId] });
         } catch (error) {
           if (authEpochRef.current !== epoch) {
@@ -315,6 +321,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled && authEpochRef.current === epoch) {
           needsSessionRecoveryRef.current = false;
           persistUserSession(me);
+          if (me.pushEnabled) {
+            void pushNotifications.syncExistingPushSubscription({ pushEnabled: me.pushEnabled });
+          }
         }
       } catch (error) {
         if (cancelled || authEpochRef.current !== epoch) {

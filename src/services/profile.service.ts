@@ -1,5 +1,12 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
+import { EXTENDED_API_TIMEOUT_MS, apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client';
 import type { Gender, ProfileRole, RelationshipType } from '@/types/enums';
+
+export const MAX_PROFILE_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_PROFILE_IMAGE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
 
 export type AgeGroupWarningTarget = 'CHILD' | 'SENIOR' | 'ADULT' | 'UNKNOWN';
 
@@ -10,6 +17,7 @@ export interface ProfileSummary {
   birthDate: string | null;
   ageGroupWarningTarget: AgeGroupWarningTarget;
   pregnantOrNursing: boolean;
+  profileImageUrl?: string | null;
   myRole: ProfileRole;
   isShared: boolean;
   ownerName?: string | null;
@@ -32,6 +40,7 @@ export interface ProfileDetail {
   dinnerSlotTime: string;
   bedtimeSlotTime: string;
   missedThresholdMinutes: number;
+  profileImageUrl?: string | null;
   myRole: ProfileRole;
 }
 
@@ -96,4 +105,43 @@ export function updateProfile(
 
 export function deleteProfile(profileId: number): Promise<null> {
   return apiDelete<null>(`/v1/profiles/${profileId}`);
+}
+
+/** 프로필 아바타 업로드 이미지의 MIME 형식(JPG/PNG/WEBP)과 크기(최대 5MB)를 사전 검증한다 */
+export function validateProfileImageFile(file: File | null | undefined): string | null {
+  if (!file || file.size <= 0) {
+    return '업로드할 프로필 이미지 파일을 선택해 주세요.';
+  }
+  const normalizedType = file.type.toLowerCase();
+  if (
+    !ALLOWED_PROFILE_IMAGE_MIME_TYPES.includes(
+      normalizedType as (typeof ALLOWED_PROFILE_IMAGE_MIME_TYPES)[number],
+    )
+  ) {
+    return 'JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다.';
+  }
+  if (file.size > MAX_PROFILE_IMAGE_SIZE_BYTES) {
+    return '프로필 이미지는 최대 5MB까지 업로드할 수 있습니다.';
+  }
+  return null;
+}
+
+export function uploadProfileImage(profileId: number, file: File): Promise<ProfileDetail> {
+  const validationError = validateProfileImageFile(file);
+  if (validationError) {
+    return Promise.reject(new Error(validationError));
+  }
+  const formData = new FormData();
+  formData.append('file', file);
+  return apiPost<ProfileDetail, FormData>(`/v1/profiles/${profileId}/image`, formData, {
+    timeout: EXTENDED_API_TIMEOUT_MS,
+    headers: {
+      // apiClient 기본 application/json 헤더를 제거해 브라우저가 multipart boundary를 자동 지정하게 한다
+      'Content-Type': undefined,
+    },
+  });
+}
+
+export function deleteProfileImage(profileId: number): Promise<ProfileDetail> {
+  return apiDelete<ProfileDetail>(`/v1/profiles/${profileId}/image`);
 }

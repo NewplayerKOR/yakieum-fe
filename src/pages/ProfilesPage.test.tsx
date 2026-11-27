@@ -530,4 +530,186 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('프로필 아바타 5MB·형식 사전 검사, 오프라인 가드, 업로드·삭제 및 VIEWER 컨트롤 숨김을 처리한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-preview');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([
+      {
+        profileId: 10,
+        name: '홍길동',
+        relationship: 'SELF',
+        birthDate: '1990-05-15',
+        ageGroupWarningTarget: 'ADULT',
+        pregnantOrNursing: false,
+        profileImageUrl: null,
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 1,
+      },
+      {
+        profileId: 12,
+        name: '어머니',
+        relationship: 'PARENT',
+        birthDate: '1952-03-10',
+        ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
+        profileImageUrl: 'https://media.ttagyulab.com/profiles/12/old.jpg',
+        myRole: 'OWNER',
+        isShared: false,
+        activeMedicationCount: 2,
+      },
+      {
+        profileId: 13,
+        name: '아버지',
+        relationship: 'PARENT',
+        birthDate: '1950-01-10',
+        ageGroupWarningTarget: 'SENIOR',
+        pregnantOrNursing: false,
+        profileImageUrl: 'https://media.ttagyulab.com/profiles/13/father.jpg',
+        myRole: 'VIEWER',
+        isShared: true,
+        ownerName: '김보호',
+        activeMedicationCount: 1,
+      },
+    ]);
+
+    vi.spyOn(profileService, 'getProfile').mockImplementation(async (id) => ({
+      profileId: id,
+      ownerUserId: 1,
+      name: id === 13 ? '아버지' : '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '07:30:00',
+      lunchSlotTime: '12:00:00',
+      dinnerSlotTime: '18:00:00',
+      bedtimeSlotTime: '21:30:00',
+      missedThresholdMinutes: 90,
+      profileImageUrl:
+        id === 13
+          ? 'https://media.ttagyulab.com/profiles/13/father.jpg'
+          : 'https://media.ttagyulab.com/profiles/12/old.jpg',
+      myRole: id === 13 ? 'VIEWER' : 'OWNER',
+    }));
+
+    const uploadSpy = vi.spyOn(profileService, 'uploadProfileImage').mockResolvedValueOnce({
+      profileId: 12,
+      ownerUserId: 1,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '07:30:00',
+      lunchSlotTime: '12:00:00',
+      dinnerSlotTime: '18:00:00',
+      bedtimeSlotTime: '21:30:00',
+      missedThresholdMinutes: 90,
+      profileImageUrl: 'https://media.ttagyulab.com/profiles/12/new.webp',
+      myRole: 'OWNER',
+    });
+
+    const deleteImageSpy = vi.spyOn(profileService, 'deleteProfileImage').mockResolvedValueOnce({
+      profileId: 12,
+      ownerUserId: 1,
+      name: '어머니',
+      relationship: 'PARENT',
+      birthDate: '1952-03-10',
+      age: 74,
+      ageGroupWarningTarget: 'SENIOR',
+      gender: 'FEMALE',
+      pregnantOrNursing: false,
+      allergyMemo: null,
+      morningSlotTime: '07:30:00',
+      lunchSlotTime: '12:00:00',
+      dinnerSlotTime: '18:00:00',
+      bedtimeSlotTime: '21:30:00',
+      missedThresholdMinutes: 90,
+      profileImageUrl: null,
+      myRole: 'OWNER',
+    });
+
+    renderProfilesPage(queryClient);
+
+    // 카드 목록에서 어머니 프로필 아바타 이미지 렌더링 확인
+    const motherCardImg = await screen.findByRole('img', { name: '어머니 프로필 사진' });
+    expect(motherCardImg).toHaveAttribute('src', 'https://media.ttagyulab.com/profiles/12/old.jpg');
+
+    // 1. VIEWER 상세 모달에서는 업로드·삭제 컨트롤 숨김 확인
+    fireEvent.click(screen.getByRole('button', { name: '상세' }));
+    expect(
+      await screen.findByText('열람 전용 권한에서는 프로필 사진을 변경할 수 없습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('프로필 이미지 파일 선택')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '이미지 업로드' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '사진 삭제' })).not.toBeInTheDocument();
+    const closeBtns = screen.getAllByRole('button', { name: '닫기' });
+    fireEvent.click(closeBtns[closeBtns.length - 1]);
+
+    // 2. OWNER 편집 모달 열기 -> 비허용 MIME 및 5MB 초과 사전 차단
+    const editButtons = screen.getAllByRole('button', { name: '수정' });
+    fireEvent.click(editButtons[1]);
+
+    const fileInput = await screen.findByLabelText('프로필 이미지 파일 선택');
+    const invalidGif = new File(['gif-bytes'], 'anim.gif', { type: 'image/gif' });
+    fireEvent.change(fileInput, { target: { files: [invalidGif] } });
+    expect(
+      await screen.findByText('JPG, PNG, WEBP 형식의 이미지 파일만 업로드할 수 있습니다.'),
+    ).toBeInTheDocument();
+
+    const oversizedFile = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'huge.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+    expect(
+      await screen.findByText('프로필 이미지는 최대 5MB까지 업로드할 수 있습니다.'),
+    ).toBeInTheDocument();
+
+    // 3. 유효 이미지 선택 -> 오프라인 가드 차단 -> 온라인 복구 후 업로드 성공
+    const validFile = new File(['webp-data'], 'mother.webp', { type: 'image/webp' });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    expect(createUrlSpy).toHaveBeenCalledWith(validFile);
+
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', { name: '이미지 업로드' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /현재 오프라인 상태여서 프로필 이미지 업로드 작업을 진행할 수 없습니다/,
+    );
+    expect(uploadSpy).not.toHaveBeenCalled();
+
+    onLineSpy.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: '이미지 업로드' }));
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(12, validFile);
+    });
+    expect(await screen.findByText('프로필 이미지를 저장했습니다.')).toBeInTheDocument();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profiles'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'today'] });
+
+    // 4. 사진 삭제 호출 및 기본 아바타 복원
+    fireEvent.click(screen.getByRole('button', { name: '사진 삭제' }));
+    await waitFor(() => {
+      expect(deleteImageSpy).toHaveBeenCalledWith(12);
+    });
+    expect(
+      await screen.findByText('프로필 이미지를 삭제하고 기본 아바타로 복원했습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '사진 삭제' })).not.toBeInTheDocument();
+    expect(revokeUrlSpy).toHaveBeenCalled();
+  });
 });
