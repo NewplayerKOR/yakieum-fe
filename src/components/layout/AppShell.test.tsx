@@ -9,6 +9,7 @@ import * as appBadge from '@/lib/app-badge';
 import { AuthProvider } from '@/lib/auth';
 import { resetSnapshotFallbackFlags } from '@/lib/offline-snapshots';
 import * as pushNotifications from '@/lib/push-notifications';
+import * as pwa from '@/lib/pwa';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as intakeService from '@/services/intake.service';
@@ -23,10 +24,12 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     vi.restoreAllMocks();
     localStorage.clear();
     resetSnapshotFallbackFlags();
+    pwa.resetPwaUpdateStateForTest();
   });
 
   afterEach(() => {
     resetSnapshotFallbackFlags();
+    pwa.resetPwaUpdateStateForTest();
   });
 
   it('온라인 정상 상태에서는 배너를 숨기고, offline/스냅샷 폴백 시 배너를 표시한 뒤 online 복구 시 활성 쿼리를 재조회한다', async () => {
@@ -526,5 +529,85 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     await waitFor(() => {
       expect(syncPushSpy).toHaveBeenCalledWith({ pushEnabled: true });
     });
+  });
+
+  it('새 빌드 버전 감지 시 비차단 업데이트 안내 배너를 표시하고 [지금 업데이트] 및 닫기 동작을 처리한다', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ buildId: 'newer-build-999' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const applySpy = vi.spyOn(pwa, 'applyAppUpdate').mockResolvedValue(undefined);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    vi.spyOn(authService, 'refreshSession').mockResolvedValue({
+      accessToken: 'token-upd',
+      accessTokenExpiresIn: 3600,
+    });
+    vi.spyOn(userService, 'getMyInfo').mockResolvedValue({
+      userId: 1,
+      email: 'user@yakieum.com',
+      name: '홍길동',
+      authProvider: 'LOCAL',
+      pushEnabled: true,
+      timezone: 'Asia/Seoul',
+      createdAt: '2026-11-27T09:00:00+09:00',
+    });
+    vi.spyOn(profileService, 'getProfiles').mockResolvedValue([]);
+    vi.spyOn(notificationService, 'getNotifications').mockResolvedValue({
+      unreadCount: 0,
+      notifications: {
+        content: [],
+        page: 0,
+        size: 1,
+        totalElements: 0,
+        totalPages: 0,
+        hasNext: false,
+      },
+    });
+
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <AppShell>
+                      <div>홈 콘텐츠</div>
+                    </AppShell>
+                  }
+                />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('홈 콘텐츠')).toBeInTheDocument();
+    expect(screen.queryByTestId('app-update-banner')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await pwa.checkForAppUpdate({ force: true });
+    });
+
+    const banner = await screen.findByTestId('app-update-banner');
+    expect(banner).toHaveTextContent('새 버전의 약이음이 준비되었습니다.');
+    expect(banner.parentElement).toHaveAttribute('role', 'status');
+    expect(banner.parentElement).toHaveAttribute('aria-live', 'polite');
+
+    fireEvent.click(screen.getByRole('button', { name: '지금 업데이트' }));
+    expect(applySpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '업데이트 안내 닫기' }));
+    expect(screen.queryByTestId('app-update-banner')).not.toBeInTheDocument();
   });
 });

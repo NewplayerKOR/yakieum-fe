@@ -18,12 +18,23 @@ function isApiPath(pathname) {
   return pathname === '/api' || pathname.indexOf('/api/') === 0;
 }
 
-function isStaticAppShellAsset(pathname) {
-  return (
-    pathname === '/manifest.webmanifest' ||
-    pathname.indexOf('/assets/') === 0 ||
-    pathname.indexOf('/icons/') === 0
-  );
+function isNoCachePath(pathname) {
+  return pathname === '/version.json' || pathname === '/sw.js';
+}
+
+function isHashedBuildAsset(pathname) {
+  return pathname.indexOf('/assets/') === 0;
+}
+
+function isRevalidatingStaticAsset(pathname) {
+  return pathname === '/manifest.webmanifest' || pathname.indexOf('/icons/') === 0;
+}
+
+function createFreshRequest(url) {
+  if (typeof Request === 'function') {
+    return new Request(url, { cache: 'no-cache' });
+  }
+  return url;
 }
 
 function isDocumentShellUrl(pathname) {
@@ -52,14 +63,15 @@ function precacheAppShell() {
     return Promise.resolve();
   }
   return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
+    var precacheRequests = APP_SHELL_PRECACHE_URLS.map(createFreshRequest);
     if (typeof cache.addAll === 'function') {
-      return cache.addAll(APP_SHELL_PRECACHE_URLS).catch(function () {
+      return cache.addAll(precacheRequests).catch(function () {
         if (typeof cache.add !== 'function') {
           return undefined;
         }
         return Promise.all(
-          APP_SHELL_PRECACHE_URLS.map(function (url) {
-            return cache.add(url).catch(function () {
+          precacheRequests.map(function (req) {
+            return cache.add(req).catch(function () {
               return undefined;
             });
           }),
@@ -68,8 +80,8 @@ function precacheAppShell() {
     }
     if (typeof cache.add === 'function') {
       return Promise.all(
-        APP_SHELL_PRECACHE_URLS.map(function (url) {
-          return cache.add(url).catch(function () {
+        precacheRequests.map(function (req) {
+          return cache.add(req).catch(function () {
             return undefined;
           });
         }),
@@ -113,9 +125,37 @@ function handleStaticAssetFetch(request) {
   });
 }
 
+function handleRevalidatingAssetFetch(request, event) {
+  return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
+    return cache.match(request).then(function (cached) {
+      var networkPromise = fetch(request, { cache: 'no-cache' })
+        .then(function (networkResponse) {
+          if (isCacheableResponse(networkResponse)) {
+            cache.put(request, networkResponse.clone());
+          }
+          return networkResponse;
+        })
+        .catch(function (error) {
+          if (cached) {
+            return cached;
+          }
+          throw error;
+        });
+
+      if (cached) {
+        if (event && typeof event.waitUntil === 'function') {
+          event.waitUntil(networkPromise);
+        }
+        return cached;
+      }
+      return networkPromise;
+    });
+  });
+}
+
 function handleNavigationFetch(request, url) {
   return self.caches.open(APP_SHELL_CACHE).then(function (cache) {
-    return fetch(request)
+    return fetch(request, { cache: 'no-cache' })
       .then(function (networkResponse) {
         if (isCacheableResponse(networkResponse)) {
           if (isDocumentShellUrl(url.pathname)) {
@@ -373,6 +413,12 @@ self.addEventListener('activate', function (event) {
   self.clients.claim();
 });
 
+self.addEventListener('message', function (event) {
+  if (event && event.data && event.data.type === 'YAKIEUM_SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', function (event) {
   if (!event || !event.request || typeof self.caches === 'undefined') {
     return;
@@ -393,13 +439,18 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // 민감 정보·인증 토큰 보호를 위해 다른 출처 요청과 /api/* 경로는 Cache Storage 대상에서 제외
-  if (url.origin !== self.location.origin || isApiPath(url.pathname)) {
+  // 민감 정보·인증 토큰 및 버전 체크 파일 보호를 위해 타 출처, /api/*, /version.json, /sw.js는 Cache Storage 제외
+  if (url.origin !== self.location.origin || isApiPath(url.pathname) || isNoCachePath(url.pathname)) {
     return;
   }
 
-  if (isStaticAppShellAsset(url.pathname)) {
+  if (isHashedBuildAsset(url.pathname)) {
     event.respondWith(handleStaticAssetFetch(request));
+    return;
+  }
+
+  if (isRevalidatingStaticAsset(url.pathname)) {
+    event.respondWith(handleRevalidatingAssetFetch(request, event));
     return;
   }
 

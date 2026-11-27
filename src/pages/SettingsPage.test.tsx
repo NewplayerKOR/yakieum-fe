@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider, LAST_USER_STORAGE_KEY } from '@/lib/auth';
 import { getAccessToken, setAccessToken } from '@/lib/auth-token';
 import {
@@ -10,10 +10,11 @@ import {
   enqueueOfflineIntakeStatus,
 } from '@/lib/offline-intake-queue';
 import { buildSnapshotStorageKey, writeSnapshot } from '@/lib/offline-snapshots';
+import * as pushNotifications from '@/lib/push-notifications';
+import * as pwa from '@/lib/pwa';
 import { ThemeProvider } from '@/lib/theme';
 import * as authService from '@/services/auth.service';
 import * as notificationService from '@/services/notification.service';
-import * as pushNotifications from '@/lib/push-notifications';
 import * as userService from '@/services/user.service';
 import { ApiError, ErrorCode } from '@/types/error-codes';
 import { SettingsPage } from './SettingsPage';
@@ -45,6 +46,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    pwa.resetPwaUpdateStateForTest();
     setAccessToken('valid-token');
     vi.spyOn(authService, 'refreshSession').mockResolvedValue({
       accessToken: 'valid-token',
@@ -70,6 +72,10 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
       receiveLowStockAlert: true,
       timezone: 'Asia/Seoul',
     });
+  });
+
+  afterEach(() => {
+    pwa.resetPwaUpdateStateForTest();
   });
 
   it('4대 카테고리(계정 · 프로필, 알림 · 방해 금지, 화면 · 앱 환경, 보안 · 계정 관리)를 클릭하면 선택된 카테고리 섹션만 표시된다', async () => {
@@ -655,5 +661,58 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
       '기기 OS 알림창 표시에 실패했습니다.',
     );
     expect(localTestSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('화면 · 앱 환경 탭에서 앱 버전 확인([최신 버전 확인]) 및 [앱 캐시 새로고침](오프라인 가드 포함)을 처리한다', async () => {
+    const currentId = pwa.getCurrentAppBuildId();
+    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ buildId: currentId }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ buildId: 'new-build-v2' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    const applySpy = vi.spyOn(pwa, 'applyAppUpdate').mockResolvedValue(undefined);
+
+    renderSettings('/settings?tab=display');
+
+    expect(await screen.findByText('앱 버전 · 업데이트 관리')).toBeInTheDocument();
+    expect(screen.getByText(currentId)).toBeInTheDocument();
+
+    // 1. 최신 버전일 때 안내
+    const checkBtn = screen.getByRole('button', { name: '최신 버전 확인' });
+    fireEvent.click(checkBtn);
+    expect(await screen.findByTestId('app-update-check-feedback')).toHaveTextContent(
+      '현재 최신 버전의 약이음을 사용 중입니다.',
+    );
+
+    // 2. 새 버전 감지 시 안내 및 [지금 업데이트] 노출
+    fireEvent.click(checkBtn);
+    expect(await screen.findByTestId('app-update-check-feedback')).toHaveTextContent(
+      '새 버전의 약이음이 준비되었습니다.',
+    );
+    const updateNowBtn = await screen.findByRole('button', { name: '지금 업데이트' });
+    fireEvent.click(updateNowBtn);
+    expect(applySpy).toHaveBeenCalledTimes(1);
+
+    // 3. 온라인 [앱 캐시 새로고침] -> clearCaches: true 호출
+    const clearCacheBtn = screen.getByRole('button', { name: '앱 캐시 새로고침' });
+    fireEvent.click(clearCacheBtn);
+    expect(applySpy).toHaveBeenLastCalledWith({ clearCaches: true });
+
+    // 4. 오프라인 [앱 캐시 새로고침] 차단 (오프라인 App Shell 보존)
+    onLineSpy.mockReturnValue(false);
+    fireEvent.click(clearCacheBtn);
+    expect(await screen.findByTestId('app-update-check-feedback')).toHaveTextContent(
+      /현재 오프라인 상태여서 앱 캐시 새로고침 작업을 진행할 수 없습니다/,
+    );
+    expect(applySpy).toHaveBeenCalledTimes(2);
   });
 });

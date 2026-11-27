@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Pill,
+  RefreshCw,
   Settings,
   WifiOff,
   X,
@@ -30,6 +31,7 @@ import {
   subscribeSnapshotFallback,
 } from '@/lib/offline-snapshots';
 import * as pushNotifications from '@/lib/push-notifications';
+import * as pwa from '@/lib/pwa';
 import { cn } from '@/lib/utils';
 import * as notificationService from '@/services/notification.service';
 import {
@@ -185,6 +187,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     isSnapshotFallbackActive,
   );
   const showOfflineBanner = !isOnline || isFallbackActive;
+  const pwaUpdate = pwa.usePwaUpdate();
   const [livePushBanner, setLivePushBanner] = useState<LivePushBannerState | null>(null);
 
   useEffect(() => {
@@ -351,6 +354,56 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-label="실시간 알림 배너 닫기"
                     onClick={() => setLivePushBanner(null)}
                     className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl text-sage-foreground transition-colors hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {pwaUpdate.updateAvailable && !pwaUpdate.dismissed && (
+            <div
+              data-testid="app-update-banner"
+              className="border-t border-info-border/40 bg-info-bg text-info-fg"
+            >
+              <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <RefreshCw className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold break-words">
+                      새 버전의 약이음이 준비되었습니다.
+                    </p>
+                    <p className="text-xs leading-snug break-words">
+                      업데이트를 누르면 앱을 재설치하지 않고 최신 기능을 바로 사용할 수 있습니다.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={pwaUpdate.isApplying}
+                    aria-busy={pwaUpdate.isApplying}
+                    onClick={() => void pwa.applyAppUpdate()}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-info-border/50 bg-surface px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <RefreshCw
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0',
+                        pwaUpdate.isApplying && 'motion-safe:animate-spin',
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{pwaUpdate.isApplying ? '업데이트 적용 중...' : '지금 업데이트'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="업데이트 안내 닫기"
+                    disabled={pwaUpdate.isApplying}
+                    onClick={pwaUpdate.dismissUpdateBanner}
+                    className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl text-info-fg transition-colors hover:bg-surface/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>

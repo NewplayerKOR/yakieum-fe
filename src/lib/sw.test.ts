@@ -79,7 +79,7 @@ function loadServiceWorker() {
     createMockResponse(`network:${req.url}`),
   );
 
-  const mockSelf = {
+    const mockSelf = {
     location: { origin: 'https://yakieum.example' },
     navigator: {
       setAppBadge,
@@ -111,6 +111,7 @@ function loadServiceWorker() {
 
   return {
     listeners,
+    skipWaiting: mockSelf.skipWaiting,
     showNotification,
     getNotifications,
     pushSubscribe,
@@ -858,5 +859,64 @@ describe('Service Worker (public/sw.js) Web Push 및 알림 클릭 라우팅', (
     });
     const navFallback = await navPromise!;
     expect(navFallback.body).toBe('cached:/index.html');
+    expect(sw.fetchMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: 'https://yakieum.example/medications' }),
+      { cache: 'no-cache' },
+    );
+  });
+
+  it('/version.json·/sw.js는 캐싱에서 제외하고, 비-해시 자산(/icons/*, /manifest.webmanifest)은 Stale-While-Revalidate로 백그라운드 갱신하며 YAKIEUM_SKIP_WAITING 메시지를 처리한다', async () => {
+    const sw = loadServiceWorker();
+    const installWaits: Promise<unknown>[] = [];
+    sw.listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => installWaits.push(p) });
+    await Promise.all(installWaits);
+
+    const fetchHandler = sw.listeners.get('fetch')!;
+    const messageHandler = sw.listeners.get('message');
+    expect(messageHandler).toBeDefined();
+
+    // 1. /version.json 및 /sw.js는 Network-Only (respondWith 미호출)
+    const versionRespond = vi.fn();
+    fetchHandler({
+      request: { method: 'GET', url: 'https://yakieum.example/version.json?t=123', mode: 'cors' },
+      respondWith: versionRespond,
+    });
+    expect(versionRespond).not.toHaveBeenCalled();
+
+    const swRespond = vi.fn();
+    fetchHandler({
+      request: { method: 'GET', url: 'https://yakieum.example/sw.js', mode: 'same-origin' },
+      respondWith: swRespond,
+    });
+    expect(swRespond).not.toHaveBeenCalled();
+
+    // 2. /icons/icon-192.png (비-해시 자산) -> 즉시 캐시 응답 + 백그라운드 no-cache 갱신
+    sw.fetchMock.mockResolvedValueOnce(createMockResponse('network:fresh-icon'));
+    let iconPromise: Promise<ReturnType<typeof createMockResponse>> | undefined;
+    const bgWaits: Promise<unknown>[] = [];
+    fetchHandler({
+      request: { method: 'GET', url: 'https://yakieum.example/icons/icon-192.png', mode: 'no-cors' },
+      respondWith: (p: Promise<ReturnType<typeof createMockResponse>>) => {
+        iconPromise = p;
+      },
+      waitUntil: (p: Promise<unknown>) => bgWaits.push(p),
+    });
+
+    const immediateIcon = await iconPromise!;
+    expect(immediateIcon.body).toBe('cached:/icons/icon-192.png');
+    await Promise.all(bgWaits);
+    expect(sw.fetchMock).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://yakieum.example/icons/icon-192.png' }),
+      { cache: 'no-cache' },
+    );
+    expect(
+      sw.cacheStores.get('yakieum-app-shell-v3')!.get('https://yakieum.example/icons/icon-192.png')
+        ?.body,
+    ).toBe('network:fresh-icon');
+
+    // 3. YAKIEUM_SKIP_WAITING 메시지 수신 시 skipWaiting 호출
+    sw.skipWaiting.mockClear();
+    messageHandler!({ data: { type: 'YAKIEUM_SKIP_WAITING' } });
+    expect(sw.skipWaiting).toHaveBeenCalledTimes(1);
   });
 });

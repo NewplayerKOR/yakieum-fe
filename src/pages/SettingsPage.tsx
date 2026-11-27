@@ -12,6 +12,7 @@ import {
   KeyRound,
   LogOut,
   Monitor,
+  RefreshCw,
   Send,
   Shield,
   Smartphone,
@@ -42,7 +43,7 @@ import type {
   PushDiagnosticsSnapshot,
   PushPlatformHint,
 } from '@/lib/push-notifications';
-import { usePwaInstall } from '@/lib/pwa';
+import * as pwa from '@/lib/pwa';
 import * as notificationService from '@/services/notification.service';
 import type { NotificationTestResponse } from '@/services/notification.service';
 import * as userService from '@/services/user.service';
@@ -206,7 +207,12 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const pwaInstall = usePwaInstall();
+  const pwaInstall = pwa.usePwaInstall();
+  const pwaUpdate = pwa.usePwaUpdate();
+  const [updateCheckFeedback, setUpdateCheckFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
 
   const activeCategory = parseSettingsCategory(searchParams.get('tab'));
 
@@ -587,6 +593,46 @@ export function SettingsPage() {
       return;
     }
     await deleteAccountMutation.mutateAsync(values).catch(() => {});
+  };
+
+  const handleCheckAppUpdate = async () => {
+    setUpdateCheckFeedback(null);
+    const result = await pwaUpdate.checkNow();
+    if (result.status === 'update-available') {
+      setUpdateCheckFeedback({
+        type: 'info',
+        text: '새 버전의 약이음이 준비되었습니다. 아래 [지금 업데이트] 버튼을 눌러 최신 버전을 적용해 주세요.',
+      });
+      return;
+    }
+    if (result.status === 'up-to-date') {
+      setUpdateCheckFeedback({
+        type: 'success',
+        text: '현재 최신 버전의 약이음을 사용 중입니다.',
+      });
+      return;
+    }
+    if (result.status === 'offline') {
+      setUpdateCheckFeedback({
+        type: 'error',
+        text: '현재 오프라인 상태여서 최신 버전을 확인할 수 없습니다. 인터넷 연결 후 다시 시도해 주세요.',
+      });
+      return;
+    }
+    setUpdateCheckFeedback({
+      type: 'error',
+      text: '최신 버전 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    });
+  };
+
+  const handleClearCacheAndReload = async () => {
+    setUpdateCheckFeedback(null);
+    const offlineMessage = assertOnlineForUnsupportedAction('앱 캐시 새로고침');
+    if (offlineMessage) {
+      setUpdateCheckFeedback({ type: 'error', text: offlineMessage });
+      return;
+    }
+    await pwa.applyAppUpdate({ clearCaches: true });
   };
 
   const handleLogout = async () => {
@@ -1246,6 +1292,104 @@ export function SettingsPage() {
                   {pwaInstall.statusMessage}
                 </p>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <CardTitle>앱 버전 · 업데이트 관리</CardTitle>
+                  <CardDescription className="break-words">
+                    웹 앱은 재설치 없이 자동으로 최신 버전을 감지합니다. 필요 시 수동으로 최신
+                    버전을 확인하거나 앱 캐시를 새로고침할 수 있습니다.
+                  </CardDescription>
+                </div>
+                <Badge variant="outline" className="min-w-0 text-xs">
+                  <span>버전:</span>
+                  <code className="wrap-anywhere font-mono text-[11px]">
+                    {pwaUpdate.currentBuildId}
+                  </code>
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {updateCheckFeedback && (
+                <div
+                  data-testid="app-update-check-feedback"
+                  role={updateCheckFeedback.type === 'error' ? 'alert' : 'status'}
+                  className={
+                    updateCheckFeedback.type === 'success'
+                      ? 'flex items-start gap-2 rounded-xl border border-taken-border bg-taken-bg px-4 py-3 text-sm font-medium text-taken-fg'
+                      : updateCheckFeedback.type === 'info'
+                        ? 'flex items-start gap-2 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm font-medium text-info-fg'
+                        : 'flex items-start gap-2 rounded-xl border border-missed-border bg-missed-bg px-4 py-3 text-sm font-medium text-missed-fg'
+                  }
+                >
+                  {updateCheckFeedback.type === 'error' ? (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">{updateCheckFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                {pwaUpdate.updateAvailable && (
+                  <Button
+                    type="button"
+                    disabled={pwaUpdate.isApplying}
+                    aria-busy={pwaUpdate.isApplying}
+                    className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                    onClick={() => void pwa.applyAppUpdate()}
+                  >
+                    <RefreshCw
+                      className={
+                        pwaUpdate.isApplying
+                          ? 'h-4 w-4 shrink-0 motion-safe:animate-spin'
+                          : 'h-4 w-4 shrink-0'
+                      }
+                      aria-hidden="true"
+                    />
+                    <span>{pwaUpdate.isApplying ? '업데이트 적용 중...' : '지금 업데이트'}</span>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pwaUpdate.isChecking || pwaUpdate.isApplying}
+                  aria-busy={pwaUpdate.isChecking}
+                  className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                  onClick={() => void handleCheckAppUpdate()}
+                >
+                  <RefreshCw
+                    className={
+                      pwaUpdate.isChecking
+                        ? 'h-4 w-4 shrink-0 motion-safe:animate-spin'
+                        : 'h-4 w-4 shrink-0'
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>{pwaUpdate.isChecking ? '버전 확인 중...' : '최신 버전 확인'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pwaUpdate.isApplying}
+                  aria-busy={pwaUpdate.isApplying}
+                  className="min-h-12 w-full max-w-full whitespace-normal text-center sm:w-auto"
+                  onClick={() => void handleClearCacheAndReload()}
+                >
+                  <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>앱 캐시 새로고침</span>
+                </Button>
+              </div>
+
+              <p className="text-xs text-muted-foreground break-words">
+                앱 캐시 새로고침은 화면 파일만 최신으로 다시 내려받으며, 로그인 상태와 저장된 복약
+                기록은 그대로 유지됩니다.
+              </p>
             </CardContent>
           </Card>
         </div>

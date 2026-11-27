@@ -3,14 +3,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { AuthProvider } from '@/lib/auth';
-import { registerServiceWorker } from '@/lib/pwa';
+import { initPwaUpdateMonitor } from '@/lib/pwa';
 import { migrateLegacyStorage } from '@/lib/storage-migration';
 import { ThemeProvider } from '@/lib/theme';
 import App from './App';
 import './index.css';
 
 migrateLegacyStorage();
-void registerServiceWorker();
+initPwaUpdateMonitor();
 
 const queryClient = new QueryClient({
   defaultOptions: {
