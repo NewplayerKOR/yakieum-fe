@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
@@ -230,9 +231,7 @@ export function PillIdentifyPanel({
       </search>
 
       {identifyQuery.isLoading ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          알약 외형 정보를 조회하는 중입니다...
-        </p>
+        <CardListSkeleton label="알약 외형 정보를 조회하는 중입니다..." count={3} compact />
       ) : identifyQuery.isError ? (
         <div className="space-y-2.5">
           <div

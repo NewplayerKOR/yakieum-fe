@@ -1,7 +1,10 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
-import { shouldIgnoreDialogBackdropDismiss } from '@/components/ui/date-picker';
-import { closeDialogImmediate, supportsTopLayerExit } from '@/lib/top-layer';
+import {
+  closeDialogImmediate,
+  shouldIgnoreDialogBackdropDismiss,
+  supportsTopLayerExit,
+} from '@/lib/top-layer';
 import { cn } from '@/lib/utils';
 
 interface DialogProps {
@@ -150,7 +153,11 @@ export function Dialog({
     }
 
     const isOutside = (event: PointerEvent) => {
-      if ((event.target as Element | null)?.closest?.('[data-datepicker-popover]')) {
+      if (
+        (event.target as Element | null)?.closest?.(
+          '[data-floating-popover], [data-datepicker-popover], [data-timepicker-popover]',
+        )
+      ) {
         return false;
       }
       const rect = dialog.getBoundingClientRect();

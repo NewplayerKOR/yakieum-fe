@@ -34,8 +34,8 @@ export const TIME_SLOT_LABELS: Record<TimeSlot, string> = {
 };
 
 export const MEAL_TIMING_LABELS: Record<MealTiming, string> = {
-  BEFORE_MEAL: '식전 (-30분)',
-  AFTER_MEAL: '식후 (+30분)',
+  BEFORE_MEAL: '식전 30분',
+  AFTER_MEAL: '식후 30분',
   WITH_MEAL: '식사와 함께',
   EMPTY_STOMACH: '공복',
   ANYTIME: '식사 무관',

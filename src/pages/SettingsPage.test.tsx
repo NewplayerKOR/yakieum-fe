@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIVE_PROFILE_STORAGE_KEY, AuthProvider, LAST_USER_STORAGE_KEY } from '@/lib/auth';
@@ -206,7 +206,7 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     renderSettings('/settings?tab=notifications');
 
     expect(screen.getByText('이 기기에서 알림 받기')).toBeInTheDocument();
-    const subscribeButton = await screen.findByRole('button', { name: '이 기기 알림 켜기' });
+    const subscribeButton = await screen.findByRole('button', { name: '알림 켜기' });
     fireEvent.click(subscribeButton);
 
     await waitFor(() => {
@@ -476,10 +476,11 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
     expect(updatePrefsSpy).not.toHaveBeenCalled();
 
     // 종료 시각을 오전 7시로 변경해 자정 경계(22:00~07:00) 구성
-    const endPeriodSelect = screen.getByLabelText('방해 금지 종료 시각');
-    const endHourSelect = screen.getByLabelText('방해 금지 종료 시각 시');
-    fireEvent.change(endPeriodSelect, { target: { value: 'AM' } });
-    fireEvent.change(endHourSelect, { target: { value: '7' } });
+    fireEvent.click(screen.getByLabelText('방해 금지 종료 시각'));
+    const quietEndPanel = screen.getByRole('dialog', { name: '방해 금지 종료 시각 시각 선택' });
+    fireEvent.click(within(quietEndPanel).getByRole('button', { name: '오전' }));
+    fireEvent.click(within(quietEndPanel).getByRole('option', { name: '7시' }));
+    fireEvent.click(within(quietEndPanel).getByRole('button', { name: '적용' }));
 
     fireEvent.click(screen.getByLabelText(/가족 대리 복약 완료 알림/));
     fireEvent.click(savePrefsBtn);
@@ -647,8 +648,8 @@ describe('SettingsPage 4대 카테고리 전환, 내 정보 수정 및 계정/�
       expect(summary.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
     }
 
-    // 3. 오프라인 상태에서도 [이 기기 OS 알림창 직접 점검] 실행 허용 및 성공/실패 피드백
-    const localOsBtn = await screen.findByRole('button', { name: '이 기기 OS 알림창 직접 점검' });
+    // 3. 오프라인 상태에서도 [기기 알림창 점검] 실행 허용 및 성공/실패 피드백
+    const localOsBtn = await screen.findByRole('button', { name: '기기 알림창 점검' });
     expect(localOsBtn).toHaveClass('min-h-12');
 
     fireEvent.click(localOsBtn);

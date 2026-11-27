@@ -311,7 +311,7 @@ describe('MedicationsPage 의약품 검색·수기 등록·주의 배지', () =>
     });
 
     expect(await screen.findByText('복약 안내문 테스트 내용')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: '이 약물로 등록하기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '약물 등록' }));
     expect(await screen.findAllByText('일반의약품')).not.toHaveLength(0);
     expect(screen.getByText('본 의약품 및 DUR 안전 정보는 참고용입니다.')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '약물 등록' }));

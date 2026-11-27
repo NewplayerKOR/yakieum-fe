@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { SettingsFormSkeleton } from '@/components/ui/skeleton';
 import { TimePicker } from '@/components/ui/time-picker';
 import {
   assertOnlineForUnsupportedAction,
@@ -84,14 +85,53 @@ export function NotificationPreferencesCard() {
       }
       return notificationService.updateNotificationPreferences(payload);
     },
+    onMutate: async (payload) => {
+      await queryClient.cancelQueries({ queryKey: ['notifications', 'preferences'] });
+      const previousPreferences = queryClient.getQueryData<NotificationPreferences>([
+        'notifications',
+        'preferences',
+      ]);
+      const previousDraft = draftState ?? formState;
+
+      if (previousPreferences) {
+        const optimisticPreferences: NotificationPreferences = {
+          ...previousPreferences,
+          quietHoursEnabled: payload.quietHoursEnabled ?? previousPreferences.quietHoursEnabled,
+          quietStartTime:
+            payload.quietStartTime !== undefined
+              ? payload.quietStartTime
+              : previousPreferences.quietStartTime,
+          quietEndTime:
+            payload.quietEndTime !== undefined
+              ? payload.quietEndTime
+              : previousPreferences.quietEndTime,
+          receiveIntakeReminder:
+            payload.receiveIntakeReminder ?? previousPreferences.receiveIntakeReminder,
+          receiveMissedAlert: payload.receiveMissedAlert ?? previousPreferences.receiveMissedAlert,
+          receiveCaregiverTakenAlert:
+            payload.receiveCaregiverTakenAlert ?? previousPreferences.receiveCaregiverTakenAlert,
+          receiveLowStockAlert:
+            payload.receiveLowStockAlert ?? previousPreferences.receiveLowStockAlert,
+        };
+        queryClient.setQueryData(['notifications', 'preferences'], optimisticPreferences);
+        setDraftState(null);
+      }
+
+      return { previousPreferences, previousDraft };
+    },
     onSuccess: (updated) => {
       queryClient.setQueryData(['notifications', 'preferences'], updated);
-      void queryClient.invalidateQueries({ queryKey: ['users', 'me'] });
       setDraftState(null);
       setValidationError(null);
       setFeedback({ type: 'success', text: '알림 세부 설정 및 방해 금지 시간이 저장되었습니다.' });
     },
-    onError: (error) => {
+    onError: (error, _payload, context) => {
+      if (context) {
+        if (context.previousPreferences !== undefined) {
+          queryClient.setQueryData(['notifications', 'preferences'], context.previousPreferences);
+        }
+        setDraftState(context.previousDraft);
+      }
       setFeedback({
         type: 'error',
         text: getOfflineWriteErrorMessage(
@@ -100,6 +140,12 @@ export function NotificationPreferencesCard() {
           '알림 세부 설정을 저장하지 못했습니다.',
         ),
       });
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['notifications', 'preferences'] }),
+        queryClient.invalidateQueries({ queryKey: ['users', 'me'] }),
+      ]);
     },
   });
 
@@ -147,7 +193,7 @@ export function NotificationPreferencesCard() {
 
       <CardContent>
         {preferencesQuery.isLoading ? (
-          <p className="text-sm text-muted-foreground">알림 세부 설정을 불러오는 중...</p>
+          <SettingsFormSkeleton label="알림 세부 설정을 불러오는 중..." fields={4} />
         ) : preferencesQuery.isError ? (
           <p role="alert" className="text-sm font-medium text-missed-fg">
             알림 세부 설정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.

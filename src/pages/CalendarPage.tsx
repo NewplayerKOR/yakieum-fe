@@ -8,13 +8,18 @@ import { MonthlyCalendarCard } from '@/components/calendar/MonthlyCalendarCard';
 import { SelectedDateLogsCard } from '@/components/calendar/SelectedDateLogsCard';
 import { SymptomLogSection } from '@/components/symptoms/SymptomLogSection';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import { keepSameProfilePreviousData } from '@/lib/optimistic-cache';
 import { useProfileContext } from '@/lib/profile';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
 import * as statisticsService from '@/services/statistics.service';
-import { formatDateKey, shiftYearMonth } from '@/services/statistics.service';
+import {
+  formatDateKey,
+  shiftYearMonth,
+  type MonthlyCalendarResponse,
+} from '@/services/statistics.service';
 import { getErrorMessage } from '@/types/error-codes';
 
 export function CalendarPage() {
@@ -49,6 +54,7 @@ export function CalendarPage() {
           ),
       }),
     enabled: selectedProfileId !== null,
+    placeholderData: keepSameProfilePreviousData<MonthlyCalendarResponse>(selectedProfileId),
   });
 
   const handleShiftMonth = (delta: number) => {
@@ -71,8 +77,10 @@ export function CalendarPage() {
     <div className="space-y-6">
       <section className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">월간 복약 캘린더 · 통계</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+            월간 복약 캘린더 · 통계
+          </h1>
+          <p className="text-base text-muted-foreground">
             {selectedProfile
               ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 일별 복약 달성 현황과 기간별 순응도`
               : '일자별 복약 달성 현황과 기간별·약물별 복약 순응도를 확인합니다.'}
@@ -83,7 +91,7 @@ export function CalendarPage() {
           <div className="flex flex-wrap gap-2">
             <Link to="/report" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               <FileText className="h-4 w-4 text-icon-brand" aria-hidden="true" />
-              진료 요약 리포트
+              복약 리포트
             </Link>
             <Button
               type="button"
@@ -105,11 +113,7 @@ export function CalendarPage() {
       )}
 
       {selectedProfileId === null ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            프로필 정보를 불러오는 중입니다...
-          </CardContent>
-        </Card>
+        <CardListSkeleton label="프로필 정보를 불러오는 중입니다..." count={2} />
       ) : (
         <>
           <MonthlyCalendarCard

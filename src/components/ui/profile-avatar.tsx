@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 
-export type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+export type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 export interface ProfileAvatarProps {
   name: string;
@@ -13,11 +13,12 @@ export interface ProfileAvatarProps {
 }
 
 const SIZE_STYLES: Record<ProfileAvatarSize, { container: string; pixels: number }> = {
-  xs: { container: 'h-6 w-6 text-[11px]', pixels: 24 },
-  sm: { container: 'h-8 w-8 text-xs', pixels: 32 },
-  md: { container: 'h-10 w-10 text-sm', pixels: 40 },
-  lg: { container: 'h-12 w-12 text-base', pixels: 48 },
-  xl: { container: 'h-16 w-16 text-xl', pixels: 64 },
+  xs: { container: 'h-8 w-8 text-xs', pixels: 32 },
+  sm: { container: 'h-9 w-9 text-sm', pixels: 36 },
+  md: { container: 'h-12 w-12 text-base', pixels: 48 },
+  lg: { container: 'h-14 w-14 text-lg', pixels: 56 },
+  xl: { container: 'h-18 w-18 text-xl', pixels: 72 },
+  '2xl': { container: 'h-24 w-24 text-2xl', pixels: 96 },
 };
 
 function getInitialCharacter(name: string): string {

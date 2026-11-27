@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import {
@@ -147,15 +148,26 @@ export function ScheduleSection({
       }
       return scheduleService.deleteSchedule(profileId, scheduleId);
     },
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-      ]);
+    onMutate: async (scheduleId) => {
+      const schedulesKey = ['schedules', profileId] as const;
+      await queryClient.cancelQueries({ queryKey: schedulesKey });
+      const previousSchedules = queryClient.getQueryData<IntakeSchedule[]>(schedulesKey);
+      if (previousSchedules) {
+        queryClient.setQueryData<IntakeSchedule[]>(
+          schedulesKey,
+          previousSchedules.filter((item) => item.scheduleId !== scheduleId),
+        );
+      }
       setDeleteTarget(null);
+      return { schedulesKey, previousSchedules };
+    },
+    onSuccess: () => {
       onFeedback({ type: 'success', text: '복약 스케줄을 비활성화했습니다.' });
     },
-    onError: (error) => {
+    onError: (error, _scheduleId, context) => {
+      if (context && context.previousSchedules !== undefined) {
+        queryClient.setQueryData(context.schedulesKey, context.previousSchedules);
+      }
       setDeleteTarget(null);
       onFeedback({
         type: 'error',
@@ -165,6 +177,12 @@ export function ScheduleSection({
           '스케줄 비활성화에 실패했습니다.',
         ),
       });
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['schedules', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+      ]);
     },
   });
 
@@ -383,11 +401,7 @@ export function ScheduleSection({
       )}
 
       {schedulesQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-6">
-            <p className="text-sm text-muted-foreground">스케줄 목록을 불러오는 중...</p>
-          </CardContent>
-        </Card>
+        <CardListSkeleton label="스케줄 목록을 불러오는 중..." count={2} />
       ) : schedules.length === 0 ? (
         <Card>
           <CardHeader>

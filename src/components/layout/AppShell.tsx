@@ -11,8 +11,15 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import {
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import {
   NOTIFICATION_DRAWER_ID,
@@ -33,6 +40,7 @@ import {
 import * as pushNotifications from '@/lib/push-notifications';
 import * as pwa from '@/lib/pwa';
 import { cn } from '@/lib/utils';
+import { runViewTransition } from '@/lib/view-transitions';
 import * as notificationService from '@/services/notification.service';
 import {
   buildNotificationTargetPath,
@@ -180,7 +188,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const queryClient = useContext(QueryClientContext);
   const auth = useOptionalAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   useOfflineIntakeAutoSync(resolveQueueUserScope(auth), queryClient);
+
+  const handleNavTransitionClick = (event: MouseEvent<HTMLAnchorElement>, to: string) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      location.pathname === to
+    ) {
+      return;
+    }
+    event.preventDefault();
+    void runViewTransition(
+      () => {
+        void navigate(to);
+      },
+      { focusSelector: '#main-content h1, #main-content' },
+    );
+  };
   const isOnline = useSyncExternalStore(subscribeNetworkOnline, getNetworkOnlineSnapshot);
   const isFallbackActive = useSyncExternalStore(
     subscribeSnapshotFallback,
@@ -261,6 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavLink
               to="/"
               end
+              onClick={(event) => handleNavTransitionClick(event, '/')}
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-1 text-xl font-bold tracking-tight text-primary transition-transform active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:justify-start"
             >
               <Pill className="h-6 w-6 shrink-0 text-icon-brand" aria-hidden="true" />
@@ -273,6 +304,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={to}
                   to={to}
                   end={end}
+                  onClick={(event) => handleNavTransitionClick(event, to)}
                   className={({ isActive }) =>
                     cn(
                       'group inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-3',
@@ -311,7 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {livePushBanner && (
             <div
               data-testid="live-push-banner"
-              className="border-t border-sage-border bg-sage text-sage-foreground"
+              className="yakieum-enter border-t border-sage-border bg-sage text-sage-foreground"
             >
               <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
                 <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -367,7 +399,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {pwaUpdate.updateAvailable && !pwaUpdate.dismissed && (
             <div
               data-testid="app-update-banner"
-              className="border-t border-info-border/40 bg-info-bg text-info-fg"
+              className="yakieum-enter border-t border-info-border/40 bg-info-bg text-info-fg"
             >
               <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
                 <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -450,6 +482,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink
                 to={to}
                 end={end}
+                onClick={(event) => handleNavTransitionClick(event, to)}
                 className={({ isActive }) =>
                   cn(
                     'group flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-[color,background-color,transform] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',

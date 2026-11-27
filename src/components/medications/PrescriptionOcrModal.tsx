@@ -501,22 +501,22 @@ export function PrescriptionOcrModal({
     <Dialog
       open={open}
       onOpenChange={handleClose}
-      title="처방전 · 약봉투 OCR 초안 등록"
+      title="처방전 등록"
       description="처방전이나 약봉투 사진(JPG/PNG/WEBP, 최대 10MB)을 분석해 약물과 복약 스케줄 초안을 자동으로 만듭니다."
       className="max-w-3xl"
     >
       <div className="space-y-4">
-        <OfflineNotice actionLabel="처방전·약봉투 OCR 분석 및 등록" />
+        <OfflineNotice actionLabel="처방전·약봉투 분석 및 등록" />
 
         {!draftResponse ? (
           <div className="space-y-4">
             <div className="rounded-xl border border-dashed border-border bg-subtle/60 p-5 text-center">
               <Camera className="mx-auto h-8 w-8 text-icon-brand" aria-hidden="true" />
-              <p className="mt-2 text-sm font-semibold text-foreground">
+              <p className="mt-2 text-base font-semibold text-foreground">
                 처방전 또는 약봉투 이미지를 선택하세요
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                업로드된 이미지는 서버에 저장되지 않고 분석 직후 메모리에서 즉시 폐기됩니다.
+              <p className="mt-1 text-sm text-muted-foreground">
+                업로드된 이미지는 서버에 저장되지 않고 분석 직후 즉시 폐기됩니다.
               </p>
 
               <div className="mt-4 flex flex-col items-center gap-2">
@@ -564,7 +564,7 @@ export function PrescriptionOcrModal({
                 onClick={handleAnalyze}
               >
                 <FileUp className="h-4 w-4" aria-hidden="true" />
-                {ocrMutation.isPending ? 'OCR 분석 중...' : '처방전 분석 시작'}
+                {ocrMutation.isPending ? '분석 중...' : '처방전 분석 시작'}
               </Button>
             </div>
           </div>

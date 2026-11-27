@@ -17,11 +17,13 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { TimePicker } from '@/components/ui/time-picker';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import { keepSameProfilePreviousData } from '@/lib/optimistic-cache';
 import { getLocalDateString } from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
 import { DOSAGE_UNIT_LABELS } from '@/services/medication.service';
@@ -33,6 +35,7 @@ import {
   SymptomSeverity,
   type SymptomLogItem,
 } from '@/services/symptom.service';
+import type { PageResponse } from '@/types/api';
 import { getErrorMessage } from '@/types/error-codes';
 
 interface SymptomLogSectionProps {
@@ -134,6 +137,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
         size: 10,
       }),
     enabled: profileId > 0,
+    placeholderData: keepSameProfilePreviousData<PageResponse<SymptomLogItem>>(profileId),
   });
 
   const invalidateSymptomQueries = async () => {
@@ -191,12 +195,38 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
       }
       return symptomService.deleteSymptomLog(profileId, symptomLogId);
     },
-    onSuccess: async () => {
-      await invalidateSymptomQueries();
+    onMutate: async (symptomLogId) => {
+      await queryClient.cancelQueries({ queryKey: ['symptoms', profileId] });
+      const previousSymptomQueries = queryClient.getQueriesData<PageResponse<SymptomLogItem>>({
+        queryKey: ['symptoms', profileId],
+      });
+
+      for (const [key, data] of previousSymptomQueries) {
+        if (!data) {
+          continue;
+        }
+        const filtered = data.content.filter((item) => item.symptomLogId !== symptomLogId);
+        if (filtered.length !== data.content.length) {
+          queryClient.setQueryData<PageResponse<SymptomLogItem>>(key, {
+            ...data,
+            content: filtered,
+            totalElements: Math.max(0, data.totalElements - 1),
+          });
+        }
+      }
+
       setDeleteTarget(null);
+      return { previousSymptomQueries };
+    },
+    onSuccess: () => {
       setFeedback({ type: 'success', text: '이상반응·증상 기록을 삭제했습니다.' });
     },
-    onError: (error) => {
+    onError: (error, _symptomLogId, context) => {
+      if (context) {
+        for (const [key, data] of context.previousSymptomQueries) {
+          queryClient.setQueryData(key, data);
+        }
+      }
       setDeleteTarget(null);
       setFeedback({
         type: 'error',
@@ -206,6 +236,9 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
           '이상반응·증상 기록을 삭제하지 못했습니다.',
         ),
       });
+    },
+    onSettled: async () => {
+      await invalidateSymptomQueries();
     },
   });
 
@@ -303,7 +336,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
                 <CardTitle>복약 이상반응 · 증상 메모</CardTitle>
               </div>
               <CardDescription>
-                약 복용 후 느껴진 부작용이나 이상반응을 기록해 두면 진료 요약 리포트에서 의사·약사에게
+                약 복용 후 느껴진 부작용이나 이상반응을 기록해 두면 복약 리포트에서 의사·약사에게
                 바로 보여줄 수 있습니다.
               </CardDescription>
             </div>
@@ -384,9 +417,7 @@ export function SymptomLogSection({ profileId, canEdit }: SymptomLogSectionProps
           </div>
 
           {symptomLogsQuery.isLoading ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              이상반응 기록을 불러오는 중입니다...
-            </p>
+            <CardListSkeleton label="이상반응 기록을 불러오는 중입니다..." count={2} compact />
           ) : symptomLogsQuery.isError ? (
             <p role="alert" className="py-6 text-center text-sm font-medium text-missed-fg">
               {getErrorMessage(symptomLogsQuery.error, '이상반응 기록을 불러오지 못했습니다.')}

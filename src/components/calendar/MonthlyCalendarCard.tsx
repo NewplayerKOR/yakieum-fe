@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CalendarGridSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import {
   DAILY_BADGE_META,
@@ -93,7 +94,7 @@ export function MonthlyCalendarCard({
               {year}년 {month}월 복약 캘린더
             </CardTitle>
             <CardDescription>
-              날짜를 선택하면 해당 일자의 복약 체크 상세 내역을 확인할 수 있습니다.
+              날짜를 선택하면 해당 일자의 복약 상세 내역을 확인할 수 있습니다.
             </CardDescription>
           </div>
 
@@ -135,7 +136,7 @@ export function MonthlyCalendarCard({
                 <div
                   key={weekday}
                   className={cn(
-                    'min-w-0 py-1.5 text-xs font-semibold',
+                    'min-w-0 py-1.5 text-sm font-semibold',
                     idx === 0
                       ? 'text-missed-fg'
                       : idx === 6
@@ -149,9 +150,7 @@ export function MonthlyCalendarCard({
             </div>
 
             {isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                월간 복약 현황을 불러오는 중입니다...
-              </p>
+              <CalendarGridSkeleton label="월간 복약 현황을 불러오는 중입니다..." />
             ) : (
               <div className="grid grid-cols-7 gap-0.5 sm:gap-1.5" role="group" aria-label="월간 복약 날짜 목록">
                 {calendarCells.map((cell) => {
@@ -220,7 +219,7 @@ export function MonthlyCalendarCard({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle pt-3 text-sm text-muted-foreground">
               {(
                 [
                   DailyCalendarBadge.ALL_TAKEN,

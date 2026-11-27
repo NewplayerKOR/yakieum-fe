@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/lib/auth';
 import {
   assertOnlineForUnsupportedAction,
@@ -353,9 +354,7 @@ export function ProfileShareModal({
           </div>
 
           {sharesQuery.isLoading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              공유 목록을 불러오는 중...
-            </p>
+            <CardListSkeleton label="공유 목록을 불러오는 중..." count={2} compact />
           ) : sharesQuery.isError ? (
             <p role="alert" className="text-sm font-medium text-missed-fg">
               {getErrorMessage(sharesQuery.error, '공유 목록을 불러오지 못했습니다.')}

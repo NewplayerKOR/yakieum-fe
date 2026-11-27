@@ -17,9 +17,17 @@ import { PrnIntakeSection } from '@/components/intake/PrnIntakeSection';
 import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
+import { IntakeChecklistSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
+import {
+  applyOptimisticDashboardToday,
+  applyOptimisticIntakeLogs,
+  applyOptimisticMedicationStock,
+  computeIntakeStockDeltas,
+  keepSameProfilePreviousData,
+} from '@/lib/optimistic-cache';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
   applyOptimisticIntakeQueue,
@@ -37,11 +45,13 @@ import {
 } from '@/lib/offline-write-guard';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import { cn } from '@/lib/utils';
+import type { FamilyTodayDashboardResponse } from '@/services/dashboard.service';
 import * as intakeService from '@/services/intake.service';
 import {
   INTAKE_STATUS_META,
   formatIsoTime,
   getLocalDateString,
+  type IntakeChecklistResponse,
   type IntakeLogItem,
   type UpdateIntakeStatusRequest,
 } from '@/services/intake.service';
@@ -128,14 +138,42 @@ export function TodayIntakeSection({
     null,
   );
   const [pendingBatchSectionKey, setPendingBatchSectionKey] = useState<TimeSectionKey | null>(null);
+  const [recentlyTakenLogIds, setRecentlyTakenLogIds] = useState<Set<number>>(() => new Set());
+
+  const triggerTakenPop = (logIds: readonly number[]) => {
+    if (logIds.length === 0) {
+      return;
+    }
+    setRecentlyTakenLogIds((prev) => {
+      const next = new Set(prev);
+      for (const id of logIds) {
+        next.add(id);
+      }
+      return next;
+    });
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        setRecentlyTakenLogIds((prev) => {
+          const next = new Set(prev);
+          for (const id of logIds) {
+            next.delete(id);
+          }
+          return next;
+        });
+      }, 480);
+    }
+  };
+
+  const checklistQueryKey = ['intake-logs', profileId, selectedDate] as const;
 
   const checklistQuery = useQuery({
-    queryKey: ['intake-logs', profileId, selectedDate],
+    queryKey: checklistQueryKey,
     queryFn: () =>
       fetchWithSnapshotFallback({
         scope: { userId, profileId, resource: 'intake-logs', variant: selectedDate },
         fetcher: () => intakeService.getIntakeLogs(profileId, selectedDate),
       }),
+    placeholderData: keepSameProfilePreviousData<IntakeChecklistResponse>(profileId),
   });
 
   const medicationsQuery = useQuery({
@@ -180,20 +218,75 @@ export function TodayIntakeSection({
         logId,
         payload,
       }),
-    onSuccess: async (outcome) => {
+    onMutate: async ({ logId, payload }) => {
+      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
+      const activeMedsKey = ['medications', profileId] as const;
+      const dashboardKey = ['dashboard', 'today'] as const;
+
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: activeChecklistKey }),
+        queryClient.cancelQueries({ queryKey: activeMedsKey }),
+        queryClient.cancelQueries({ queryKey: dashboardKey }),
+      ]);
+
+      const previousChecklist =
+        queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
+      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
+      const previousDashboard =
+        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
+
+      const nowIso = new Date().toISOString();
+      const actorName = auth?.user?.name ?? null;
+      const stockDeltas = previousChecklist
+        ? computeIntakeStockDeltas(previousChecklist.logs, [logId], payload.status)
+        : new Map<number, number>();
+      const nextChecklist = applyOptimisticIntakeLogs(
+        previousChecklist,
+        [logId],
+        payload.status,
+        actorName,
+        nowIso,
+      );
+
+      if (nextChecklist) {
+        queryClient.setQueryData(activeChecklistKey, nextChecklist);
+      }
+      if (previousMedications && stockDeltas.size > 0) {
+        queryClient.setQueryData(
+          activeMedsKey,
+          applyOptimisticMedicationStock(previousMedications, stockDeltas),
+        );
+      }
+      if (previousDashboard && selectedDate === todayDate && nextChecklist) {
+        queryClient.setQueryData(
+          dashboardKey,
+          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
+        );
+      }
+      if (payload.status === 'TAKEN') {
+        triggerTakenPop([logId]);
+      }
+
+      return {
+        activeChecklistKey,
+        activeMedsKey,
+        dashboardKey,
+        previousChecklist,
+        previousMedications,
+        previousDashboard,
+      };
+    },
+    onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
+        // 오프라인 큐 오버레이(applyOptimisticIntakeQueue)와 이중 반영을 막기 위해 원본 체크리스트 캐시 복원
+        if (context && context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
         setFeedback(formatQueuedStatusFeedback(outcome.queuedItem.status));
         return;
       }
 
       const result = outcome.result;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
-      ]);
-
       const remainingText =
         result.medicationRemainingQuantity !== null
           ? ` (잔여 수량: ${result.medicationRemainingQuantity})`
@@ -217,11 +310,33 @@ export function TodayIntakeSection({
         });
       }
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context) {
+        if (context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
+        if (context.previousMedications !== undefined) {
+          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
+        }
+        if (context.previousDashboard !== undefined) {
+          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
+        }
+      }
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '복약 상태 변경에 실패했습니다.'),
       });
+    },
+    onSettled: async (outcome) => {
+      if (outcome?.kind === 'queued') {
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
+      ]);
     },
   });
 
@@ -235,23 +350,74 @@ export function TodayIntakeSection({
           status: 'TAKEN',
         },
       }),
-    onMutate: ({ sectionKey }) => {
+    onMutate: async ({ sectionKey, logIds }) => {
       setPendingBatchSectionKey(sectionKey);
+
+      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
+      const activeMedsKey = ['medications', profileId] as const;
+      const dashboardKey = ['dashboard', 'today'] as const;
+
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: activeChecklistKey }),
+        queryClient.cancelQueries({ queryKey: activeMedsKey }),
+        queryClient.cancelQueries({ queryKey: dashboardKey }),
+      ]);
+
+      const previousChecklist =
+        queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
+      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
+      const previousDashboard =
+        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
+
+      const nowIso = new Date().toISOString();
+      const actorName = auth?.user?.name ?? null;
+      const stockDeltas = previousChecklist
+        ? computeIntakeStockDeltas(previousChecklist.logs, logIds, 'TAKEN')
+        : new Map<number, number>();
+      const nextChecklist = applyOptimisticIntakeLogs(
+        previousChecklist,
+        logIds,
+        'TAKEN',
+        actorName,
+        nowIso,
+      );
+
+      if (nextChecklist) {
+        queryClient.setQueryData(activeChecklistKey, nextChecklist);
+      }
+      if (previousMedications && stockDeltas.size > 0) {
+        queryClient.setQueryData(
+          activeMedsKey,
+          applyOptimisticMedicationStock(previousMedications, stockDeltas),
+        );
+      }
+      if (previousDashboard && selectedDate === todayDate && nextChecklist) {
+        queryClient.setQueryData(
+          dashboardKey,
+          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
+        );
+      }
+      triggerTakenPop(logIds);
+
+      return {
+        activeChecklistKey,
+        activeMedsKey,
+        dashboardKey,
+        previousChecklist,
+        previousMedications,
+        previousDashboard,
+      };
     },
-    onSuccess: async (outcome) => {
+    onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
+        if (context && context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
         setFeedback(formatQueuedBatchStatusFeedback(outcome.queuedItems.length, 'TAKEN'));
         return;
       }
 
       const result = outcome.result;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
-      ]);
-
       const hasLowStock = result.items.some((item) => item.lowStockWarning);
       const lowStockText = hasLowStock ? ' · 잔여 수량이 부족한 약물이 있습니다.' : '';
 
@@ -272,14 +438,34 @@ export function TodayIntakeSection({
         });
       }
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context) {
+        if (context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
+        if (context.previousMedications !== undefined) {
+          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
+        }
+        if (context.previousDashboard !== undefined) {
+          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
+        }
+      }
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '일괄 복약 상태 변경에 실패했습니다.'),
       });
     },
-    onSettled: () => {
+    onSettled: async (outcome) => {
       setPendingBatchSectionKey(null);
+      if (outcome?.kind === 'queued') {
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
+      ]);
     },
   });
 
@@ -404,9 +590,6 @@ export function TodayIntakeSection({
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1">
               <CardTitle>오늘의 복약 체크리스트</CardTitle>
-              <CardDescription>
-                예정 시각 순으로 복약 여부를 원터치로 기록합니다.
-              </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <DatePicker
@@ -440,24 +623,24 @@ export function TodayIntakeSection({
           <CardContent className="pt-0">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               <div className="rounded-xl bg-subtle px-3 py-2.5">
-                <span className="block text-xs text-caption">전체</span>
-                <span className="text-lg font-bold text-foreground">{summary.totalCount}건</span>
+                <span className="block text-sm text-caption">전체</span>
+                <span className="text-xl font-bold tabular-nums text-foreground">{summary.totalCount}건</span>
               </div>
               <div className="rounded-xl bg-taken-bg px-3 py-2.5">
-                <span className="block text-xs text-taken-fg">복용 완료</span>
-                <span className="text-lg font-bold text-taken-fg">{summary.takenCount}건</span>
+                <span className="block text-sm text-taken-fg">복용 완료</span>
+                <span className="text-xl font-bold tabular-nums text-taken-fg">{summary.takenCount}건</span>
               </div>
               <div className="rounded-xl bg-pending-bg px-3 py-2.5">
-                <span className="block text-xs text-pending-fg">복용 대기</span>
-                <span className="text-lg font-bold text-pending-fg">{summary.pendingCount}건</span>
+                <span className="block text-sm text-pending-fg">복용 대기</span>
+                <span className="text-xl font-bold tabular-nums text-pending-fg">{summary.pendingCount}건</span>
               </div>
               <div className="rounded-xl bg-snoozed-bg px-3 py-2.5">
-                <span className="block text-xs text-snoozed-fg">다시 알림</span>
-                <span className="text-lg font-bold text-snoozed-fg">{summary.snoozedCount}건</span>
+                <span className="block text-sm text-snoozed-fg">다시 알림</span>
+                <span className="text-xl font-bold tabular-nums text-snoozed-fg">{summary.snoozedCount}건</span>
               </div>
               <div className="rounded-xl bg-missed-bg px-3 py-2.5">
-                <span className="block text-xs text-missed-fg">미복용/건너뜀</span>
-                <span className="text-lg font-bold text-missed-fg">
+                <span className="block text-sm text-missed-fg">미복용/건너뜀</span>
+                <span className="text-xl font-bold tabular-nums text-missed-fg">
                   {summary.missedCount + summary.skippedCount}건
                 </span>
               </div>
@@ -528,11 +711,7 @@ export function TodayIntakeSection({
       )}
 
       {checklistQuery.isLoading ? (
-        <Card>
-          <CardContent role="status" className="py-8 text-center text-sm text-muted-foreground">
-            오늘의 복약 일정을 불러오는 중입니다...
-          </CardContent>
-        </Card>
+        <IntakeChecklistSkeleton label="오늘의 복약 일정을 불러오는 중입니다..." />
       ) : checklistQuery.isError ? (
         <Card>
           <CardContent role="alert" className="py-8 text-center text-sm text-missed-fg">
@@ -593,11 +772,11 @@ export function TodayIntakeSection({
                   <div className="flex items-center gap-2">
                     <span
                       id={`intake-slot-heading-${section.key}`}
-                      className="text-sm font-bold text-foreground"
+                      className="text-base font-bold text-foreground"
                     >
                       {section.label}
                     </span>
-                    <span className="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    <span className="rounded-full bg-subtle px-2.5 py-0.5 text-sm font-medium text-muted-foreground">
                       {section.logs.length}건
                     </span>
                   </div>
@@ -617,7 +796,7 @@ export function TodayIntakeSection({
                 </div>
 
                 <div className="space-y-3">
-                  {section.logs.map((log) => {
+                  {section.logs.map((log, logIndex) => {
                     const statusMeta = INTAKE_STATUS_META[log.status];
                     const medication = medicationsById.get(log.medicationId);
                     const displayGroupName = log.medicationGroupName ?? medication?.groupName ?? null;
@@ -641,12 +820,17 @@ export function TodayIntakeSection({
                       ? highlightedIdSet.has(log.logId)
                       : normalizedHighlightGroup !== null &&
                         displayGroupName === normalizedHighlightGroup;
+                  const isRecentlyTaken = recentlyTakenLogIds.has(log.logId);
 
                   return (
                     <Card
                       key={log.logId}
                       data-highlighted={isHighlighted ? 'true' : undefined}
-                      className={cn(isHighlighted && 'border-primary ring-2 ring-primary')}
+                      style={{ ['--stagger-index' as string]: logIndex }}
+                      className={cn(
+                        'yakieum-enter',
+                        isHighlighted && 'border-primary ring-2 ring-primary',
+                      )}
                     >
                       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -675,7 +859,10 @@ export function TodayIntakeSection({
                                 </span>
                               )}
                               {etcOtcName && <Badge variant="outline">{etcOtcName}</Badge>}
-                              <Badge variant={statusMeta.badgeVariant}>
+                              <Badge
+                                variant={statusMeta.badgeVariant}
+                                className={cn(isRecentlyTaken && 'yakieum-intake-pop')}
+                              >
                                 {renderStatusIcon(log.status)}
                                 {statusMeta.label}
                               </Badge>
@@ -688,27 +875,27 @@ export function TodayIntakeSection({
                               <h3 className="text-lg font-bold text-foreground break-words">
                                 {log.medicationDisplayName}
                               </h3>
-                              <p className="text-sm text-muted-foreground">
+                              <p className="text-base text-muted-foreground">
                                 {isExternal ? '1회 사용량' : '1회 복용량'}: {log.dosageAmount}{' '}
                                 {DOSAGE_UNIT_LABELS[log.dosageUnit]}
                               </p>
                               {instructionsMemo && (
-                                <p className="mt-0.5 text-xs text-muted-foreground break-words">
+                                <p className="mt-0.5 text-sm text-muted-foreground break-words">
                                   {isExternal ? '사용 목적' : '복용 목적'}: {instructionsMemo}
                                 </p>
                               )}
                             </div>
 
                             {log.status === IntakeStatus.SNOOZED && log.nextSnoozeAt && (
-                              <p className="text-xs font-medium text-snoozed-fg">
+                              <p className="text-sm font-medium text-snoozed-fg">
                                 다시 알림 ({log.snoozeCount}/{MAX_SNOOZE_COUNT}) · 다음 알림{' '}
                                 {formatIsoTime(log.nextSnoozeAt)}
                               </p>
                             )}
 
                             {log.checkedByUserName && (
-                              <p className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                <UserCheck className="h-3.5 w-3.5 shrink-0 text-icon-muted" aria-hidden="true" />
+                              <p className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-medium text-muted-foreground">
+                                <UserCheck className="h-4 w-4 shrink-0 text-icon-muted" aria-hidden="true" />
                                 <span className="min-w-0 break-words">
                                   체크: {log.checkedByUserName}
                                   {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
@@ -717,7 +904,7 @@ export function TodayIntakeSection({
                             )}
 
                             {log.note && (
-                              <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                              <p className="text-sm text-caption break-words">메모: {log.note}</p>
                             )}
                           </div>
                         </div>

@@ -324,15 +324,25 @@ export function LoginPage() {
               </button>
             </div>
 
-            <p className="text-center text-sm text-muted-foreground">
-              아직 계정이 없으신가요?{' '}
-              <Link
-                to="/signup"
-                className="rounded font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                회원가입
-              </Link>
-            </p>
+            <div className="space-y-2 text-center text-sm text-muted-foreground">
+              <p>
+                아직 계정이 없으신가요?{' '}
+                <Link
+                  to="/signup"
+                  className="rounded font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  회원가입
+                </Link>
+              </p>
+              <p>
+                <Link
+                  to="/"
+                  className="touch-target-expand inline-flex items-center rounded font-medium text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  서비스 소개 보기
+                </Link>
+              </p>
+            </div>
           </CardContent>
         </Card>
       </div>

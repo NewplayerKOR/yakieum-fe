@@ -13,9 +13,12 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { ProfileAvatar } from '@/components/ui/profile-avatar';
+import { PageInitSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
 import { CalendarPage } from '@/pages/CalendarPage';
+import { LandingPage } from '@/pages/LandingPage';
 import { MedicalReportPage } from '@/pages/MedicalReportPage';
 import { MedicationsPage } from '@/pages/MedicationsPage';
 import { ProfilesPage } from '@/pages/ProfilesPage';
@@ -80,20 +83,32 @@ function HomePage({
   const queryCheckedByUserName = searchParams.get('checkedByUserName')?.trim() || null;
   const resolvedCheckedByUserName = checkedByUserName ?? queryCheckedByUserName;
 
+  const homeHeadingText = selectedProfile
+    ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]}) 프로필의 복약 현황`
+    : user
+      ? `${user.name}님, 오늘의 복약을 확인하세요.`
+      : '오늘의 복약 현황';
+
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            약이음 (yakieum)
-          </h1>
-          <p className="text-base text-muted-foreground">
-            {selectedProfile
-              ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]}) 프로필의 복약 현황`
-              : user
-                ? `${user.name}님, 오늘의 복약을 확인하세요.`
-                : '복약 알림 및 다중 프로필 관리 서비스'}
-          </p>
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          {selectedProfile && (
+            <ProfileAvatar
+              name={selectedProfile.name}
+              imageUrl={selectedProfile.profileImageUrl}
+              size="lg"
+              decorative
+            />
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <h1
+              tabIndex={-1}
+              className="text-2xl font-bold tracking-tight text-foreground break-words focus:outline-none sm:text-3xl"
+            >
+              {homeHeadingText}
+            </h1>
+          </div>
         </div>
         <Link to="/profiles" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           프로필 관리
@@ -131,33 +146,33 @@ function HomePage({
       {profileDetail && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle>생활 시간대 슬롯 요약</CardTitle>
+            <CardTitle>생활 시간대 요약</CardTitle>
             <CardDescription>
               미복용 유예 기준: {profileDetail.missedThresholdMinutes}분
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <CardContent className="grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
             <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-xs text-caption">아침</span>
-              <span className="font-semibold">
+              <span className="block text-sm text-caption">아침</span>
+              <span className="font-semibold tabular-nums">
                 {formatTimeForInput(profileDetail.morningSlotTime)}
               </span>
             </div>
             <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-xs text-caption">점심</span>
-              <span className="font-semibold">
+              <span className="block text-sm text-caption">점심</span>
+              <span className="font-semibold tabular-nums">
                 {formatTimeForInput(profileDetail.lunchSlotTime)}
               </span>
             </div>
             <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-xs text-caption">저녁</span>
-              <span className="font-semibold">
+              <span className="block text-sm text-caption">저녁</span>
+              <span className="font-semibold tabular-nums">
                 {formatTimeForInput(profileDetail.dinnerSlotTime)}
               </span>
             </div>
             <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-xs text-caption">취침 전</span>
-              <span className="font-semibold">
+              <span className="block text-sm text-caption">취침 전</span>
+              <span className="font-semibold tabular-nums">
                 {formatTimeForInput(profileDetail.bedtimeSlotTime)}
               </span>
             </div>
@@ -264,9 +279,34 @@ function ProtectedShellLayout() {
   );
 }
 
+/**
+ * `/` 루트 인증 분기 라우트.
+ * 로그인 상태에서는 소개 페이지를 절대 노출하지 않고 즉시 AppShell + HomePage를 렌더링하며,
+ * 비로그인 최초 방문자에게는 서비스 소개 페이지(LandingPage)를 표시한다.
+ */
+function RootEntryRoute() {
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  if (isInitializing) {
+    return <PageInitSkeleton label="로그인 상태를 확인하는 중..." />;
+  }
+
+  if (isAuthenticated) {
+    return (
+      <AppShell>
+        <HomePage />
+      </AppShell>
+    );
+  }
+
+  return <LandingPage />;
+}
+
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<RootEntryRoute />} />
+
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
@@ -277,7 +317,6 @@ export default function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<ProtectedShellLayout />}>
-          <Route path="/" element={<HomePage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/profiles/:profileId/intake-logs" element={<ProfileIntakeRoutePage />} />
           <Route path="/profiles/:profileId/medications" element={<ProfileMedicationsRoutePage />} />

@@ -76,8 +76,8 @@ export interface SearchDrugsOptions {
 
 export const DRUG_DATA_SOURCE_LABELS: Record<DrugDataSource, string> = {
   [DrugDataSource.EASY_DRUG]: 'e약은요',
-  [DrugDataSource.PERMIT_INFO]: '허가정보',
-  [DrugDataSource.HYBRID]: '허가+e약은요',
+  [DrugDataSource.PERMIT_INFO]: '상세정보',
+  [DrugDataSource.HYBRID]: '상세정보',
 };
 
 export const DRUG_CLASSIFICATION_FILTER_LABELS: Record<DrugClassificationFilter, string> = {

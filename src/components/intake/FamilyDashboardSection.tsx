@@ -3,6 +3,7 @@ import { AlertTriangle, Bell, Clock, Package, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ProfileAvatar } from '@/components/ui/profile-avatar';
+import { DashboardCardsSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import * as dashboardService from '@/services/dashboard.service';
 import { formatIsoTime } from '@/services/intake.service';
@@ -39,13 +40,7 @@ export function FamilyDashboardSection({
   });
 
   if (dashboardQuery.isLoading) {
-    return (
-      <Card>
-        <CardContent className="py-5">
-          <p className="text-sm text-muted-foreground">전체 프로필 오늘 복약 현황을 불러오는 중...</p>
-        </CardContent>
-      </Card>
-    );
+    return <DashboardCardsSkeleton label="전체 프로필 오늘 복약 현황을 불러오는 중..." />;
   }
 
   if (dashboardQuery.isError) {
@@ -120,11 +115,11 @@ export function FamilyDashboardSection({
                   )}
                 >
                   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <ProfileAvatar
                         name={profile.profileName}
                         imageUrl={profile.profileImageUrl}
-                        size="sm"
+                        size="md"
                         decorative
                       />
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -154,7 +149,7 @@ export function FamilyDashboardSection({
                     className="adherence-progress block h-2.5 w-full"
                   />
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                     <span className="tabular-nums">
                       완료 {profile.takenCount}/{profile.totalCount}건
                       {profile.missedCount > 0 ? ` · 미복용 ${profile.missedCount}건` : ''}

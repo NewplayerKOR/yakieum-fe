@@ -6,11 +6,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
+import { AdherenceStatsSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import { keepSameProfilePreviousData } from '@/lib/optimistic-cache';
 import { TIME_SLOT_LABELS } from '@/services/schedule.service';
 import * as statisticsService from '@/services/statistics.service';
-import { addDaysToDateKey, getMonthDateRange } from '@/services/statistics.service';
+import {
+  addDaysToDateKey,
+  getMonthDateRange,
+  type AdherenceInsightsResponse,
+  type AdherenceStatisticsResponse,
+} from '@/services/statistics.service';
 import { getErrorMessage } from '@/types/error-codes';
 
 interface AdherenceStatsSectionProps {
@@ -97,6 +104,7 @@ export function AdherenceStatsSection({
           ),
       }),
     enabled: isRangeValid,
+    placeholderData: keepSameProfilePreviousData<AdherenceStatisticsResponse>(profileId),
   });
 
   const insightsQuery = useQuery({
@@ -114,6 +122,7 @@ export function AdherenceStatsSection({
         resolvedRange.endDate,
       ),
     enabled: isRangeValid,
+    placeholderData: keepSameProfilePreviousData<AdherenceInsightsResponse>(profileId),
   });
 
   const handleSelectPreset = (nextPreset: Exclude<PeriodPreset, 'custom'>) => {
@@ -234,9 +243,7 @@ export function AdherenceStatsSection({
               종료일은 시작일보다 같거나 이후여야 합니다.
             </p>
           ) : statsQuery.isLoading ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              순응도 통계를 계산하는 중입니다...
-            </p>
+            <AdherenceStatsSkeleton label="순응도 통계를 계산하는 중입니다..." />
           ) : statsQuery.isError ? (
             <p role="alert" className="py-6 text-center text-sm font-medium text-missed-fg">
               {getErrorMessage(statsQuery.error, '순응도 통계를 불러오지 못했습니다.')}

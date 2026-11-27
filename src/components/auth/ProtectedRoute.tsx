@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { PageInitSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/lib/auth';
 
 /** 비인증 사용자를 /login으로 리다이렉트하는 보호 라우트 */
@@ -7,13 +8,7 @@ export function ProtectedRoute() {
   const location = useLocation();
 
   if (isInitializing) {
-    return (
-      <main className="safe-viewport-padding flex min-h-dvh items-center justify-center bg-canvas text-muted-foreground">
-        <p role="status" className="text-base font-medium">
-          로그인 상태를 확인하는 중...
-        </p>
-      </main>
-    );
+    return <PageInitSkeleton label="로그인 상태를 확인하는 중..." />;
   }
 
   if (!isAuthenticated) {
@@ -28,13 +23,7 @@ export function GuestRoute() {
   const { isAuthenticated, isInitializing } = useAuth();
 
   if (isInitializing) {
-    return (
-      <main className="safe-viewport-padding flex min-h-dvh items-center justify-center bg-canvas text-muted-foreground">
-        <p role="status" className="text-base font-medium">
-          잠시만 기다려 주세요...
-        </p>
-      </main>
-    );
+    return <PageInitSkeleton label="잠시만 기다려 주세요..." />;
   }
 
   if (isAuthenticated) {

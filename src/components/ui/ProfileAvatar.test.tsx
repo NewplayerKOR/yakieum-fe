@@ -16,9 +16,33 @@ describe('ProfileAvatar 공용 원형 아바타', () => {
     expect(img).toHaveAttribute('src', 'https://media.ttagyulab.com/profiles/12/avatar.jpg');
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img).toHaveAttribute('decoding', 'async');
-    expect(img).toHaveAttribute('width', '48');
-    expect(img).toHaveAttribute('height', '48');
+    expect(img).toHaveAttribute('width', '56');
+    expect(img).toHaveAttribute('height', '56');
     expect(screen.queryByTestId('profile-avatar-fallback')).not.toBeInTheDocument();
+  });
+
+  it('xl(72px) 및 2xl(96px) 확대 스케일을 정확히 렌더링한다', () => {
+    const { rerender } = render(
+      <ProfileAvatar
+        name="어머니"
+        imageUrl="https://media.ttagyulab.com/profiles/12/avatar.jpg"
+        size="xl"
+      />,
+    );
+    const xlImg = screen.getByRole('img', { name: '어머니 프로필 사진' });
+    expect(xlImg).toHaveAttribute('width', '72');
+    expect(xlImg).toHaveAttribute('height', '72');
+
+    rerender(
+      <ProfileAvatar
+        name="어머니"
+        imageUrl="https://media.ttagyulab.com/profiles/12/avatar.jpg"
+        size="2xl"
+      />,
+    );
+    const xxlImg = screen.getByRole('img', { name: '어머니 프로필 사진' });
+    expect(xxlImg).toHaveAttribute('width', '96');
+    expect(xxlImg).toHaveAttribute('height', '96');
   });
 
   it('profileImageUrl이 없거나 공백이면 딥 틸·세이지 그린 이니셜 폴백을 표시한다', () => {

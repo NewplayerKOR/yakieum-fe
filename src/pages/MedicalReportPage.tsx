@@ -12,6 +12,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { CardListSkeleton, ReportSkeleton } from '@/components/ui/skeleton';
 import { useProfileContext } from '@/lib/profile';
 import { DOSAGE_UNIT_LABELS } from '@/services/medication.service';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
@@ -73,10 +74,10 @@ export function MedicalReportPage() {
           <div className="flex items-center gap-2">
             <FileText className="h-6 w-6 shrink-0 text-icon-brand" aria-hidden="true" />
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              병원·약국 진료 요약 리포트
+              병원·약국 복약 리포트
             </h1>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             진료 시 의사·약사에게 제시하거나 인쇄/PDF로 저장할 수 있는 통합 복약 요약서입니다.
           </p>
         </div>
@@ -119,17 +120,9 @@ export function MedicalReportPage() {
       </div>
 
       {selectedProfileId === null ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            프로필 정보를 불러오는 중입니다...
-          </CardContent>
-        </Card>
+        <CardListSkeleton label="프로필 정보를 불러오는 중입니다..." count={2} />
       ) : reportQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            진료 요약 리포트를 생성하는 중입니다...
-          </CardContent>
-        </Card>
+        <ReportSkeleton label="복약 리포트를 생성하는 중입니다..." />
       ) : reportQuery.isError ? (
         <Card>
           <CardContent className="space-y-3 py-8">
@@ -139,7 +132,7 @@ export function MedicalReportPage() {
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                {getErrorMessage(reportQuery.error, '진료 요약 리포트를 불러오지 못했습니다.')}
+                {getErrorMessage(reportQuery.error, '복약 리포트를 불러오지 못했습니다.')}
               </span>
             </div>
             <Button

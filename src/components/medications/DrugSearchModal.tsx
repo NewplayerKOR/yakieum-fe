@@ -7,6 +7,7 @@ import { PillIdentifyPanel } from '@/components/medications/PillIdentifyPanel';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { getOfflineWriteErrorMessage } from '@/lib/offline-write-guard';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail } from '@/services/drug.service';
@@ -65,7 +66,7 @@ export function DrugSearchModal({
     <Dialog
       open={open}
       onOpenChange={handleClose}
-      title="의약품 통합 검색 (허가정보 · e약은요 · 낱알 식별)"
+      title="의약품 통합 검색"
       description="약 이름 또는 알약의 모양·색상·각인으로 검색하고 프로필 맞춤 DUR·주의사항을 확인하세요."
       className="max-w-2xl"
     >
@@ -79,7 +80,7 @@ export function DrugSearchModal({
                   목록으로
                 </Button>
               </div>
-              <p className="text-sm text-muted-foreground">의약품 상세 및 DUR 정보를 불러오는 중...</p>
+              <CardListSkeleton label="의약품 상세 및 DUR 정보를 불러오는 중..." count={2} compact />
             </div>
           ) : detailQuery.isError ? (
             <div className="space-y-3">
@@ -135,7 +136,7 @@ export function DrugSearchModal({
                     onSelectDrug(selected);
                   }}
                 >
-                  이 약물로 등록하기
+                  약물 등록
                 </Button>
               </div>
             </div>

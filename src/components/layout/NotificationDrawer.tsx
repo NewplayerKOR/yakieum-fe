@@ -4,16 +4,21 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NotificationListSkeleton } from '@/components/ui/skeleton';
+import { syncAppBadge } from '@/lib/app-badge';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import { applyOptimisticNotificationList } from '@/lib/optimistic-cache';
 import { closeDialogImmediate, supportsTopLayerExit } from '@/lib/top-layer';
+import type { FamilyTodayDashboardResponse } from '@/services/dashboard.service';
 import * as notificationService from '@/services/notification.service';
 import {
   NOTIFICATION_TYPE_LABELS,
   buildNotificationTargetPath,
   type InAppNotificationItem,
+  type InAppNotificationListResponse,
 } from '@/services/notification.service';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -270,7 +275,77 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
   const readSingleMutation = useMutation({
     mutationFn: (notificationId: number) =>
       notificationService.markNotificationAsRead(notificationId),
-    onSuccess: async () => {
+    onMutate: async (notificationId) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['notifications'] }),
+        queryClient.cancelQueries({ queryKey: ['dashboard', 'today'] }),
+      ]);
+
+      const previousNotificationQueries =
+        queryClient.getQueriesData<InAppNotificationListResponse>({
+          queryKey: ['notifications'],
+        });
+      const previousDashboard = queryClient.getQueryData<FamilyTodayDashboardResponse>([
+        'dashboard',
+        'today',
+      ]);
+      const previousExtraItems = extraItems;
+
+      const summaryData = queryClient.getQueryData<InAppNotificationListResponse>([
+        'notifications',
+        'unread-summary',
+      ]);
+      const previousUnreadCount = summaryData?.unreadCount ?? unreadCount;
+      const nowIso = new Date().toISOString();
+
+      for (const [key, data] of previousNotificationQueries) {
+        if (!data) {
+          continue;
+        }
+        const keyMeta = key[2] as { unreadOnly?: boolean } | undefined;
+        const nextData = applyOptimisticNotificationList(data, notificationId, {
+          unreadOnly: Boolean(keyMeta?.unreadOnly),
+          nowIso,
+        });
+        queryClient.setQueryData(key, nextData);
+      }
+
+      setExtraItems((prev) =>
+        prev.map((item) =>
+          item.notificationId === notificationId ? { ...item, read: true, readAt: nowIso } : item,
+        ),
+      );
+
+      const nextUnreadCount = Math.max(0, previousUnreadCount - 1);
+      if (previousDashboard) {
+        queryClient.setQueryData<FamilyTodayDashboardResponse>(['dashboard', 'today'], {
+          ...previousDashboard,
+          unreadNotificationCount: Math.max(0, previousDashboard.unreadNotificationCount - 1),
+        });
+      }
+      void syncAppBadge(nextUnreadCount);
+
+      return {
+        previousNotificationQueries,
+        previousDashboard,
+        previousExtraItems,
+        previousUnreadCount,
+      };
+    },
+    onError: (error, _notificationId, context) => {
+      if (context) {
+        for (const [key, data] of context.previousNotificationQueries) {
+          queryClient.setQueryData(key, data);
+        }
+        if (context.previousDashboard !== undefined) {
+          queryClient.setQueryData(['dashboard', 'today'], context.previousDashboard);
+        }
+        setExtraItems(context.previousExtraItems);
+        void syncAppBadge(context.previousUnreadCount);
+      }
+      setActionError(getErrorMessage(error, '알림 읽음 처리에 실패했습니다.'));
+    },
+    onSettled: async () => {
       await invalidateNotificationQueries();
     },
   });
@@ -283,13 +358,74 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
       }
       return notificationService.markAllNotificationsAsRead();
     },
-    onSuccess: async () => {
+    onMutate: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['notifications'] }),
+        queryClient.cancelQueries({ queryKey: ['dashboard', 'today'] }),
+      ]);
+
+      const previousNotificationQueries =
+        queryClient.getQueriesData<InAppNotificationListResponse>({
+          queryKey: ['notifications'],
+        });
+      const previousDashboard = queryClient.getQueryData<FamilyTodayDashboardResponse>([
+        'dashboard',
+        'today',
+      ]);
+      const previousExtraItems = extraItems;
+      const summaryData = queryClient.getQueryData<InAppNotificationListResponse>([
+        'notifications',
+        'unread-summary',
+      ]);
+      const previousUnreadCount = summaryData?.unreadCount ?? unreadCount;
+      const nowIso = new Date().toISOString();
+
+      for (const [key, data] of previousNotificationQueries) {
+        if (!data) {
+          continue;
+        }
+        const nextData = applyOptimisticNotificationList(data, 'ALL', {
+          unreadOnly: false,
+          nowIso,
+        });
+        queryClient.setQueryData(key, nextData);
+      }
+
+      setExtraItems((prev) =>
+        prev.map((item) => (item.read ? item : { ...item, read: true, readAt: nowIso })),
+      );
+      if (previousDashboard) {
+        queryClient.setQueryData<FamilyTodayDashboardResponse>(['dashboard', 'today'], {
+          ...previousDashboard,
+          unreadNotificationCount: 0,
+        });
+      }
+      void syncAppBadge(0);
+
+      return {
+        previousNotificationQueries,
+        previousDashboard,
+        previousExtraItems,
+        previousUnreadCount,
+      };
+    },
+    onSuccess: () => {
       setActionError(null);
       setExtraItems([]);
       setLoadedPage(0);
-      await invalidateNotificationQueries();
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context) {
+        for (const [key, data] of context.previousNotificationQueries) {
+          queryClient.setQueryData(key, data);
+        }
+        if (context.previousDashboard !== undefined) {
+          queryClient.setQueryData(['dashboard', 'today'], context.previousDashboard);
+        }
+        setExtraItems(context.previousExtraItems);
+        void syncAppBadge(context.previousUnreadCount);
+      }
       setActionError(
         getOfflineWriteErrorMessage(
           error,
@@ -297,6 +433,9 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
           '알림을 모두 읽음 처리하지 못했습니다.',
         ),
       );
+    },
+    onSettled: async () => {
+      await invalidateNotificationQueries();
     },
   });
 
@@ -432,9 +571,7 @@ export function NotificationDrawer({ open, onOpenChange }: NotificationDrawerPro
           )}
 
           {notificationsQuery.isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              알림 이력을 불러오는 중입니다...
-            </p>
+            <NotificationListSkeleton label="알림 이력을 불러오는 중입니다..." />
           ) : notificationsQuery.isError ? (
             <div className="space-y-3 py-6 text-center">
               <p role="alert" className="text-sm font-medium text-missed-fg">

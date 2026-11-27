@@ -30,18 +30,21 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import { keepSameProfilePreviousData } from '@/lib/optimistic-cache';
 import { useProfileContext } from '@/lib/profile';
 import * as drugService from '@/services/drug.service';
 import type { DrugDetail } from '@/services/drug.service';
 import * as medicationService from '@/services/medication.service';
 import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
 import { RELATIONSHIP_LABELS } from '@/services/profile.service';
+import type { IntakeSchedule } from '@/services/schedule.service';
 import { WarningSeverity } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -132,6 +135,7 @@ export function MedicationsPage() {
         fetcher: () => medicationService.getMedications(selectedProfileId!, true, groupFilter),
       }),
     enabled: selectedProfileId !== null && isGroupFiltered,
+    placeholderData: keepSameProfilePreviousData<Medication[]>(selectedProfileId),
   });
 
   const displayedMedications = isGroupFiltered
@@ -183,13 +187,50 @@ export function MedicationsPage() {
       }
       return medicationService.deleteMedication(selectedProfileId!, medicationId);
     },
-    onSuccess: async () => {
-      await invalidateMedicationDependents();
+    onMutate: async (medicationId) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['medications', selectedProfileId] }),
+        queryClient.cancelQueries({ queryKey: ['schedules', selectedProfileId] }),
+      ]);
+
+      const previousMedicationQueries = queryClient.getQueriesData<Medication[]>({
+        queryKey: ['medications', selectedProfileId],
+      });
+      const schedulesKey = ['schedules', selectedProfileId] as const;
+      const previousSchedules = queryClient.getQueryData<IntakeSchedule[]>(schedulesKey);
+
+      for (const [key, data] of previousMedicationQueries) {
+        if (!Array.isArray(data) || key[2] === 'groups') {
+          continue;
+        }
+        queryClient.setQueryData<Medication[]>(
+          key,
+          data.filter((med) => med.medicationId !== medicationId),
+        );
+      }
+      if (previousSchedules) {
+        queryClient.setQueryData<IntakeSchedule[]>(
+          schedulesKey,
+          previousSchedules.filter((item) => item.medicationId !== medicationId),
+        );
+      }
+
       setDeleteTarget(null);
+      return { previousMedicationQueries, schedulesKey, previousSchedules };
+    },
+    onSuccess: () => {
       setRecentCreatedState(null);
       setFeedback({ type: 'success', text: '복용 약물을 비활성화했습니다.' });
     },
-    onError: (error) => {
+    onError: (error, _medicationId, context) => {
+      if (context) {
+        for (const [key, data] of context.previousMedicationQueries) {
+          queryClient.setQueryData(key, data);
+        }
+        if (context.previousSchedules !== undefined) {
+          queryClient.setQueryData(context.schedulesKey, context.previousSchedules);
+        }
+      }
       setDeleteTarget(null);
       setFeedback({
         type: 'error',
@@ -199,6 +240,9 @@ export function MedicationsPage() {
           '약물 비활성화에 실패했습니다.',
         ),
       });
+    },
+    onSettled: async () => {
+      await invalidateMedicationDependents();
     },
   });
 
@@ -292,8 +336,10 @@ export function MedicationsPage() {
     <div className="space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 약물</h1>
-          <p className="text-sm text-muted-foreground break-words">
+          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+            복용 약물
+          </h1>
+          <p className="text-base text-muted-foreground break-words">
             {selectedProfile
               ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 복용 약물 및 안전 주의사항`
               : '복용 중인 약물을 등록하고 관리합니다.'}
@@ -304,7 +350,7 @@ export function MedicationsPage() {
           <div className="flex flex-wrap gap-2">
             <Link to="/report" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               <FileText className="h-4 w-4 text-icon-brand" aria-hidden="true" />
-              진료 요약 리포트
+              복약 리포트
             </Link>
             <Button variant="outline" onClick={() => setDurCheckOpen(true)}>
               <ShieldCheck className="h-4 w-4 text-icon-brand" aria-hidden="true" />
@@ -314,7 +360,7 @@ export function MedicationsPage() {
               <>
                 <Button variant="outline" onClick={() => setOcrOpen(true)}>
                   <Camera className="h-4 w-4 text-icon-brand" aria-hidden="true" />
-                  처방전 OCR 등록
+                  처방전 등록
                 </Button>
                 <Button variant="secondary" onClick={() => setSearchOpen(true)}>
                   <Search className="h-4 w-4 text-icon-on-sage" aria-hidden="true" />
@@ -374,11 +420,7 @@ export function MedicationsPage() {
       )}
 
       {allMedicationsQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-8">
-            <p className="text-sm text-muted-foreground">복용 약물 목록을 불러오는 중...</p>
-          </CardContent>
-        </Card>
+        <CardListSkeleton label="복용 약물 목록을 불러오는 중..." count={3} />
       ) : allMedicationsQuery.isError ? (
         <Card>
           <CardContent className="space-y-3 py-8">
@@ -458,13 +500,7 @@ export function MedicationsPage() {
           </div>
 
           {isGroupFiltered && filteredMedicationsQuery.isLoading ? (
-            <Card>
-              <CardContent className="py-8">
-                <p className="text-sm text-muted-foreground">
-                  선택한 그룹 약물 목록을 불러오는 중...
-                </p>
-              </CardContent>
-            </Card>
+            <CardListSkeleton label="선택한 그룹 약물 목록을 불러오는 중..." count={2} />
           ) : isGroupFiltered && filteredMedicationsQuery.isError ? (
             <Card>
               <CardContent className="space-y-3 py-8">

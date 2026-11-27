@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
@@ -228,7 +229,7 @@ export function MedicationRefillModal({
           </div>
 
           {refillsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">리필 이력을 불러오는 중...</p>
+            <CardListSkeleton label="리필 이력을 불러오는 중..." count={2} compact />
           ) : refillsQuery.isError ? (
             <p role="alert" className="text-sm font-medium text-missed-fg">
               {getErrorMessage(refillsQuery.error, '리필 이력을 불러오지 못했습니다.')}

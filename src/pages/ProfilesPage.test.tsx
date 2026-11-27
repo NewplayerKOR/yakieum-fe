@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/lib/auth';
@@ -150,9 +150,16 @@ describe('ProfilesPage 다중 프로필 CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: '프로필 추가' }));
     fireEvent.change(screen.getByLabelText('이름 (별칭)'), { target: { value: '첫째 아이' } });
     fireEvent.change(screen.getByLabelText('관계'), { target: { value: 'CHILD' } });
-    fireEvent.change(screen.getByLabelText('아침 분'), { target: { value: '30' } });
-    fireEvent.change(screen.getByLabelText('취침 전 시'), { target: { value: '9' } });
-    fireEvent.change(screen.getByLabelText('취침 전 분'), { target: { value: '00' } });
+    fireEvent.click(screen.getByLabelText('아침'));
+    const morningPanel = screen.getByRole('dialog', { name: '아침 시각 선택' });
+    fireEvent.click(within(morningPanel).getByRole('option', { name: '30분' }));
+    fireEvent.click(within(morningPanel).getByRole('button', { name: '적용' }));
+
+    fireEvent.click(screen.getByLabelText('취침 전'));
+    const bedtimePanel = screen.getByRole('dialog', { name: '취침 전 시각 선택' });
+    fireEvent.click(within(bedtimePanel).getByRole('option', { name: '9시' }));
+    fireEvent.click(within(bedtimePanel).getByRole('option', { name: '00분' }));
+    fireEvent.click(within(bedtimePanel).getByRole('button', { name: '적용' }));
     fireEvent.change(screen.getByLabelText('미복용 판정 유예 시간 (분)'), {
       target: { value: '60' },
     });

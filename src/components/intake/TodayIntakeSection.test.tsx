@@ -777,4 +777,131 @@ describe('TodayIntakeSection 오늘의 복약 대시보드', () => {
     expect(screen.getByText(/1회 사용량: 1 회 도포/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2건 모두 완료했어요' })).toBeInTheDocument();
   });
+
+  it('단건 먹었어요 클릭 시 서버 응답 전 0ms 낙관적 반영되고, 서버 500 실패 시 이전 상태로 자동 롤백된다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 5001,
+        scheduleId: 301,
+        medicationId: 201,
+        medicationDisplayName: '아침 혈압약',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    let rejectPatch: (reason?: unknown) => void = () => {};
+    vi.spyOn(intakeService, 'updateIntakeStatus').mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPatch = reject;
+        }),
+    );
+
+    renderSection(true);
+    await screen.findByText('아침 혈압약');
+
+    // 클릭 직후(Promise 미해결 상태) 0ms 낙관적 UI로 복용 취소 버튼과 완료 카운트가 즉시 표시됨
+    fireEvent.click(screen.getByRole('button', { name: '먹었어요' }));
+
+    expect(await screen.findByRole('button', { name: '복용 취소' })).toBeInTheDocument();
+
+    // 서버 500 오류 발생 시 이전 PENDING 상태('먹었어요' 버튼)로 자동 롤백
+    rejectPatch(
+      new ApiError({
+        status: 500,
+        code: ErrorCode.COMMON_INTERNAL_ERROR,
+        message: '서버 내부 오류',
+      }),
+    );
+
+    expect(await screen.findByRole('button', { name: '먹었어요' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '일시적인 서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+    );
+  });
+
+  it('일괄 모두 먹었어요 클릭 시 응답 전 0ms 낙관적 반영되며 오프라인 큐 분기와 충돌 없이 공존한다', async () => {
+    const checklist = createChecklist([
+      {
+        logId: 6001,
+        scheduleId: 401,
+        medicationId: 201,
+        medicationDisplayName: '아침 약 A',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+      {
+        logId: 6002,
+        scheduleId: 402,
+        medicationId: 202,
+        medicationDisplayName: '아침 약 B',
+        medicationGroupName: null,
+        dosageAmount: 1,
+        dosageUnit: 'TABLET',
+        timeSlot: 'MORNING',
+        mealTiming: 'AFTER_MEAL',
+        scheduledDateTime: '2026-11-27T08:00:00+09:00',
+        status: 'PENDING',
+        actualTakenAt: null,
+        checkedByUserName: null,
+        snoozeCount: 0,
+        nextSnoozeAt: null,
+        note: null,
+      },
+    ]);
+
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue(checklist);
+    let rejectBatch: (reason?: unknown) => void = () => {};
+    vi.spyOn(intakeService, 'batchUpdateIntakeStatus').mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectBatch = reject;
+        }),
+    );
+
+    renderSection(true);
+    await screen.findByText('아침 약 A');
+
+    fireEvent.click(screen.getByRole('button', { name: '2건 모두 먹었어요' }));
+    // 응답 전 즉시 2건 모두 복용 취소 상태로 전환
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: '복용 취소' })).toHaveLength(2);
+    });
+
+    // 일시 네트워크 장애(503) → 오프라인 큐 적재로 전환되어 배지 노출 및 상태 유지
+    rejectBatch(
+      new ApiError({
+        status: 503,
+        code: TransientErrorCode.HTTP_503,
+        message: 'Service Unavailable',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText(OFFLINE_QUEUED_BADGE_TEXT)).toHaveLength(2);
+    });
+    expect(readOfflineIntakeQueue()).toHaveLength(2);
+  });
 });

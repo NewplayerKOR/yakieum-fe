@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
@@ -256,9 +257,7 @@ export function DrugSearchPanel({
 
       <div className={`${listMaxHeightClass} space-y-2 overflow-y-auto`}>
         {searchQuery.isLoading && (
-          <p role="status" className="text-sm text-muted-foreground">
-            의약품을 검색하는 중...
-          </p>
+          <CardListSkeleton label="의약품을 검색하는 중..." count={3} compact />
         )}
         {searchQuery.data && searchQuery.data.content.length === 0 && (
           <p className="py-4 text-center text-sm text-muted-foreground">

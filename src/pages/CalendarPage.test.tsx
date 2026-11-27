@@ -564,4 +564,107 @@ describe('CalendarPage 월간 복약 캘린더 및 순응도 통계', () => {
     expect(screen.queryByText(/취약 시간대:/)).not.toBeInTheDocument();
     expect(screen.queryByText('집중 관리 필요')).not.toBeInTheDocument();
   });
+
+  it('캘린더 선택 날짜 복약 체크 시 응답 전 0ms로 내역과 월간 달력 배지를 갱신하고, 서버 500 실패 시 롤백한다', async () => {
+    vi.spyOn(statisticsService, 'getMonthlyCalendar').mockResolvedValue({
+      profileId: 12,
+      year: 2026,
+      month: 11,
+      days: [
+        {
+          date: '2026-11-13',
+          totalCount: 1,
+          takenCount: 0,
+          missedCount: 0,
+          skippedCount: 0,
+          adherenceRate: 0,
+          dailyBadge: 'PARTIAL',
+        },
+      ],
+    });
+    vi.spyOn(intakeService, 'getIntakeLogs').mockResolvedValue({
+      profileId: 12,
+      profileName: '어머니',
+      date: '2026-11-13',
+      summary: {
+        totalCount: 1,
+        takenCount: 0,
+        pendingCount: 1,
+        snoozedCount: 0,
+        skippedCount: 0,
+        missedCount: 0,
+      },
+      logs: [
+        {
+          logId: 7701,
+          scheduleId: 1,
+          medicationId: 201,
+          medicationDisplayName: '캘린더 테스트약',
+          medicationGroupName: null,
+          dosageAmount: 1,
+          dosageUnit: 'TABLET',
+          timeSlot: 'MORNING',
+          mealTiming: 'AFTER_MEAL',
+          scheduledDateTime: '2026-11-13T08:00:00+09:00',
+          status: 'PENDING',
+          actualTakenAt: null,
+          checkedByUserName: null,
+          snoozeCount: 0,
+          nextSnoozeAt: null,
+          note: null,
+        },
+      ],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceStatistics').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      overallAdherenceRate: 0,
+      totalScheduledCount: 1,
+      takenCount: 0,
+      missedCount: 0,
+      skippedCount: 0,
+      byMedication: [],
+    });
+    vi.spyOn(statisticsService, 'getAdherenceInsights').mockResolvedValue({
+      profileId: 12,
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      currentStreakDays: 0,
+      longestStreakDays: 0,
+      weakestTimeSlot: null,
+      byTimeSlot: [],
+    });
+
+    let rejectPatch: (reason?: unknown) => void = () => {};
+    vi.spyOn(intakeService, 'updateIntakeStatus').mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPatch = reject;
+        }),
+    );
+
+    renderCalendarPage();
+
+    expect(await screen.findByText('캘린더 테스트약')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /2026년 11월 13일.*일부 복용\/예정, 0\/1건/ }),
+    ).toBeInTheDocument();
+
+    // 0ms 낙관적 반영: 복용 취소 버튼 전환 + 월간 달력 셀 전체 완료(1/1건) 갱신
+    fireEvent.click(await screen.findByRole('button', { name: '먹었어요' }));
+
+    expect(await screen.findByRole('button', { name: '복용 취소' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /2026년 11월 13일.*전체 완료, 1\/1건/ }),
+    ).toBeInTheDocument();
+
+    // 서버 500 실패 시 원복 확인
+    rejectPatch(new Error('서버 오류 500'));
+
+    expect(await screen.findByRole('button', { name: '먹었어요' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /2026년 11월 13일.*일부 복용\/예정, 0\/1건/ }),
+    ).toBeInTheDocument();
+  });
 });

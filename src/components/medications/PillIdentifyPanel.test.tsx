@@ -104,7 +104,7 @@ describe('DrugSearchModal 낱알 식별 탭 및 상세·DUR 연동', () => {
       expect(detailSpy).toHaveBeenCalledWith('202106092', 12);
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: '이 약물로 등록하기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '약물 등록' }));
     expect(onSelectDrug).toHaveBeenCalledWith(expect.objectContaining({ itemSeq: '202106092' }));
   });
 });

@@ -163,7 +163,7 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    line-height: 1.6;
+    line-height: 1.65;
     word-break: keep-all;
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
@@ -194,7 +194,8 @@
 
 /* 모달 <dialog> 및 Popover Top-Layer 진입/퇴장 트랜지션(@starting-style + allow-discrete) 및 스크롤 체이닝 방지 */
 dialog,
-[data-datepicker-popover][popover] {
+[data-datepicker-popover][popover],
+[data-timepicker-popover][popover] {
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 0.22s;
@@ -207,8 +208,13 @@ dialog,
     transform: scale(0.96) translateY(6px);
   }
 
-  [data-datepicker-popover][popover] {
+  [data-datepicker-popover][popover],
+  [data-timepicker-popover][popover] {
     transform: scale(0.96);
+  }
+
+  [data-timepicker-popover][popover][data-mobile-sheet='true'] {
+    transform: translateY(14px);
   }
 }
 
@@ -232,7 +238,8 @@ dialog[open]:where(:not([data-closing])) {
   }
 }
 
-[data-datepicker-popover][popover]:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
+[data-datepicker-popover][popover]:is(:popover-open, .\:popover-open):where(:not([data-closing])),
+[data-timepicker-popover][popover]:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
   opacity: 1;
 
   @starting-style {
@@ -240,10 +247,20 @@ dialog[open]:where(:not([data-closing])) {
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    transform: scale(1);
+    transform: scale(1) translateY(0);
 
     @starting-style {
       transform: scale(0.96);
+    }
+  }
+}
+
+[data-timepicker-popover][popover][data-mobile-sheet='true']:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(14px);
     }
   }
 }
@@ -272,6 +289,7 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 @media (prefers-reduced-motion: reduce) {
   dialog,
   [data-datepicker-popover][popover],
+  [data-timepicker-popover][popover],
   dialog::backdrop {
     transition-duration: 0.08s;
   }
@@ -431,9 +449,36 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 /* Top-Layer popover 위치 수동 제어를 위해 브라우저 기본 margin:auto 중앙 배치 해제 */
-[data-datepicker-popover][popover] {
+[data-datepicker-popover][popover],
+[data-timepicker-popover][popover] {
   margin: 0;
   inset: auto;
+}
+
+[data-timepicker-popover][data-placement='bottom'] {
+  transform-origin: top left;
+}
+
+[data-timepicker-popover][data-placement='top'] {
+  transform-origin: bottom left;
+}
+
+[data-timepicker-popover][data-mobile-sheet='true'] {
+  transform-origin: bottom center;
+}
+
+/* 통합 TimePicker 스크롤 스냅 휠 (scroll-snap-state-sync 준수) */
+.time-wheel-column {
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+.time-wheel-column::-webkit-scrollbar {
+  display: none;
+}
+
+.time-wheel-item {
+  scroll-snap-align: center;
 }
 
 /* 시각적으로 컴팩트한 인라인 칩·필 버튼의 터치 히트 영역을 44×44px로 확장 */
@@ -710,7 +755,140 @@ dialog.notification-drawer-dialog {
   }
 }
 
-/* 병원·약국 진료 요약 리포트 인쇄 전용 라이트 강제 스타일 (다크 모드에서도 선명한 가독성 보장) */
+/* 공용 Shimmer <Skeleton /> 로딩 음영 (Compositor 전용 transform 쉬머, reduced-motion 시 정적 음영) */
+.yakieum-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: light-dark(#e2e8f0, #2a2d33);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes yakieum-skeleton-shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  .yakieum-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.09)) 50%,
+      transparent 100%
+    );
+    animation: yakieum-skeleton-shimmer 1.6s linear infinite;
+  }
+}
+
+/* SPA View Transitions (same-document-transitions 준수) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.18s;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* @starting-style + allow-discrete 카드·배너 순차 등장 모션 (animate-element-entry-exit 준수) */
+.yakieum-enter {
+  --stagger-index: 0;
+  opacity: 1;
+  translate: 0 0;
+  transition-property: opacity, translate, display;
+  transition-duration: 0.26s;
+  transition-timing-function: ease-out;
+  transition-delay: calc(min(var(--stagger-index, 0), 6) * 35ms);
+  transition-behavior: allow-discrete;
+}
+
+@starting-style {
+  .yakieum-enter {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yakieum-enter {
+    translate: none;
+    transition-duration: 0.08s;
+    transition-delay: 0ms;
+  }
+
+  @starting-style {
+    .yakieum-enter {
+      translate: none;
+    }
+  }
+}
+
+/* CSS linear() 물리 스프링 복약 완료 체크 팝 (physics-based-easing · natural-interactions 준수: scale 전용, opacity 바운스 제외) */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes yakieum-intake-pop {
+    from {
+      scale: 0.86;
+    }
+    to {
+      scale: 1;
+    }
+  }
+
+  .yakieum-intake-pop {
+    animation: yakieum-intake-pop 0.42s ease-out both;
+    animation-timing-function: linear(0, 0.38 14%, 1.09 36%, 0.96 58%, 1.02 78%, 1);
+  }
+}
+
+/* LandingPage Scroll-Driven Reveal (scroll-entry-exit-effects 준수 + IntersectionObserver 폴백) */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes yakieum-scroll-reveal {
+      from {
+        opacity: 0;
+        translate: 0 22px;
+        scale: 0.98;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+        scale: 1;
+      }
+    }
+
+    .yakieum-scroll-reveal {
+      animation: yakieum-scroll-reveal auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 40%;
+    }
+  }
+
+  .yakieum-scroll-reveal[data-reveal-state='pending'] {
+    opacity: 0;
+    translate: 0 18px;
+  }
+
+  .yakieum-scroll-reveal[data-reveal-state='visible'] {
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 0.35s ease-out,
+      translate 0.35s ease-out;
+  }
+}
+
+/* 병원·약국 복약 리포트 인쇄 전용 라이트 강제 스타일 (다크 모드에서도 선명한 가독성 보장) */
 @media print {
   :root,
   html,

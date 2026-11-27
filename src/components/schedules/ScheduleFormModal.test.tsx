@@ -1,11 +1,29 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as intakeService from '@/services/intake.service';
 import type { Medication } from '@/services/medication.service';
 import * as scheduleService from '@/services/schedule.service';
 import { ScheduleFormModal } from './ScheduleFormModal';
 import { ScheduleSection } from './ScheduleSection';
+
+function selectUnifiedTime(
+  triggerLabel: string,
+  period: '오전' | '오후',
+  hourLabel: string,
+  minuteLabel: string,
+) {
+  fireEvent.click(screen.getByLabelText(triggerLabel));
+  const panel = screen.getByRole('dialog', { name: /시각 선택/ });
+  fireEvent.click(within(panel).getByRole('button', { name: period }));
+  fireEvent.click(within(panel).getByRole('option', { name: hourLabel }));
+  const minuteOption = within(panel).queryByRole('option', { name: minuteLabel });
+  if (!minuteOption) {
+    fireEvent.click(within(panel).getByRole('button', { name: '1분 단위' }));
+  }
+  fireEvent.click(within(panel).getByRole('option', { name: minuteLabel }));
+  fireEvent.click(within(panel).getByRole('button', { name: '적용' }));
+}
 
 const sampleMedication: Medication = {
   medicationId: 201,
@@ -173,15 +191,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     fireEvent.change(screen.getByLabelText('스케줄 유형'), {
       target: { value: 'INTERVAL_HOURS' },
     });
-    fireEvent.change(screen.getByLabelText('초회 복용 시각 (HH:mm)'), {
-      target: { value: 'AM' },
-    });
-    fireEvent.change(screen.getByLabelText('초회 복용 시'), {
-      target: { value: '8' },
-    });
-    fireEvent.change(screen.getByLabelText('초회 복용 분'), {
-      target: { value: '00' },
-    });
+    selectUnifiedTime('초회 복용 시각 (HH:mm)', '오전', '8시', '00분');
     fireEvent.change(screen.getByLabelText('복용 간격 (시간)'), {
       target: { value: '8' },
     });
@@ -266,15 +276,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     fireEvent.change(screen.getByLabelText('스케줄 유형'), {
       target: { value: 'INTERVAL_HOURS' },
     });
-    fireEvent.change(screen.getByLabelText('초회 복용 시각 (HH:mm)'), {
-      target: { value: 'AM' },
-    });
-    fireEvent.change(screen.getByLabelText('초회 복용 시'), {
-      target: { value: '9' },
-    });
-    fireEvent.change(screen.getByLabelText('초회 복용 분'), {
-      target: { value: '00' },
-    });
+    selectUnifiedTime('초회 복용 시각 (HH:mm)', '오전', '9시', '00분');
     fireEvent.change(screen.getByLabelText('복용 간격 (시간)'), {
       target: { value: '8' },
     });
@@ -311,7 +313,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     );
 
     const scheduleSummary = await screen.findByText(/8시간 간격/);
-    expect(scheduleSummary).not.toHaveTextContent('식후 (+30분)');
+    expect(scheduleSummary).not.toHaveTextContent('식후 30분');
     expect(scheduleSummary).not.toHaveTextContent('식사 무관');
   });
 
@@ -394,15 +396,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     fireEvent.click(screen.getByLabelText('저녁'));
 
     // 저녁 슬롯만 사용자 지정 시각 19:15 입력
-    fireEvent.change(screen.getByLabelText('저녁 사용자 지정 시각 (선택)'), {
-      target: { value: 'PM' },
-    });
-    fireEvent.change(screen.getByLabelText('저녁 시'), {
-      target: { value: '7' },
-    });
-    fireEvent.change(screen.getByLabelText('저녁 분'), {
-      target: { value: '15' },
-    });
+    selectUnifiedTime('저녁 사용자 지정 시각 (선택)', '오후', '7시', '15분');
 
     fireEvent.click(screen.getByRole('button', { name: '스케줄 3건 일괄 등록' }));
 
@@ -486,15 +480,11 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(screen.getByText(/최대 30건까지 일괄 등록할 수 있습니다/)).toBeInTheDocument();
 
     // 첫 번째 08:00
-    fireEvent.change(screen.getByLabelText('복용 시각 (HH:mm)'), { target: { value: 'AM' } });
-    fireEvent.change(screen.getByLabelText('복용 시'), { target: { value: '8' } });
-    fireEvent.change(screen.getByLabelText('복용 분'), { target: { value: '00' } });
+    selectUnifiedTime('복용 시각 (HH:mm)', '오전', '8시', '00분');
 
     // 두 번째 추가 (먼저 중복 검증 테스트 후 20:00으로 수정)
     fireEvent.click(screen.getByRole('button', { name: '복용 시각 추가' }));
-    fireEvent.change(screen.getByLabelText('복용 시각 2 (HH:mm)'), { target: { value: 'AM' } });
-    fireEvent.change(screen.getByLabelText('복용 2 시'), { target: { value: '8' } });
-    fireEvent.change(screen.getByLabelText('복용 2 분'), { target: { value: '00' } });
+    selectUnifiedTime('복용 시각 2 (HH:mm)', '오전', '8시', '00분');
 
     fireEvent.click(screen.getByRole('button', { name: '스케줄 2건 일괄 등록' }));
     expect(
@@ -503,9 +493,7 @@ describe('ScheduleFormModal 하이브리드 복약 스케줄 폼', () => {
     expect(batchSpy).not.toHaveBeenCalled();
 
     // 두 번째를 20:00으로 변경
-    fireEvent.change(screen.getByLabelText('복용 시각 2 (HH:mm)'), { target: { value: 'PM' } });
-    fireEvent.change(screen.getByLabelText('복용 2 시'), { target: { value: '8' } });
-    fireEvent.change(screen.getByLabelText('복용 2 분'), { target: { value: '00' } });
+    selectUnifiedTime('복용 시각 2 (HH:mm)', '오후', '8시', '00분');
 
     fireEvent.click(screen.getByRole('button', { name: '스케줄 2건 일괄 등록' }));
 

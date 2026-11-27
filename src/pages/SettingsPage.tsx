@@ -33,6 +33,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
+import { SettingsFormSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/lib/auth';
 import {
   assertOnlineForUnsupportedAction,
@@ -44,6 +45,7 @@ import type {
   PushPlatformHint,
 } from '@/lib/push-notifications';
 import * as pwa from '@/lib/pwa';
+import { runViewTransition } from '@/lib/view-transitions';
 import * as notificationService from '@/services/notification.service';
 import type { NotificationTestResponse } from '@/services/notification.service';
 import * as userService from '@/services/user.service';
@@ -217,7 +219,15 @@ export function SettingsPage() {
   const activeCategory = parseSettingsCategory(searchParams.get('tab'));
 
   const handleSelectCategory = (nextKey: SettingsCategoryKey) => {
-    setSearchParams({ tab: nextKey }, { replace: true });
+    if (nextKey === activeCategory) {
+      return;
+    }
+    void runViewTransition(
+      () => {
+        setSearchParams({ tab: nextKey }, { replace: true });
+      },
+      { focusSelector: `[role="tabpanel"][aria-labelledby="settings-tab-${nextKey}"] h2` },
+    );
   };
 
   const [statusMessage, setStatusMessage] = useState<{
@@ -652,8 +662,10 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <section className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">설정</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+          설정
+        </h1>
+        <p className="text-base text-muted-foreground">
           카테고리를 선택해 계정·알림·화면 테마·보안 설정을 관리합니다.
         </p>
       </section>
@@ -716,7 +728,7 @@ export function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-5">
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">계정 정보를 불러오는 중...</p>
+                <SettingsFormSkeleton label="계정 정보를 불러오는 중..." fields={3} />
               ) : (
                 <form
                   aria-labelledby="settings-profile-heading"
@@ -829,7 +841,7 @@ export function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">알림 설정을 불러오는 중...</p>
+                <SettingsFormSkeleton label="알림 설정을 불러오는 중..." fields={2} />
               ) : (
                 <form
                   aria-labelledby="settings-master-push-heading"
@@ -1010,7 +1022,7 @@ export function SettingsPage() {
                       >
                         <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>
-                          {localOsTestBusy ? 'OS 알림창 점검 중...' : '이 기기 OS 알림창 직접 점검'}
+                          {localOsTestBusy ? '기기 알림창 점검 중...' : '기기 알림창 점검'}
                         </span>
                       </Button>
                     </div>
@@ -1036,7 +1048,7 @@ export function SettingsPage() {
                         onClick={() => void handleSubscribePush()}
                       >
                         <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{pushBusy ? '설정 중...' : '이 기기 알림 켜기'}</span>
+                        <span>{pushBusy ? '설정 중...' : '알림 켜기'}</span>
                       </Button>
                     ) : (
                       <>
@@ -1075,7 +1087,7 @@ export function SettingsPage() {
                       >
                         <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>
-                          {localOsTestBusy ? 'OS 알림창 점검 중...' : '이 기기 OS 알림창 직접 점검'}
+                          {localOsTestBusy ? '기기 알림창 점검 중...' : '기기 알림창 점검'}
                         </span>
                       </Button>
                     )}
@@ -1127,13 +1139,13 @@ export function SettingsPage() {
                 </div>
               )}
 
-              <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3.5 text-xs text-muted-foreground">
-                <p className="text-sm font-semibold text-foreground">기기별 알림 수신 안내</p>
-                <ul className="list-disc space-y-1 pl-4 break-words">
+              <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3.5 text-sm text-muted-foreground">
+                <p className="text-base font-semibold text-foreground">기기별 알림 수신 안내</p>
+                <ul className="list-disc space-y-1.5 pl-4 break-words">
                   <li>
                     상단 알림바에 알림이 보이지 않으면 먼저{' '}
                     <span className="font-semibold text-foreground">
-                      &lsquo;이 기기 OS 알림창 직접 점검&rsquo;
+                      &lsquo;기기 알림창 점검&rsquo;
                     </span>
                     으로 서버 없이 기기 알림 표시 기능부터 분리 확인할 수 있습니다.
                   </li>
@@ -1410,7 +1422,7 @@ export function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">계정 정보를 불러오는 중...</p>
+                <SettingsFormSkeleton label="계정 정보를 불러오는 중..." fields={3} />
               ) : isLocalAccount ? (
                 <form
                   aria-labelledby="settings-password-heading"

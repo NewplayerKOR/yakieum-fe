@@ -14,7 +14,16 @@ import { MedicationImage } from '@/components/medications/MedicationImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { IntakeChecklistSkeleton } from '@/components/ui/skeleton';
 import { useOptionalAuth } from '@/lib/auth';
+import {
+  applyOptimisticDashboardToday,
+  applyOptimisticIntakeLogs,
+  applyOptimisticMedicationStock,
+  applyOptimisticMonthlyCalendar,
+  computeIntakeStockDeltas,
+  keepSameProfilePreviousData,
+} from '@/lib/optimistic-cache';
 import {
   OFFLINE_QUEUED_BADGE_TEXT,
   applyOptimisticIntakeQueue,
@@ -25,12 +34,24 @@ import {
   useOfflineIntakeQueue,
 } from '@/lib/offline-intake-queue';
 import { fetchWithSnapshotFallback } from '@/lib/offline-snapshots';
+import { cn } from '@/lib/utils';
+import type { FamilyTodayDashboardResponse } from '@/services/dashboard.service';
 import * as intakeService from '@/services/intake.service';
-import { INTAKE_STATUS_META, formatIsoTime, type UpdateIntakeStatusRequest } from '@/services/intake.service';
+import {
+  INTAKE_STATUS_META,
+  formatIsoTime,
+  getLocalDateString,
+  type IntakeChecklistResponse,
+  type UpdateIntakeStatusRequest,
+} from '@/services/intake.service';
 import * as medicationService from '@/services/medication.service';
 import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
 import { MEAL_TIMING_LABELS, TIME_SLOT_LABELS } from '@/services/schedule.service';
-import { formatKoreanDateLabel } from '@/services/statistics.service';
+import {
+  formatKoreanDateLabel,
+  parseDateKey,
+  type MonthlyCalendarResponse,
+} from '@/services/statistics.service';
 import { IntakeStatus } from '@/types/enums';
 import { getErrorMessage } from '@/types/error-codes';
 
@@ -61,6 +82,20 @@ export function SelectedDateLogsCard({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
+  const [recentlyTakenLogIds, setRecentlyTakenLogIds] = useState<Set<number>>(() => new Set());
+
+  const triggerTakenPop = (logId: number) => {
+    setRecentlyTakenLogIds((prev) => new Set(prev).add(logId));
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        setRecentlyTakenLogIds((prev) => {
+          const next = new Set(prev);
+          next.delete(logId);
+          return next;
+        });
+      }, 480);
+    }
+  };
 
   const checklistQuery = useQuery({
     queryKey: ['intake-logs', profileId, selectedDate],
@@ -69,6 +104,7 @@ export function SelectedDateLogsCard({
         scope: { userId, profileId, resource: 'intake-logs', variant: selectedDate },
         fetcher: () => intakeService.getIntakeLogs(profileId, selectedDate),
       }),
+    placeholderData: keepSameProfilePreviousData<IntakeChecklistResponse>(profileId),
   });
 
   const medicationsQuery = useQuery({
@@ -96,18 +132,90 @@ export function SelectedDateLogsCard({
         logId,
         payload,
       }),
-    onSuccess: async (outcome) => {
+    onMutate: async ({ logId, payload }) => {
+      const activeChecklistKey = ['intake-logs', profileId, selectedDate] as const;
+      const activeMedsKey = ['medications', profileId] as const;
+      const dashboardKey = ['dashboard', 'today'] as const;
+      const parsedDate = parseDateKey(selectedDate);
+      const calendarKey = parsedDate
+        ? (['statistics', profileId, 'calendar', parsedDate.year, parsedDate.month] as const)
+        : null;
+
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: activeChecklistKey }),
+        queryClient.cancelQueries({ queryKey: activeMedsKey }),
+        queryClient.cancelQueries({ queryKey: dashboardKey }),
+        ...(calendarKey ? [queryClient.cancelQueries({ queryKey: calendarKey })] : []),
+      ]);
+
+      const previousChecklist =
+        queryClient.getQueryData<IntakeChecklistResponse>(activeChecklistKey);
+      const previousMedications = queryClient.getQueryData<Medication[]>(activeMedsKey);
+      const previousDashboard =
+        queryClient.getQueryData<FamilyTodayDashboardResponse>(dashboardKey);
+      const previousCalendar = calendarKey
+        ? queryClient.getQueryData<MonthlyCalendarResponse>(calendarKey)
+        : undefined;
+
+      const nowIso = new Date().toISOString();
+      const actorName = auth?.user?.name ?? null;
+      const stockDeltas = previousChecklist
+        ? computeIntakeStockDeltas(previousChecklist.logs, [logId], payload.status)
+        : new Map<number, number>();
+      const nextChecklist = applyOptimisticIntakeLogs(
+        previousChecklist,
+        [logId],
+        payload.status,
+        actorName,
+        nowIso,
+      );
+
+      if (nextChecklist) {
+        queryClient.setQueryData(activeChecklistKey, nextChecklist);
+      }
+      if (calendarKey && previousCalendar && nextChecklist) {
+        queryClient.setQueryData(
+          calendarKey,
+          applyOptimisticMonthlyCalendar(previousCalendar, selectedDate, nextChecklist.summary),
+        );
+      }
+      if (previousMedications && stockDeltas.size > 0) {
+        queryClient.setQueryData(
+          activeMedsKey,
+          applyOptimisticMedicationStock(previousMedications, stockDeltas),
+        );
+      }
+      if (previousDashboard && selectedDate === getLocalDateString() && nextChecklist) {
+        queryClient.setQueryData(
+          dashboardKey,
+          applyOptimisticDashboardToday(previousDashboard, profileId, nextChecklist),
+        );
+      }
+      if (payload.status === 'TAKEN') {
+        triggerTakenPop(logId);
+      }
+
+      return {
+        activeChecklistKey,
+        activeMedsKey,
+        dashboardKey,
+        calendarKey,
+        previousChecklist,
+        previousMedications,
+        previousDashboard,
+        previousCalendar,
+      };
+    },
+    onSuccess: (outcome, _variables, context) => {
       if (outcome.kind === 'queued') {
+        if (context && context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
         setFeedback(formatQueuedStatusFeedback(outcome.queuedItem.status));
         return;
       }
 
       const result = outcome.result;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
-      ]);
       if (result.currentStatus === IntakeStatus.TAKEN) {
         setFeedback({ type: 'success', text: '선택한 날짜의 복용 완료를 기록했습니다.' });
       } else if (result.currentStatus === IntakeStatus.SKIPPED) {
@@ -116,11 +224,36 @@ export function SelectedDateLogsCard({
         setFeedback({ type: 'success', text: '복용 대기 상태로 되돌렸습니다.' });
       }
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context) {
+        if (context.previousChecklist !== undefined) {
+          queryClient.setQueryData(context.activeChecklistKey, context.previousChecklist);
+        }
+        if (context.previousMedications !== undefined) {
+          queryClient.setQueryData(context.activeMedsKey, context.previousMedications);
+        }
+        if (context.previousDashboard !== undefined) {
+          queryClient.setQueryData(context.dashboardKey, context.previousDashboard);
+        }
+        if (context.calendarKey && context.previousCalendar !== undefined) {
+          queryClient.setQueryData(context.calendarKey, context.previousCalendar);
+        }
+      }
       setFeedback({
         type: 'error',
         text: getErrorMessage(error, '복약 기록 상태를 변경하지 못했습니다.'),
       });
+    },
+    onSettled: async (outcome) => {
+      if (outcome?.kind === 'queued') {
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['intake-logs', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['medications', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics', profileId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] }),
+      ]);
     },
   });
 
@@ -177,7 +310,7 @@ export function SelectedDateLogsCard({
         )}
 
         {checklistQuery.isLoading ? (
-          <p className="py-4 text-sm text-muted-foreground">복약 내역을 불러오는 중입니다...</p>
+          <IntakeChecklistSkeleton label="복약 내역을 불러오는 중입니다..." count={2} />
         ) : checklistQuery.isError ? (
           <p role="alert" className="py-4 text-sm font-medium text-missed-fg">
             {getErrorMessage(checklistQuery.error, '해당 날짜의 복약 내역을 불러오지 못했습니다.')}
@@ -235,7 +368,12 @@ export function SelectedDateLogsCard({
                           </span>
                         )}
                         {etcOtcName && <Badge variant="outline">{etcOtcName}</Badge>}
-                        <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
+                        <Badge
+                          variant={statusMeta.badgeVariant}
+                          className={cn(recentlyTakenLogIds.has(log.logId) && 'yakieum-intake-pop')}
+                        >
+                          {statusMeta.label}
+                        </Badge>
                         {optimistic.queuedLogIds.has(log.logId) && (
                           <Badge variant="warning">{OFFLINE_QUEUED_BADGE_TEXT}</Badge>
                         )}
@@ -244,18 +382,18 @@ export function SelectedDateLogsCard({
                       <p className="text-base font-bold text-foreground break-words">
                         {log.medicationDisplayName}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-sm text-muted-foreground">
                         1회 복용량: {log.dosageAmount} {DOSAGE_UNIT_LABELS[log.dosageUnit]}
                       </p>
                       {instructionsMemo && (
-                        <p className="text-xs text-muted-foreground break-words">
+                        <p className="text-sm text-muted-foreground break-words">
                           복용 목적: {instructionsMemo}
                         </p>
                       )}
 
                       {log.checkedByUserName && (
-                        <p className="inline-flex min-w-0 flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
-                          <UserCheck className="h-3.5 w-3.5 shrink-0 text-icon-muted" aria-hidden="true" />
+                        <p className="inline-flex min-w-0 flex-wrap items-center gap-1 text-sm font-medium text-muted-foreground">
+                          <UserCheck className="h-4 w-4 shrink-0 text-icon-muted" aria-hidden="true" />
                           <span className="min-w-0 break-words">
                             체크: {log.checkedByUserName}
                             {log.actualTakenAt ? ` (${formatIsoTime(log.actualTakenAt)})` : ''}
@@ -264,7 +402,7 @@ export function SelectedDateLogsCard({
                       )}
 
                       {log.note && (
-                        <p className="text-xs text-caption break-words">메모: {log.note}</p>
+                        <p className="text-sm text-caption break-words">메모: {log.note}</p>
                       )}
                     </div>
                   </div>

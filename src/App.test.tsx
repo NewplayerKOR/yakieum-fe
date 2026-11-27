@@ -40,7 +40,7 @@ describe('App 라우팅 및 홈 대시보드', () => {
     vi.spyOn(medicationService, 'getMedications').mockResolvedValue([]);
   });
 
-  it('인증된 사용자가 홈 접근 시 오늘의 복약 대시보드와 생활 시간대 슬롯 요약을 표시하고 개발용 스캐폴딩 카드는 노출하지 않는다', async () => {
+  it('인증된 사용자가 홈 접근 시 선택 프로필 기준 헤딩과 생활 시간대 요약을 표시하고 소개 페이지는 노출하지 않는다', async () => {
     vi.spyOn(authService, 'refreshSession').mockResolvedValueOnce({
       accessToken: 'valid-token',
       accessTokenExpiresIn: 3600,
@@ -103,27 +103,45 @@ describe('App 라우팅 및 홈 대시보드', () => {
     renderApp(['/']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '약이음 (yakieum)' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: '홍길동 (본인) 프로필의 복약 현황' }),
+      ).toBeInTheDocument();
     });
+    expect(screen.queryByRole('heading', { name: /약과 사람을 잇는 가장 안전한 복약 관리/ })).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '모바일 하단 메뉴' })).toBeInTheDocument();
     expect(await screen.findByLabelText('복약 대상 프로필 선택')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: '오늘의 복약 체크리스트' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: '생활 시간대 슬롯 요약' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '생활 시간대 요약' })).toBeInTheDocument();
 
     expect(screen.queryByText('백엔드 연결 상태 (/api/health)')).not.toBeInTheDocument();
     expect(screen.queryByText('디자인 시스템 프리뷰')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '먹었어요 (확인 모달)' })).not.toBeInTheDocument();
   });
 
-  it('비인증 사용자가 홈 접근 시 로그인 화면으로 리다이렉트된다', async () => {
+  it('비인증 사용자가 루트(/) 접근 시 서비스 소개 페이지(LandingPage)와 [로그인]·[회원가입] 버튼을 표시한다', async () => {
     vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
 
     renderApp(['/']);
 
     await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 가장 안전한 복약 관리/ }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole('link', { name: '로그인' }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole('link', { name: '회원가입' }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('비인증 사용자가 보호 경로 딥링크(/medications) 접근 시 로그인 화면으로 리다이렉트된다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
+
+    renderApp(['/medications']);
+
+    await waitFor(() => {
       expect(screen.getByRole('heading', { name: '약이음 로그인' })).toBeInTheDocument();
     });
+    expect(screen.getByRole('link', { name: '서비스 소개 보기' })).toHaveAttribute('href', '/');
   });
 
   it('푸시 알림 딥링크(/profiles/12/intake-logs?intakeLogId=1001) 접근 시 해당 프로필로 전환하고 복약 카드를 강조한다', async () => {
@@ -588,13 +606,15 @@ describe('App 라우팅 및 홈 대시보드', () => {
     expect(screen.queryByRole('region', { name: '묶음 복약 알림 안내' })).not.toBeInTheDocument();
   });
 
-  it('미매칭 경로 접근 시 비인증 사용자는 로그인 화면으로, 인증 사용자는 홈 대시보드로 폴백 리다이렉트된다', async () => {
+  it('미매칭 경로 접근 시 비인증 사용자는 소개 페이지(/)로, 인증 사용자는 홈 대시보드로 폴백 리다이렉트된다', async () => {
     vi.spyOn(authService, 'refreshSession').mockRejectedValueOnce(new Error('No session'));
 
     const { unmount } = renderApp(['/unknown/non-existent-route']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '약이음 로그인' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: /약과 사람을 잇는 가장 안전한 복약 관리/ }),
+      ).toBeInTheDocument();
     });
     unmount();
 
@@ -660,7 +680,9 @@ describe('App 라우팅 및 홈 대시보드', () => {
     renderApp(['/unknown/non-existent-route']);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '약이음 (yakieum)' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: '홍길동 (본인) 프로필의 복약 현황' }),
+      ).toBeInTheDocument();
     });
   });
 });

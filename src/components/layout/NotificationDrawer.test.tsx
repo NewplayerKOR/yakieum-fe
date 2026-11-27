@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/layout/AppShell';
+import * as appBadge from '@/lib/app-badge';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import { resetTopLayerFeatureCacheForTest } from '@/lib/top-layer';
@@ -191,18 +192,72 @@ describe('AppShell Bell 버튼 및 NotificationDrawer 인앱 알림 이력함', 
       );
     });
 
-    // 모두 읽음 검증
-    fireEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
-    await waitFor(() => {
-      expect(markAllSpy).toHaveBeenCalledTimes(1);
-    });
-
     // 단건 클릭 시 읽음 처리 및 딥링크 라우팅
     fireEvent.click(screen.getByText('약물 소진 임박 알림'));
     await waitFor(() => {
       expect(markReadSpy).toHaveBeenCalledWith(9001);
       expect(screen.getByText('프로필 약물 화면')).toBeInTheDocument();
     });
+    expect(markAllSpy).not.toHaveBeenCalled();
+  });
+
+  it('모두 읽음 클릭 시 응답 전 0ms로 미읽음 수와 앱 배지를 0으로 반영하고, 서버 500 실패 시 이전 상태로 롤백한다', async () => {
+    const badgeSpy = vi.spyOn(appBadge, 'syncAppBadge').mockResolvedValue(true);
+    vi.spyOn(notificationService, 'getNotifications').mockImplementation(async (params) => ({
+      unreadCount: 3,
+      notifications: {
+        content:
+          params?.size === 1
+            ? []
+            : [
+                {
+                  notificationId: 9101,
+                  profileId: 12,
+                  notificationType: 'INTAKE_REMINDER',
+                  title: '아침 복약 알림',
+                  body: '혈압약 복용 시각입니다.',
+                  url: '/profiles/12/intake-logs',
+                  payload: null,
+                  read: false,
+                  readAt: null,
+                  createdAt: '2026-11-27T08:00:00+09:00',
+                },
+              ],
+        page: 0,
+        size: params?.size ?? 20,
+        totalElements: 3,
+        totalPages: 1,
+        hasNext: false,
+      },
+    }));
+
+    let rejectReadAll: (reason?: unknown) => void = () => {};
+    vi.spyOn(notificationService, 'markAllNotificationsAsRead').mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectReadAll = reject;
+        }),
+    );
+
+    renderShellWithDrawer();
+    expect(await screen.findByTestId('notification-unread-badge')).toHaveTextContent('3');
+
+    fireEvent.click(screen.getByRole('button', { name: /알림 이력함 열기/ }));
+    expect(await screen.findByText('아침 복약 알림')).toBeInTheDocument();
+
+    // 모두 읽음 클릭 직후(응답 전 0ms): 배지 제거 + syncAppBadge(0) 호출
+    fireEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument();
+    });
+    expect(badgeSpy).toHaveBeenCalledWith(0);
+
+    // 서버 500 실패 시 미읽음 배지 3 및 syncAppBadge(3) 복원 + 오류 안내
+    rejectReadAll(new Error('서버 500 오류'));
+
+    expect(await screen.findByTestId('notification-unread-badge')).toHaveTextContent('3');
+    expect(badgeSpy).toHaveBeenLastCalledWith(3);
+    expect(screen.getByRole('alert')).toHaveTextContent('서버 500 오류');
   });
 
   it('Top-Layer 퇴장(overlay) 미지원 환경에서 cancel(Esc) 시 data-closing과 getAnimations 완료 대기 후 닫힌다', async () => {

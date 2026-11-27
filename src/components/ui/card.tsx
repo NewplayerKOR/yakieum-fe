@@ -24,14 +24,14 @@ export interface CardTitleProps extends HTMLAttributes<HTMLHeadingElement> {
 export function CardTitle({ as: Heading = 'h2', className, ...props }: CardTitleProps) {
   return (
     <Heading
-      className={cn('text-lg font-bold tracking-tight text-foreground', className)}
+      className={cn('text-xl font-bold tracking-tight text-foreground', className)}
       {...props}
     />
   );
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-sm text-muted-foreground', className)} {...props} />;
+  return <p className={cn('text-base text-muted-foreground', className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

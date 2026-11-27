@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OfflineNotice } from '@/components/ui/offline-notice';
 import { ProfileAvatar } from '@/components/ui/profile-avatar';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { TimePicker } from '@/components/ui/time-picker';
 import {
   assertOnlineForUnsupportedAction,
@@ -399,25 +400,25 @@ function ProfileFormModal({
 
         {editingDetail ? (
           <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/60 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               <ProfileAvatar
                 name={watchedName || editingDetail.name}
                 imageUrl={previewObjectUrl ?? currentImageUrl}
-                size="xl"
+                size="2xl"
               />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center gap-1.5">
                   <Camera className="h-4 w-4 shrink-0 text-icon-brand" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-foreground">프로필 사진 (아바타)</p>
+                  <p className="text-base font-semibold text-foreground">프로필 사진</p>
                 </div>
                 {readOnly ? (
-                  <p className="text-xs text-muted-foreground break-words">
+                  <p className="text-sm text-muted-foreground break-words">
                     열람 전용 권한에서는 프로필 사진을 변경할 수 없습니다.
                   </p>
                 ) : (
                   <>
-                    <p className="text-xs text-muted-foreground break-words">
-                      JPG, PNG, WEBP 형식(최대 5MB)을 지원하며 저장 시 EXIF 개인정보는 자동 제거됩니다.
+                    <p className="text-sm text-muted-foreground break-words">
+                      JPG, PNG, WEBP 형식(최대 5MB)을 지원
                     </p>
                     <Label htmlFor="profile-avatar-file" className="sr-only">
                       프로필 이미지 파일 선택
@@ -497,8 +498,8 @@ function ProfileFormModal({
             )}
           </div>
         ) : (
-          <p className="rounded-xl border border-border-subtle bg-subtle/60 px-3.5 py-2.5 text-xs text-muted-foreground break-words">
-            프로필을 생성한 뒤 수정 화면에서 프로필 사진(아바타)을 등록할 수 있습니다.
+          <p className="rounded-xl border border-border-subtle bg-subtle/60 px-3.5 py-2.5 text-sm text-muted-foreground break-words">
+            프로필을 생성한 뒤 수정 화면에서 프로필 사진을 등록할 수 있습니다.
           </p>
         )}
 
@@ -927,8 +928,10 @@ export function ProfilesPage() {
     <div className="space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">복용 대상 프로필</h1>
-          <p className="text-sm text-muted-foreground break-words">
+          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+            복용 대상 프로필
+          </h1>
+          <p className="text-base text-muted-foreground break-words">
             본인, 부모님, 자녀의 복약 슬롯과 주의사항, 보호자 공유 권한을 관리합니다.
           </p>
         </div>
@@ -969,11 +972,7 @@ export function ProfilesPage() {
       )}
 
       {profilesQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-8">
-            <p className="text-sm text-muted-foreground">프로필 목록을 불러오는 중...</p>
-          </CardContent>
-        </Card>
+        <CardListSkeleton label="프로필 목록을 불러오는 중..." count={2} />
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {profiles.map((profile) => {
@@ -988,11 +987,11 @@ export function ProfilesPage() {
               >
                 <CardHeader className="pb-3">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
                       <ProfileAvatar
                         name={profile.name}
                         imageUrl={profile.profileImageUrl}
-                        size="lg"
+                        size="xl"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">

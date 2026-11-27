@@ -143,7 +143,7 @@ describe('DrugSearchModal 통합 검색 필터·페이지네이션·PERMIT_INFO/
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
 
     expect(await screen.findByText('리피토정10밀리그램')).toBeInTheDocument();
-    expect(screen.getByText('허가정보')).toBeInTheDocument();
+    expect(screen.getByText('상세정보')).toBeInTheDocument();
     expect(
       screen.getByText('상세 조회 시 효능·용법 및 DUR 정보를 불러옵니다.'),
     ).toBeInTheDocument();

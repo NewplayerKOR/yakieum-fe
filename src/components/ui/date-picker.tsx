@@ -4,7 +4,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { DayPicker, type Matcher } from 'react-day-picker';
 import { ko } from 'react-day-picker/locale';
 import 'react-day-picker/style.css';
+import {
+  markFloatingPopoverDismissedInPointerGesture,
+  shouldIgnoreDialogBackdropDismiss,
+} from '@/lib/top-layer';
 import { cn } from '@/lib/utils';
+
+export { shouldIgnoreDialogBackdropDismiss };
 
 export const MIN_DATE_KEY = '1900-01-01';
 export const MAX_DATE_KEY = '2100-12-31';
@@ -39,40 +45,6 @@ const SUPPORTS_POPOVER =
   'showPopover' in HTMLElement.prototype;
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-let dismissedByOutsidePointer = false;
-
-function markDatePickerDismissedInPointerGesture() {
-  dismissedByOutsidePointer = true;
-  if (typeof window === 'undefined') {
-    return;
-  }
-  const resetFlag = () => {
-    window.setTimeout(() => {
-      dismissedByOutsidePointer = false;
-    }, 0);
-  };
-  window.addEventListener('pointerup', resetFlag, { once: true, capture: true });
-  window.addEventListener('pointercancel', resetFlag, { once: true, capture: true });
-}
-
-/**
- * Dialog 외부 클릭 핸들러가 열린 DatePicker 팝오버를 닫는 단일 포인터 제스처까지
- * 부모 모달 닫힘으로 이어지지 않도록 현재 제스처 상태를 판별한다.
- */
-export function shouldIgnoreDialogBackdropDismiss(): boolean {
-  if (dismissedByOutsidePointer) {
-    return true;
-  }
-  if (typeof document === 'undefined') {
-    return false;
-  }
-  return Boolean(
-    document.querySelector(
-      '[data-datepicker-popover]:popover-open, [data-datepicker-popover][data-open="true"]',
-    ),
-  );
-}
 
 /**
  * `"YYYY-MM-DD"` 문자열을 UTC 자정 오차 없는 로컬 Date 객체로 파싱한다.
@@ -324,7 +296,7 @@ export function DatePicker({
       if (containerRef.current?.contains(target) || popoverRef.current?.contains(target)) {
         return;
       }
-      markDatePickerDismissedInPointerGesture();
+      markFloatingPopoverDismissedInPointerGesture();
       closePopover(false);
     };
 
@@ -462,6 +434,7 @@ export function DatePicker({
           ref={popoverRef}
           id={popoverId}
           {...(SUPPORTS_POPOVER ? { popover: 'auto' as const } : {})}
+          data-floating-popover="true"
           data-datepicker-popover="true"
           data-open={open ? 'true' : 'false'}
           data-inline-fallback={isInlineFallback ? 'true' : undefined}

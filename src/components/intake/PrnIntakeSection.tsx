@@ -7,10 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   assertOnlineForUnsupportedAction,
   getOfflineWriteErrorMessage,
 } from '@/lib/offline-write-guard';
+import { applyOptimisticMedicationStock } from '@/lib/optimistic-cache';
 import * as intakeService from '@/services/intake.service';
 import { formatIsoTime, type PrnIntakeLogItem } from '@/services/intake.service';
 import { DOSAGE_UNIT_LABELS, type Medication } from '@/services/medication.service';
@@ -139,14 +141,48 @@ export function PrnIntakeSection({
       await intakeService.deletePrnIntakeLog(profileId, prnLog.prnLogId);
       return prnLog;
     },
-    onSuccess: async (deleted) => {
-      await invalidatePrnDependents();
+    onMutate: async (prnLog) => {
+      const prnQueryKey = ['intake-logs', profileId, 'prn', selectedDate] as const;
+      const medsQueryKey = ['medications', profileId] as const;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: prnQueryKey }),
+        queryClient.cancelQueries({ queryKey: medsQueryKey }),
+      ]);
+
+      const previousLogs = queryClient.getQueryData<PrnIntakeLogItem[]>(prnQueryKey);
+      const previousMedications = queryClient.getQueryData<Medication[]>(medsQueryKey);
+
+      if (previousLogs) {
+        queryClient.setQueryData<PrnIntakeLogItem[]>(
+          prnQueryKey,
+          previousLogs.filter((item) => item.prnLogId !== prnLog.prnLogId),
+        );
+      }
+      if (previousMedications) {
+        const stockRestore = new Map<number, number>([[prnLog.medicationId, prnLog.dosageAmount]]);
+        queryClient.setQueryData(
+          medsQueryKey,
+          applyOptimisticMedicationStock(previousMedications, stockRestore),
+        );
+      }
+
+      return { prnQueryKey, medsQueryKey, previousLogs, previousMedications };
+    },
+    onSuccess: (deleted) => {
       setFeedback({
         type: 'success',
         text: `'${deleted.medicationName}' 필요시 복용 기록을 삭제하고 잔여 수량을 복원했습니다.`,
       });
     },
-    onError: (error) => {
+    onError: (error, _prnLog, context) => {
+      if (context) {
+        if (context.previousLogs !== undefined) {
+          queryClient.setQueryData(context.prnQueryKey, context.previousLogs);
+        }
+        if (context.previousMedications !== undefined) {
+          queryClient.setQueryData(context.medsQueryKey, context.previousMedications);
+        }
+      }
       setFeedback({
         type: 'error',
         text: getOfflineWriteErrorMessage(
@@ -155,6 +191,9 @@ export function PrnIntakeSection({
           '필요시 복용 기록 삭제에 실패했습니다.',
         ),
       });
+    },
+    onSettled: async () => {
+      await invalidatePrnDependents();
     },
   });
 
@@ -290,7 +329,7 @@ export function PrnIntakeSection({
           )}
 
           {prnLogsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">필요시 복용 이력을 불러오는 중...</p>
+            <CardListSkeleton label="필요시 복용 이력을 불러오는 중..." count={2} compact />
           ) : prnLogsQuery.isError ? (
             <p role="alert" className="text-sm font-medium text-missed-fg">
               {getErrorMessage(prnLogsQuery.error, '필요시 복용 이력을 불러오지 못했습니다.')}
