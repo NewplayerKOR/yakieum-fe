@@ -74,13 +74,16 @@ export function CalendarPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:space-y-8">
       <section className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+          <h1
+            tabIndex={-1}
+            className="text-2xl font-bold tracking-tight text-foreground focus:outline-none sm:text-3xl lg:text-[2rem]"
+          >
             월간 복약 캘린더 · 통계
           </h1>
-          <p className="text-base text-muted-foreground">
+          <p className="text-base text-muted-foreground lg:text-[1.0625rem]">
             {selectedProfile
               ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 일별 복약 달성 현황과 기간별 순응도`
               : '일자별 복약 달성 현황과 기간별·약물별 복약 순응도를 확인합니다.'}
@@ -116,39 +119,51 @@ export function CalendarPage() {
         <CardListSkeleton label="프로필 정보를 불러오는 중입니다..." count={2} />
       ) : (
         <>
-          <MonthlyCalendarCard
-            year={viewPeriod.year}
-            month={viewPeriod.month}
-            todayKey={initialAnchor.todayKey}
-            selectedDate={selectedDate}
-            days={calendarQuery.data?.days ?? []}
-            isLoading={calendarQuery.isLoading}
-            isError={calendarQuery.isError}
-            errorMessage={
-              calendarQuery.isError
-                ? getErrorMessage(calendarQuery.error, '월간 복약 캘린더를 불러오지 못했습니다.')
-                : undefined
-            }
-            onPrevMonth={() => handleShiftMonth(-1)}
-            onNextMonth={() => handleShiftMonth(1)}
-            onJumpToday={handleJumpToday}
-            onSelectDate={setSelectedDate}
-          />
+          <div className="grid grid-cols-1 gap-6 @[58rem]/main:grid-cols-12 @[58rem]/main:items-start @[58rem]/main:gap-8">
+            <div className="workspace-column @[58rem]/main:col-span-7">
+              <MonthlyCalendarCard
+                year={viewPeriod.year}
+                month={viewPeriod.month}
+                todayKey={initialAnchor.todayKey}
+                selectedDate={selectedDate}
+                days={calendarQuery.data?.days ?? []}
+                isLoading={calendarQuery.isLoading}
+                isError={calendarQuery.isError}
+                errorMessage={
+                  calendarQuery.isError
+                    ? getErrorMessage(calendarQuery.error, '월간 복약 캘린더를 불러오지 못했습니다.')
+                    : undefined
+                }
+                onPrevMonth={() => handleShiftMonth(-1)}
+                onNextMonth={() => handleShiftMonth(1)}
+                onJumpToday={handleJumpToday}
+                onSelectDate={setSelectedDate}
+              />
+            </div>
 
-          <SelectedDateLogsCard
-            profileId={selectedProfileId}
-            selectedDate={selectedDate}
-            canEdit={canEdit}
-          />
+            <div className="workspace-column @[58rem]/main:sticky @[58rem]/main:top-24 @[58rem]/main:col-span-5">
+              <SelectedDateLogsCard
+                profileId={selectedProfileId}
+                selectedDate={selectedDate}
+                canEdit={canEdit}
+              />
+            </div>
+          </div>
 
-          <AdherenceStatsSection
-            profileId={selectedProfileId}
-            calendarYear={viewPeriod.year}
-            calendarMonth={viewPeriod.month}
-            todayKey={initialAnchor.todayKey}
-          />
+          <div className="grid grid-cols-1 gap-6 @[58rem]/main:grid-cols-12 @[58rem]/main:items-start @[58rem]/main:gap-8">
+            <div className="workspace-column @[58rem]/main:col-span-7">
+              <AdherenceStatsSection
+                profileId={selectedProfileId}
+                calendarYear={viewPeriod.year}
+                calendarMonth={viewPeriod.month}
+                todayKey={initialAnchor.todayKey}
+              />
+            </div>
 
-          <SymptomLogSection profileId={selectedProfileId} canEdit={canEdit} />
+            <div className="workspace-column @[58rem]/main:col-span-5">
+              <SymptomLogSection profileId={selectedProfileId} canEdit={canEdit} />
+            </div>
+          </div>
 
           <IntakeExportModal
             open={exportOpen}

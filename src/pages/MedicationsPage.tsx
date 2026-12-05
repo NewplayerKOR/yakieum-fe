@@ -333,13 +333,16 @@ export function MedicationsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <div className="space-y-6 lg:space-y-8">
+      <section className="flex flex-col gap-4 2xl:flex-row 2xl:items-end 2xl:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+          <h1
+            tabIndex={-1}
+            className="text-2xl font-bold tracking-tight text-foreground focus:outline-none sm:text-3xl lg:text-[2rem]"
+          >
             복용 약물
           </h1>
-          <p className="text-base text-muted-foreground break-words">
+          <p className="text-base text-muted-foreground break-words lg:text-[1.0625rem]">
             {selectedProfile
               ? `${selectedProfile.name} (${RELATIONSHIP_LABELS[selectedProfile.relationship]})님의 복용 약물 및 안전 주의사항`
               : '복용 중인 약물을 등록하고 관리합니다.'}
@@ -419,7 +422,9 @@ export function MedicationsPage() {
         </div>
       )}
 
-      {allMedicationsQuery.isLoading ? (
+      <div className="grid grid-cols-1 gap-6 @[58rem]/main:grid-cols-12 @[58rem]/main:items-start @[58rem]/main:gap-8">
+        <div className="workspace-column space-y-4 @[58rem]/main:col-span-7">
+          {allMedicationsQuery.isLoading ? (
         <CardListSkeleton label="복용 약물 목록을 불러오는 중..." count={3} />
       ) : allMedicationsQuery.isError ? (
         <Card>
@@ -560,7 +565,7 @@ export function MedicationsPage() {
                       showDetails
                     />
 
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex flex-col gap-3.5 @[46rem]:flex-row @[46rem]:items-start @[46rem]:justify-between">
                       <div className="flex min-w-0 flex-1 items-start gap-3">
                         <MedicationImage
                           src={med.drugInfo?.itemImageUrl}
@@ -661,18 +666,22 @@ export function MedicationsPage() {
             </div>
           )}
         </div>
-      )}
+          )}
+        </div>
 
-      {selectedProfileId !== null && (
-        <ScheduleSection
-          profileId={selectedProfileId}
-          medications={scheduleMedications}
-          canEdit={canEdit}
-          pendingScheduleMedicationId={pendingScheduleMedicationId}
-          onPendingScheduleHandled={() => setPendingScheduleState(null)}
-          onFeedback={handleScheduleFeedback}
-        />
-      )}
+        {selectedProfileId !== null && (
+          <div className="workspace-column @[58rem]/main:sticky @[58rem]/main:top-24 @[58rem]/main:col-span-5">
+            <ScheduleSection
+              profileId={selectedProfileId}
+              medications={scheduleMedications}
+              canEdit={canEdit}
+              pendingScheduleMedicationId={pendingScheduleMedicationId}
+              onPendingScheduleHandled={() => setPendingScheduleState(null)}
+              onFeedback={handleScheduleFeedback}
+            />
+          </div>
+        )}
+      </div>
 
       <DrugSearchModal
         open={searchOpen}

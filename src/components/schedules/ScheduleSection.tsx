@@ -448,7 +448,7 @@ export function ScheduleSection({
               >
                 <summary className="flex cursor-pointer flex-col gap-2.5 px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                       <ChevronDown
                         className="schedule-accordion-chevron h-4 w-4 shrink-0 text-icon-muted"
                         aria-hidden="true"
@@ -457,16 +457,20 @@ export function ScheduleSection({
                         {group.medicationDisplayName}
                       </span>
                       {group.medicationGroupName && (
-                        <Badge variant="default">{group.medicationGroupName}</Badge>
+                        <Badge variant="default" className="whitespace-nowrap">
+                          {group.medicationGroupName}
+                        </Badge>
                       )}
-                      <Badge variant="outline">총 {totalCount}회</Badge>
+                      <Badge variant="outline" className="whitespace-nowrap">
+                        총 {totalCount}회
+                      </Badge>
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      <span className="rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      <span className="whitespace-nowrap rounded-lg bg-subtle px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                         {group.daysSummary}
                       </span>
-                      <Badge variant={alarmBadgeVariant}>
+                      <Badge variant={alarmBadgeVariant} className="whitespace-nowrap">
                         {group.alarmOnCount > 0 ? (
                           <Bell className="h-3.5 w-3.5" aria-hidden="true" />
                         ) : (
@@ -495,7 +499,7 @@ export function ScheduleSection({
                     {group.schedules.map((schedule) => (
                       <li
                         key={schedule.scheduleId}
-                        className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-subtle/60 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-subtle/60 px-3.5 py-3 @[34rem]:flex-row @[34rem]:items-center @[34rem]:justify-between"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">

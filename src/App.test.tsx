@@ -477,8 +477,11 @@ describe('App 라우팅 및 홈 대시보드', () => {
     expect(switcher.value).toBe('10');
     expect(screen.queryByRole('region', { name: '묶음 복약 알림 안내' })).not.toBeInTheDocument();
 
-    const profileLink = screen.getByRole('link', { name: '프로필 관리' });
-    expect(profileLink.querySelector('button')).toBeNull();
+    const profileLinks = screen.getAllByRole('link', { name: '프로필 관리' });
+    expect(profileLinks.length).toBeGreaterThanOrEqual(1);
+    for (const profileLink of profileLinks) {
+      expect(profileLink.querySelector('button')).toBeNull();
+    }
   });
 
   it('OAuth 콜백 실패 시 main 랜드마크·h1 제목과 중첩 버튼 없는 로그인 링크를 렌더링한다', async () => {
@@ -684,5 +687,23 @@ describe('App 라우팅 및 홈 대시보드', () => {
         screen.getByRole('heading', { level: 1, name: '홍길동 (본인) 프로필의 복약 현황' }),
       ).toBeInTheDocument();
     });
+  });
+
+  it('공개 약관(/terms) 및 개인정보처리방침(/privacy) 경로는 비인증 상태에서도 바로 열람할 수 있다', async () => {
+    vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'));
+
+    const { unmount } = renderApp(['/terms']);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '약이음 서비스 이용약관' }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderApp(['/privacy']);
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: '개인정보 수집 및 이용 동의 (개인정보처리방침)',
+      }),
+    ).toBeInTheDocument();
   });
 });

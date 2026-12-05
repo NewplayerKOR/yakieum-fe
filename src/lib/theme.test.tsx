@@ -371,10 +371,11 @@ describe('ThemeProvider 및 ThemeToggle', () => {
     expect(css).toContain('&[data-theme="light"]');
     expect(css).toContain('&[data-theme="dark"]');
     expect(css).toContain('meta[name="color-scheme"][content="only light"]');
-    expect(css).toContain('scroll-padding-top:');
-    expect(css).toContain('scroll-padding-bottom:');
-    expect(css).toContain('@media (width >= 48rem)');
-    expect(css).toContain('scroll-padding-top: calc(8.5rem + env(safe-area-inset-top, 0px));');
+    expect(css).toContain('scroll-padding-top: calc(5rem + env(safe-area-inset-top, 0px));');
+    expect(css).toContain('scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));');
     expect(css).toContain('@media (width >= 64rem)');
+    expect(css).toContain('scroll-padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));');
+    expect(css).toContain('@media (width >= 80rem)');
+    expect(css).toContain('container-type: inline-size;');
   });
 });

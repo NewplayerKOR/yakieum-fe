@@ -97,7 +97,7 @@ export function FamilyDashboardSection({
         </CardHeader>
 
         <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 xl:gap-4">
             {data.profiles.map((profile) => {
               const isSelected = selectedProfileId === profile.profileId;
               const rate = Math.min(100, Math.max(0, profile.adherenceRate));
@@ -123,7 +123,7 @@ export function FamilyDashboardSection({
                         decorative
                       />
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="min-w-0 max-w-full text-base font-bold text-foreground break-words">
+                        <span className="min-w-0 max-w-full text-base font-bold text-foreground break-words lg:text-lg">
                           {profile.profileName}
                         </span>
                         <Badge variant="outline" className="px-2 py-0.5 text-xs">
@@ -134,7 +134,7 @@ export function FamilyDashboardSection({
                         </Badge>
                       </div>
                     </div>
-                    <span className="text-base font-extrabold tabular-nums text-primary">
+                    <span className="text-base font-extrabold tabular-nums text-primary lg:text-lg">
                       {profile.adherenceRate.toFixed(0)}%
                     </span>
                   </div>

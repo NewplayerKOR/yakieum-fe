@@ -687,7 +687,7 @@ export function TodayIntakeSection({
 
         {summary && (
           <CardContent className="pt-0">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2.5 @[28rem]:grid-cols-3 @[42rem]:grid-cols-5">
               <div className="rounded-xl bg-subtle px-3 py-2.5">
                 <span className="block text-sm text-caption">전체</span>
                 <span className="text-xl font-bold tabular-nums text-foreground">{summary.totalCount}건</span>

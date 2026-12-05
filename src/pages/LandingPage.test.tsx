@@ -116,6 +116,11 @@ describe('LandingPage 시각적 스크롤 스토리텔링 및 LandingMedia', () 
     expect(screen.getByText('STEP 01')).toBeInTheDocument();
     expect(screen.getByText('STEP 02')).toBeInTheDocument();
     expect(screen.getByText('STEP 03')).toBeInTheDocument();
+
+    // 데스크톱 확장 헤더 및 푸터 약관·개인정보처리방침 링크 확인
+    expect(screen.getByTestId('landing-header-inner')).toHaveClass('max-w-[1440px]');
+    expect(screen.getByRole('link', { name: '서비스 이용약관' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: '개인정보처리방침' })).toHaveAttribute('href', '/privacy');
   });
 
   it('자동 재생 영상의 일시정지/재생 토글 버튼(WCAG 2.2.2)이 pause/play를 제어하고 aria-pressed를 중복 지정하지 않는다', () => {
@@ -345,7 +350,7 @@ describe('LandingPage 시각적 스크롤 스토리텔링 및 LandingMedia', () 
 
     const chapterNav = screen.getByRole('navigation', { name: '기능 챕터 바로가기' });
     expect(chapterNav).toBeInTheDocument();
-    const step2Btn = screen.getByRole('button', { name: '02' });
+    const step2Btn = screen.getByRole('button', { name: /02\s*가족 케어/ });
     fireEvent.click(step2Btn);
     expect(step2Btn).toHaveAttribute('aria-current', 'step');
 

@@ -660,55 +660,65 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:space-y-8">
       <section className="space-y-1">
-        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+        <h1
+          tabIndex={-1}
+          className="text-2xl font-bold tracking-tight text-foreground focus:outline-none sm:text-3xl lg:text-[2rem]"
+        >
           설정
         </h1>
-        <p className="text-base text-muted-foreground">
+        <p className="text-base text-muted-foreground lg:text-[1.0625rem]">
           카테고리를 선택해 계정·알림·화면 테마·보안 설정을 관리합니다.
         </p>
       </section>
 
       <OfflineNotice actionLabel="내 정보 및 기기 알림 설정 저장" />
 
-      <div
-        role="tablist"
-        aria-label="설정 카테고리"
-        className="grid grid-cols-2 gap-2 border-b border-border-subtle pb-2 md:grid-cols-4 md:pb-1"
-      >
-        {SETTINGS_CATEGORIES.map(({ key, title, summary, Icon }) => {
-          const isSelected = activeCategory === key;
-          return (
-            <button
-              key={key}
-              id={`settings-tab-${key}`}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => handleSelectCategory(key)}
-              className={
-                isSelected
-                  ? 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl bg-sage/45 px-3 py-2.5 text-left text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none'
-                  : 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl px-3 py-2.5 text-left text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none'
-              }
-            >
-              <Icon
+      <div className="grid grid-cols-1 gap-6 @[54rem]/main:grid-cols-[260px_minmax(0,1fr)] @[54rem]/main:items-start @[54rem]/main:gap-8 @[70rem]/main:grid-cols-[280px_minmax(0,1fr)]">
+        <div
+          role="tablist"
+          aria-label="설정 카테고리"
+          className="grid grid-cols-2 gap-2 border-b border-border-subtle pb-2 md:grid-cols-4 md:pb-1 @[54rem]/main:sticky @[54rem]/main:top-24 @[54rem]/main:flex @[54rem]/main:flex-col @[54rem]/main:gap-1.5 @[54rem]/main:rounded-2xl @[54rem]/main:border @[54rem]/main:border-border-subtle @[54rem]/main:bg-surface @[54rem]/main:p-2.5 @[54rem]/main:shadow-xs"
+        >
+          {SETTINGS_CATEGORIES.map(({ key, title, summary, Icon }) => {
+            const isSelected = activeCategory === key;
+            return (
+              <button
+                key={key}
+                id={`settings-tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => handleSelectCategory(key)}
                 className={
                   isSelected
-                    ? 'mt-0.5 h-4 w-4 shrink-0 text-icon-brand'
-                    : 'mt-0.5 h-4 w-4 shrink-0 text-icon-muted'
+                    ? 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl bg-sage/45 px-3 py-2.5 text-left text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none lg:rounded-xl lg:px-4 lg:py-3'
+                    : 'settings-category-tab flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-xl px-3 py-2.5 text-left text-muted-foreground hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-2.5 sm:px-3.5 md:rounded-t-xl md:rounded-b-none lg:rounded-xl lg:px-4 lg:py-3'
                 }
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-foreground">{title}</span>
-                <span className="block text-xs text-caption break-words">{summary}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+              >
+                <Icon
+                  className={
+                    isSelected
+                      ? 'mt-0.5 h-4 w-4 shrink-0 text-icon-brand lg:h-5 lg:w-5'
+                      : 'mt-0.5 h-4 w-4 shrink-0 text-icon-muted lg:h-5 lg:w-5'
+                  }
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-foreground lg:text-base">
+                    {title}
+                  </span>
+                  <span className="block text-xs text-caption break-words lg:text-sm">
+                    {summary}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="min-w-0">
 
       {activeCategory === 'account' && (
         <div
@@ -1633,13 +1643,32 @@ export function SettingsPage() {
                   회원탈퇴
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground lg:text-sm">
                 회원탈퇴 시 소유한 프로필과 복약 기록이 즉시 삭제되며 복구할 수 없습니다.
               </p>
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>약관 및 개인정보 보호</CardTitle>
+              <CardDescription>
+                약이음 서비스 이용약관과 개인정보·민감정보 처리방침을 언제든 다시 확인할 수 있습니다.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2.5">
+              <Link to="/terms" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                서비스 이용약관 보기
+              </Link>
+              <Link to="/privacy" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                개인정보처리방침 보기
+              </Link>
+            </CardContent>
+          </Card>
         </div>
       )}
+        </div>
+      </div>
 
       <Dialog
         open={deleteDialogOpen}

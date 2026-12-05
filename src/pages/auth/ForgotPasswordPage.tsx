@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CheckCircle2, Mail, Pill } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -48,19 +49,11 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <main className="safe-viewport-padding flex min-h-dvh flex-col items-center justify-center bg-canvas">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-icon-on-sage">
-            <Pill className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">비밀번호 찾기</h1>
-          <p className="text-sm text-muted-foreground">
-            가입하신 이메일로 비밀번호 재설정 안내를 보내드립니다.
-          </p>
-        </div>
-
-        <Card>
+    <AuthSplitLayout
+      title="비밀번호 찾기"
+      subtitle="가입하신 이메일로 비밀번호 재설정 안내를 보내드립니다."
+    >
+      <Card>
           <CardHeader>
             <CardTitle>이메일 인증 요청</CardTitle>
             <CardDescription>
@@ -156,8 +149,7 @@ export function ForgotPasswordPage() {
               </Link>
             </p>
           </CardContent>
-        </Card>
-      </div>
-    </main>
+      </Card>
+    </AuthSplitLayout>
   );
 }

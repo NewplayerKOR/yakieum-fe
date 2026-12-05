@@ -261,13 +261,13 @@ export function LandingMedia({
       )}
     >
       {/* 앱 디바이스 브라우저 크롬 헤더 */}
-      <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/90 px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/90 px-3.5 py-2.5 lg:px-4 lg:py-3">
         <div className="flex items-center gap-1.5" aria-hidden="true">
           <span className="h-2.5 w-2.5 rounded-full bg-border" />
           <span className="h-2.5 w-2.5 rounded-full bg-border" />
           <span className="h-2.5 w-2.5 rounded-full bg-border" />
         </div>
-        <span className="min-w-0 truncate text-xs font-semibold text-muted-foreground">
+        <span className="min-w-0 truncate text-xs font-semibold text-muted-foreground lg:text-sm">
           {item.frameLabel}
         </span>
         <span className="w-9 shrink-0" aria-hidden="true" />

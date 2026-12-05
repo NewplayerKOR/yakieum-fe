@@ -417,7 +417,7 @@ export function SelectedDateLogsCard({
               return (
                 <li
                   key={log.logId}
-                  className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-subtle p-4 @[36rem]:flex-row @[36rem]:items-center @[36rem]:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     <MedicationImage
@@ -436,12 +436,12 @@ export function SelectedDateLogsCard({
                           <Badge variant="default">{displayGroupName}</Badge>
                         )}
                         {log.timeSlot && (
-                          <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                          <span className="whitespace-nowrap rounded-md bg-surface px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                             {TIME_SLOT_LABELS[log.timeSlot]}
                           </span>
                         )}
                         {log.mealTiming && (
-                          <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-caption">
+                          <span className="whitespace-nowrap rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-caption">
                             {MEAL_TIMING_LABELS[log.mealTiming]}
                           </span>
                         )}

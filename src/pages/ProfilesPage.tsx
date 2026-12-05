@@ -925,13 +925,16 @@ export function ProfilesPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:space-y-8">
       <section className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground focus:outline-none">
+          <h1
+            tabIndex={-1}
+            className="text-2xl font-bold tracking-tight text-foreground focus:outline-none sm:text-3xl lg:text-[2rem]"
+          >
             복용 대상 프로필
           </h1>
-          <p className="text-base text-muted-foreground break-words">
+          <p className="text-base text-muted-foreground break-words lg:text-[1.0625rem]">
             본인, 부모님, 자녀의 복약 슬롯과 주의사항, 보호자 공유 권한을 관리합니다.
           </p>
         </div>
@@ -974,7 +977,7 @@ export function ProfilesPage() {
       {profilesQuery.isLoading ? (
         <CardListSkeleton label="프로필 목록을 불러오는 중..." count={2} />
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5 2xl:grid-cols-3">
           {profiles.map((profile) => {
             const isSelected = profile.profileId === selectedProfileId;
             const canDelete =
@@ -986,7 +989,7 @@ export function ProfilesPage() {
                 className={isSelected ? 'border-primary ring-1 ring-primary' : undefined}
               >
                 <CardHeader className="pb-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex flex-col gap-4">
                     <div className="flex min-w-0 flex-1 items-start gap-3.5">
                       <ProfileAvatar
                         name={profile.name}

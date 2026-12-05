@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Pill } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router';
 import { z } from 'zod';
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -80,19 +81,11 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <main className="safe-viewport-padding flex min-h-dvh flex-col items-center justify-center bg-canvas">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-icon-on-sage">
-            <Pill className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">새 비밀번호 설정</h1>
-          <p className="text-sm text-muted-foreground">
-            안전한 새 비밀번호를 입력해 계정 재설정을 완료하세요.
-          </p>
-        </div>
-
-        <Card>
+    <AuthSplitLayout
+      title="새 비밀번호 설정"
+      subtitle="안전한 새 비밀번호를 입력해 계정 재설정을 완료하세요."
+    >
+      <Card>
           <CardHeader>
             <CardTitle>비밀번호 재설정 확정</CardTitle>
             <CardDescription>
@@ -277,8 +270,7 @@ export function ResetPasswordPage() {
               </Link>
             </p>
           </CardContent>
-        </Card>
-      </div>
-    </main>
+      </Card>
+    </AuthSplitLayout>
   );
 }

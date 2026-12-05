@@ -73,11 +73,11 @@ export function MedicalReportPage() {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2">
             <FileText className="h-6 w-6 shrink-0 text-icon-brand" aria-hidden="true" />
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-[2rem]">
               병원·약국 복약 리포트
             </h1>
           </div>
-          <p className="text-base text-muted-foreground">
+          <p className="text-base text-muted-foreground lg:text-[1.0625rem]">
             진료 시 의사·약사에게 제시하거나 인쇄/PDF로 저장할 수 있는 통합 복약 요약서입니다.
           </p>
         </div>

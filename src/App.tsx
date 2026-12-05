@@ -19,6 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { useProfileContext } from '@/lib/profile';
 import { CalendarPage } from '@/pages/CalendarPage';
 import { LandingPage } from '@/pages/LandingPage';
+import { LegalPage } from '@/pages/LegalPage';
 import { MedicalReportPage } from '@/pages/MedicalReportPage';
 import { MedicationsPage } from '@/pages/MedicationsPage';
 import { ProfilesPage } from '@/pages/ProfilesPage';
@@ -90,7 +91,7 @@ function HomePage({
       : '오늘의 복약 현황';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:space-y-8">
       <section className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
           {selectedProfile && (
@@ -104,7 +105,7 @@ function HomePage({
           <div className="min-w-0 flex-1 space-y-1">
             <h1
               tabIndex={-1}
-              className="text-2xl font-bold tracking-tight text-foreground break-words focus:outline-none sm:text-3xl"
+              className="text-2xl font-bold tracking-tight text-foreground break-words focus:outline-none sm:text-3xl lg:text-[2rem]"
             >
               {homeHeadingText}
             </h1>
@@ -131,54 +132,87 @@ function HomePage({
           />
         )}
 
-      {selectedProfileId !== null && (
-        <TodayIntakeSection
-          profileId={selectedProfileId}
-          canEdit={canEdit}
-          highlightLogId={resolvedHighlightLogId}
-          highlightLogIds={resolvedHighlightLogIds}
-          highlightGroupName={resolvedHighlightGroupName}
-          notificationType={resolvedNotificationType}
-          checkedByUserName={resolvedCheckedByUserName}
-        />
-      )}
+      <div className="grid grid-cols-1 gap-6 @[58rem]/main:grid-cols-12 @[58rem]/main:items-start @[58rem]/main:gap-8">
+        <div className="workspace-column @[58rem]/main:col-span-8">
+          {selectedProfileId !== null && (
+            <TodayIntakeSection
+              profileId={selectedProfileId}
+              canEdit={canEdit}
+              highlightLogId={resolvedHighlightLogId}
+              highlightLogIds={resolvedHighlightLogIds}
+              highlightGroupName={resolvedHighlightGroupName}
+              notificationType={resolvedNotificationType}
+              checkedByUserName={resolvedCheckedByUserName}
+            />
+          )}
+        </div>
 
-      {profileDetail && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle>생활 시간대 요약</CardTitle>
-            <CardDescription>
-              미복용 유예 기준: {profileDetail.missedThresholdMinutes}분
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
-            <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-sm text-caption">아침</span>
-              <span className="font-semibold tabular-nums">
-                {formatTimeForInput(profileDetail.morningSlotTime)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-sm text-caption">점심</span>
-              <span className="font-semibold tabular-nums">
-                {formatTimeForInput(profileDetail.lunchSlotTime)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-sm text-caption">저녁</span>
-              <span className="font-semibold tabular-nums">
-                {formatTimeForInput(profileDetail.dinnerSlotTime)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-subtle p-3">
-              <span className="block text-sm text-caption">취침 전</span>
-              <span className="font-semibold tabular-nums">
-                {formatTimeForInput(profileDetail.bedtimeSlotTime)}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        {profileDetail && (
+          <aside className="workspace-column space-y-6 @[58rem]/main:sticky @[58rem]/main:top-24 @[58rem]/main:col-span-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle>생활 시간대 요약</CardTitle>
+                <CardDescription>
+                  미복용 유예 기준: {profileDetail.missedThresholdMinutes}분
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-3 text-base @[28rem]:grid-cols-4">
+                <div className="min-w-0 rounded-xl bg-subtle p-3.5">
+                  <span className="block text-sm text-caption">아침</span>
+                  <span className="font-semibold tabular-nums lg:text-lg">
+                    {formatTimeForInput(profileDetail.morningSlotTime)}
+                  </span>
+                </div>
+                <div className="min-w-0 rounded-xl bg-subtle p-3.5">
+                  <span className="block text-sm text-caption">점심</span>
+                  <span className="font-semibold tabular-nums lg:text-lg">
+                    {formatTimeForInput(profileDetail.lunchSlotTime)}
+                  </span>
+                </div>
+                <div className="min-w-0 rounded-xl bg-subtle p-3.5">
+                  <span className="block text-sm text-caption">저녁</span>
+                  <span className="font-semibold tabular-nums lg:text-lg">
+                    {formatTimeForInput(profileDetail.dinnerSlotTime)}
+                  </span>
+                </div>
+                <div className="min-w-0 rounded-xl bg-subtle p-3.5">
+                  <span className="block text-sm text-caption">취침 전</span>
+                  <span className="font-semibold tabular-nums lg:text-lg">
+                    {formatTimeForInput(profileDetail.bedtimeSlotTime)}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="hidden @[58rem]/main:block">
+              <CardHeader className="pb-3">
+                <CardTitle>빠른 작업</CardTitle>
+                <CardDescription>자주 사용하는 복약 관리 기능으로 바로 이동합니다.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <Link
+                  to="/medications"
+                  className={buttonVariants({ variant: 'secondary', className: 'w-full justify-start' })}
+                >
+                  복용 약물 · 처방전 등록
+                </Link>
+                <Link
+                  to="/calendar"
+                  className={buttonVariants({ variant: 'outline', className: 'w-full justify-start' })}
+                >
+                  월간 캘린더 · 순응도 통계
+                </Link>
+                <Link
+                  to="/report"
+                  className={buttonVariants({ variant: 'outline', className: 'w-full justify-start' })}
+                >
+                  병원·약국 복약 리포트 출력
+                </Link>
+              </CardContent>
+            </Card>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
@@ -306,6 +340,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<RootEntryRoute />} />
+      <Route path="/terms" element={<LegalPage documentId="terms" />} />
+      <Route path="/privacy" element={<LegalPage documentId="privacy" />} />
 
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />

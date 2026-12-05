@@ -147,26 +147,27 @@
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
   }
 
-  @media (width >= 48rem) {
-    html {
-      scroll-padding-top: calc(8.5rem + env(safe-area-inset-top, 0px));
-      scroll-padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
-    }
-  }
-
   @media (width >= 64rem) {
     html {
       scroll-padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+      scroll-padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
     }
   }
 
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    font-size: 1rem;
     line-height: 1.65;
     word-break: keep-all;
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
+  }
+
+  @media (width >= 80rem) {
+    body {
+      font-size: 1.0625rem;
+    }
   }
 
   h1,
@@ -518,10 +519,25 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   }
 }
 
-@media (width >= 48rem) {
+@media (width >= 64rem) {
   .safe-main-padding {
-    padding-block-end: calc(3rem + env(safe-area-inset-bottom, 0px));
+    padding-inline-start: max(2rem, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(2rem, env(safe-area-inset-right, 0px));
+    padding-block-end: calc(3.5rem + env(safe-area-inset-bottom, 0px));
   }
+}
+
+@media (width >= 80rem) {
+  .safe-main-padding {
+    padding-inline-start: max(2.5rem, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(2.5rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* 데스크톱 다단 워크스페이스 내부 컴포넌트가 자신의 칼럼 폭에 적응하도록 컨테이너 컨텍스트 선언 */
+.workspace-column {
+  container-type: inline-size;
+  min-inline-size: 0;
 }
 
 .safe-viewport-padding {
@@ -667,11 +683,26 @@ dialog.notification-drawer-dialog {
   border-radius: 9999px;
 }
 
+@container main (width >= 54rem) {
+  .settings-category-tab[aria-selected='true']::after {
+    inset-inline: 0 auto;
+    inset-block: 0.625rem;
+    border-block-end: 0;
+    border-inline-start: 3px solid var(--brand-primary);
+  }
+}
+
 @media (forced-colors: active) {
   .pill-search-tab[aria-selected='true']::after,
   .schedule-view-tab[aria-selected='true']::after,
   .settings-category-tab[aria-selected='true']::after {
     border-block-end-color: Highlight;
+  }
+
+  @container main (width >= 54rem) {
+    .settings-category-tab[aria-selected='true']::after {
+      border-inline-start-color: Highlight;
+    }
   }
 }
 

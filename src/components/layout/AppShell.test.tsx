@@ -177,7 +177,11 @@ describe('AppShell 연결 상태 배너 및 오프라인 스냅샷 폴백·온�
     expect(mainLandmark).toHaveAttribute('id', 'main-content');
     expect(mainLandmark).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('link', { name: '약이음' })).toHaveAttribute('href', '/');
-    expect(screen.getByTestId('app-header-inner')).toHaveClass('max-w-6xl');
+    expect(screen.getByTestId('desktop-sidebar')).toHaveClass('hidden', 'lg:flex');
+    expect(screen.getByTestId('app-header-inner')).toHaveClass('max-w-[1440px]');
+    expect(mainLandmark).toHaveClass('max-w-[1440px]');
+    expect(screen.getByRole('link', { name: '이용약관' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: '개인정보처리방침' })).toHaveAttribute('href', '/privacy');
     const primaryNav = screen.getByRole('navigation', { name: '주 메뉴' });
     for (const navLink of primaryNav.querySelectorAll('a')) {
       expect(navLink).toHaveClass('whitespace-nowrap');
