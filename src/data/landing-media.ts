@@ -77,9 +77,9 @@ export const LANDING_MEDIA: Record<LandingMediaId, LandingMediaItem> = {
     width: 1080,
     height: 720,
     frameLabel: '원터치 복약 체크 · 실시간 반영',
-    alt: '오늘의 복약 체크리스트에서 먹었어요 버튼을 연속으로 탭해 0ms 즉시 복용 완료로 반영되는 시연 영상',
+    alt: '복약 캘린더와 선택 날짜 복약 내역에서 먹었어요 버튼을 연속으로 눌러 즉시 복용 완료로 반영되는 시연 영상',
     caption:
-      '비타민D와 오메가3 카드의 먹었어요 버튼을 연속 클릭하면 대기 없이 즉시 복용 완료 배지와 달성 건수가 갱신됩니다.',
+      '복약 내역 카드의 먹었어요 버튼을 연속 클릭하면 대기 없이 즉시 복용 완료 배지와 달력 달성 건수가 갱신됩니다.',
     fallbackBadge: '01 · 원터치 복약 · 정시 알림',
     fallbackTitle: '탭 한 번으로 끝나는 오늘의 복약',
     fallbackHighlights: [
@@ -89,11 +89,8 @@ export const LANDING_MEDIA: Record<LandingMediaId, LandingMediaItem> = {
     ],
     sources: {
       webmSrc: '/landing/chapter-intake-light.webm',
-      darkWebmSrc: '/landing/chapter-intake-dark.webm',
       mp4Src: '/landing/chapter-intake-light.mp4',
-      darkMp4Src: '/landing/chapter-intake-dark.mp4',
       posterSrc: '/landing/chapter-intake-light-poster.webp',
-      darkPosterSrc: '/landing/chapter-intake-dark-poster.webp',
     },
   },
   family: {

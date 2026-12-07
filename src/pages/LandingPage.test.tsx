@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LandingMedia } from '@/components/landing/LandingMedia';
 import type { LandingMediaItem } from '@/data/landing-media';
-import { ThemeProvider } from '@/lib/theme';
+import { THEME_STORAGE_KEY, ThemeProvider } from '@/lib/theme';
 import { LandingPage } from './LandingPage';
 
 function renderLandingPage() {
@@ -357,5 +357,29 @@ describe('LandingPage 시각적 스크롤 스토리텔링 및 LandingMedia', () 
     const panels = container.querySelectorAll('.landing-story-panel');
     expect(panels).toHaveLength(4);
     expect(panels[1]).toHaveAttribute('data-active', 'true');
+  });
+
+  it('다크 테마에서도 챕터 01 원터치 복약 영상은 공통 정상 영상·포스터로 폴백하고 정적 캡처는 다크 에셋을 사용한다', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+
+    const { container } = renderLandingPage();
+
+    const heroImg = screen.getByRole('img', {
+      name: /약이음 홈 화면에서 가족별 오늘 복약 달성 현황/,
+    });
+    expect(heroImg).toHaveAttribute('src', '/landing/hero-dashboard-dark.webp');
+
+    const demoVideo = container.querySelector('video');
+    expect(demoVideo).not.toBeNull();
+    const posterAttr = demoVideo?.getAttribute('poster') ?? demoVideo?.getAttribute('data-poster');
+    expect(posterAttr).toBe('/landing/chapter-intake-light-poster.webp');
+
+    const sources = Array.from(container.querySelectorAll('video source')).map(
+      (source) => source.getAttribute('src') ?? source.getAttribute('data-src'),
+    );
+    expect(sources).toEqual([
+      '/landing/chapter-intake-light.webm',
+      '/landing/chapter-intake-light.mp4',
+    ]);
   });
 });
